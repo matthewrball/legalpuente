@@ -1,9 +1,9 @@
 import { INSTRUMENTS, VIOLATION_CATEGORIES, tr } from '@legalpuente/schema';
 import { useEffect, useState } from 'react';
-import { api } from '../api';
 import { useApp, useStrings } from '../store';
 import { ScreenHead } from '../ui/Frame';
 import { Icon } from '../ui/Icon';
+import { DemoBanner } from '../ui/DemoBanner';
 import { ROUTE_CODE } from '../ui/routes';
 import { hasVault } from '../vault';
 
@@ -17,7 +17,6 @@ const S = {
     questions: (n: number) => `${n} preguntas · todas se pueden saltar`,
     status: 'Ver el estado de mi caso',
     note: 'Sus respuestas se guardan cifradas en este teléfono.',
-    demo: 'Modo demostración: nada sale de este teléfono.',
   },
   en: {
     title: 'What happened to you?',
@@ -28,7 +27,6 @@ const S = {
     questions: (n: number) => `${n} questions · all can be skipped`,
     status: 'Check the status of my case',
     note: 'Your answers are stored encrypted on this phone.',
-    demo: 'Demo mode: nothing leaves this phone.',
   },
 };
 
@@ -54,6 +52,7 @@ export function Home() {
   return (
     <main className="screen">
       <ScreenHead title={s.title} lede={s.lede} />
+      <DemoBanner />
 
       {saved ? (
         <div className="coupons resume">
@@ -111,7 +110,7 @@ export function Home() {
         </button>
         <p className="note">
           <Icon name="lock" small />
-          {api.mode === 'demo' ? s.demo : s.note}
+          {s.note}
         </p>
       </footer>
     </main>

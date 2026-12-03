@@ -1,3 +1,4 @@
+import { api } from '../../api';
 import { useApp, useStrings } from '../../store';
 import { Actions, ScreenHead } from '../../ui/Frame';
 import { CopyButton, DemoNote, formatDate } from './common';
@@ -15,6 +16,8 @@ const S = {
     keep: 'Guárdelos en un lugar seguro.',
     why: 'Los necesitará para ver el estado de su caso. Este teléfono ya no guarda su relato ni sus datos.',
     done: 'Terminar',
+    demoTitle: 'Simulación terminada.',
+    demoStatus: 'Simulación: nadie ha recibido este relato ni responderá.',
   },
   en: {
     title: 'We received your account.',
@@ -27,6 +30,8 @@ const S = {
     keep: 'Keep them somewhere safe.',
     why: 'You will need them to check on your case. This phone no longer stores your account or your details.',
     done: 'Finish',
+    demoTitle: 'Simulation finished.',
+    demoStatus: 'Simulation: no one has received this account or will reply.',
   },
 };
 
@@ -35,10 +40,11 @@ export function ReceiptScreen() {
   const s = useStrings(S);
   if (screen.name !== 'receipt') return null;
   const { receipt, phrase } = screen;
+  const demo = api.mode === 'demo';
 
   return (
     <div className="screen end">
-      <ScreenHead title={s.title} />
+      <ScreenHead title={demo ? s.demoTitle : s.title} />
       <section className="coupon end-receipt" aria-label={s.label}>
         <div className="end-receipt-row">
           <p className="caps ink-2 end-receipt-cap">
@@ -65,7 +71,7 @@ export function ReceiptScreen() {
         <div className="perf" aria-hidden="true" />
         <p className="end-status">
           <span className="end-dot" aria-hidden="true" />
-          {s.status}
+          {demo ? s.demoStatus : s.status}
         </p>
       </section>
       <p className="end-instr">

@@ -10,13 +10,13 @@ const S = {
     copy: 'Copiar',
     copied: 'Copiado',
     failed: 'No se pudo copiar. Escríbalo a mano.',
-    demo: 'Modo demostración: nada sale de este teléfono',
+    demo: 'Simulación: nadie recibe estos relatos ni responderá. Use solo datos ficticios.',
   },
   en: {
     copy: 'Copy',
     copied: 'Copied',
     failed: 'Could not copy. Please write it down by hand.',
-    demo: 'Demo mode: nothing leaves this phone',
+    demo: 'Simulation: no one receives these accounts or will reply. Use fictional data only.',
   },
 };
 

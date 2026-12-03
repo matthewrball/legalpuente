@@ -58,6 +58,8 @@ const S = {
     messages: 'Mensajes del equipo',
     noMessages: 'Todavía no hay mensajes del equipo.',
     statuses: STATUS_ES,
+    demoLabel: 'Simulación — nadie lo revisará',
+    demoDetail: 'Simulación: nadie ha recibido este relato ni responderá.',
   },
   en: {
     title: 'My case status',
@@ -80,6 +82,8 @@ const S = {
     messages: 'Messages from the team',
     noMessages: 'No messages from the team yet.',
     statuses: STATUS_EN,
+    demoLabel: 'Simulation — no one will review it',
+    demoDetail: 'Simulation: no one has received this account or will reply.',
   },
 };
 
@@ -221,9 +225,9 @@ export function StatusScreen() {
             <div className="end-receipt-row">
               <h2 id={`${id}-result`} ref={resultHeading} tabIndex={-1} className="end-status end-status-lg">
                 <span className="end-dot" aria-hidden="true" />
-                {s.statuses[result.status.status].label}
+                {api.mode === 'demo' ? s.demoLabel : s.statuses[result.status.status].label}
               </h2>
-              <p className="help">{s.statuses[result.status.status].detail}</p>
+              <p className="help">{api.mode === 'demo' ? s.demoDetail : s.statuses[result.status.status].detail}</p>
               <dl className="caps ink-2 end-facts">
                 <div>
                   <dt>{s.caseLabel}</dt>
