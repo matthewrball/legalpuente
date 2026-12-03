@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Browser-only use of @huggingface/transformers: skip native/postinstall downloads.
+allowBuilds:
+  onnxruntime-node: false
+  protobufjs: false

@@ -1,0 +1,68 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+## Stack
+
+Vite + React + TypeScript progressive web app (`apps/pwa`), installable and offline-capable, deployed as static files to Cloudflare Pages. Shared typed instruments and API contract in `packages/schema`. Backend and admin stack: chosen by the backend team against the contract in `docs/api/openapi.yaml`.
+
+## Users
+
+Primary: a Nicaraguan victim of a serious human rights violation, or a relative or witness, documenting it themselves on their own phone. They are either inside Nicaragua under state surveillance or in exile (Costa Rica, United States, Spain). Typically a mid-range Android phone, sometimes shared with family, on unreliable or metered data. Spanish-speaking with varied literacy, often recounting trauma, sometimes in a hurry or in an unsafe place.
+
+Secondary: staff of the documenting organization, who review submissions, complete staff-only fields, approve cases for reports, and send status updates back to the submitter.
+
+## Product Purpose
+
+LegalPuente lets a person document a human rights violation committed by the Nicaraguan state with the same rigor as a trained interviewer's instrument, without needing an interviewer present. Each submission becomes a structured, source-traceable record the organization can review, corroborate, link to the public documentary library, and turn into lawyer-reviewable case files for international accountability mechanisms (IACHR, UN bodies, universal jurisdiction).
+
+Success: a person completes a full instrument safely and without being retraumatized; the organization receives a record a lawyer can trace back, question by question, to the instrument; the person can later check what happened to their case.
+
+## Positioning
+
+The questions are the partner organization's own documentation instruments, built on the OHCHR monitoring manual, the events methodology and the Istanbul Protocol. They are encoded with full fidelity, including [J] legal, [F] health and [S] sensitive tags and instrument numbering, rather than reduced to a generic complaint form. The app is victim-operated, and safety is built in: encrypted drafts, an identity sheet encrypted on the device, metadata stripping and a quick exit.
+
+## Operating Context
+
+- Entry: the person picks what happened in plain language. That choice selects one of 7 instruments (general, persecution, forced displacement, gender-based violence, confiscation, environmental rights, DESCA). The general instrument also covers detention and torture until the dedicated instrument is delivered.
+- Flow: informed consent (per-instrument forwarding options) → instrument sections one question at a time → optional reserved identity sheet → evidence upload → review → submit → case code + secret phrase.
+- Feedback loop: the person checks status with case code + secret phrase. Opt-in push, email and Signal/WhatsApp contact are carried to the backend.
+- Organization side: review, approval, staff-only fields, report generation, and agentic legal research over the public library (≈352 catalogued documents, 2018–2026).
+- Hackathon phase (AI Hack for Freedom IV, San Francisco, December 2026): fictional cases and public documents only.
+
+## Capabilities and Constraints
+
+- Every Part III question is shown and every question is skippable. "Don't know", "don't remember" and "prefer not to answer" are always valid.
+- Staff-only fields (interview logistics, interviewer observations, routing) never appear in the PWA.
+- Spanish primary, English secondary. Miskito, Mayangna and Creole are later.
+- Private dictation: speech-to-text runs on the device; audio never leaves the phone.
+- Identity data is encrypted on the device to the organization's public key and stored apart from the testimony.
+- Undecided: whether testimony answers are also end-to-end encrypted, or only the identity sheet and evidence files; disguised home-screen icon; dedicated detention/torture instrument.
+
+## Brand Commitments
+
+- Name: LegalPuente.
+- Its own identity. It is not visually or verbally associated with any partner or political organization. Nothing on screen should mark a phone's owner as an opposition member.
+- Independent, nonpartisan, victim-centered voice. Not propaganda.
+
+## Evidence on Hand
+
+- 7 instruments (PDF) and 1 generic complaint form (docx) from the partner organization. Encoded in `packages/schema/src/instruments/`.
+- Public documentary library catalogue (JSON, 352 records) and SHA-256 manifest. Not committed: access is coordinated with the library owner.
+- No real testimonies, victims, quotes, statistics, or endorsements exist in this repo. Do not fabricate any. Demo content is fictional and labeled as such.
+
+## Product Principles
+
+1. Do no harm first. Any feature that could expose the person, their family or their community loses to safety.
+2. The person stays in control. They can pause, skip, decline, go back, leave instantly, and see what they are sharing and with whom.
+3. Fidelity to the instrument. Wording can be plainer, but legal substance, numbering and tags survive, so a lawyer can trace every answer.
+4. Calm and plain. Patient pacing, no legal jargon without an explanation, no alarm or urgency theater.
+5. Works on the worst phone on the worst connection: offline drafts, small payloads, fast first load.
+
+## Accessibility & Inclusion
+
+WCAG 2.2 AA. Large touch targets and legible type on small Android screens. Works at 200% text size. Full keyboard and screen-reader support. Plain-language Spanish for varied literacy, with voice input. Trauma-informed copy that asks permission before sensitive sections.

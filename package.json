@@ -1,0 +1,17 @@
+{
+  "name": "legalpuente",
+  "private": true,
+  "description": "LegalPuente: secure documentation of human rights violations in Nicaragua, from a victim's phone to a lawyer-reviewable case file.",
+  "license": "MIT",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @legalpuente/pwa dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "keys:generate": "node scripts/generate-org-keys.mjs"
+  }
+}

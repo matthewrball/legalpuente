@@ -1,0 +1,238 @@
+openapi: 3.1.0
+info:
+  title: LegalPuente ingestion API
+  version: 0.1.0
+  description: |
+    Contract between the LegalPuente PWA and the organization backend.
+    Source of truth for payload shapes: `packages/schema/src/contract.ts` (zod). If this file and the zod schemas
+    disagree, the zod schemas win; fix this file.
+
+    Requirements beyond the shapes:
+    - Never log request bodies.
+    - `statusSecret` is stored only as an argon2id hash and compared in constant time.
+    - Unknown case code and wrong secret are indistinguishable (both 404). Rate-limit status checks.
+    - `clientSubmissionId` is an idempotency key: resubmitting returns the original receipt.
+    - CORS: allow the PWA origin only, methods GET/POST, headers `content-type`, `x-case-secret`. No credentials.
+servers:
+  - url: https://api.legalpuente.example
+paths:
+  /v1/evidence:
+    post:
+      summary: Upload one sealed evidence file
+      description: Body is the AES-GCM ciphertext produced by `sealBytes`. The decryption header travels in the submission.
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary, maxLength: 104857616 }
+      responses:
+        '201':
+          description: Stored
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EvidenceUploadReceipt' }
+        '413': { description: Too large }
+  /v1/submissions:
+    post:
+      summary: Submit a completed testimony
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Submission' }
+      responses:
+        '201':
+          description: Accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubmissionReceipt' }
+        '200':
+          description: Duplicate `clientSubmissionId`; original receipt returned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubmissionReceipt' }
+        '400': { description: Fails schema validation }
+  /v1/cases/{caseCode}/status:
+    get:
+      summary: Status of a case, for the person who submitted it
+      parameters:
+        - name: caseCode
+          in: path
+          required: true
+          schema: { type: string, pattern: '^LP-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$' }
+        - name: x-case-secret
+          in: header
+          required: true
+          description: Secret phrase normalized by the PWA (lowercase, no accents, single spaces).
+          schema: { type: string }
+      responses:
+        '200':
+          description: Found and secret matches
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CaseStatus' }
+        '404': { description: Unknown code or wrong secret }
+        '429': { description: Rate limited }
+  /v1/keys/current:
+    get:
+      summary: Current organization public key (informational; the PWA pins its key at build time)
+      responses:
+        '200':
+          description: Key
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrgPublicKey' }
+components:
+  schemas:
+    Base64Url: { type: string, pattern: '^[A-Za-z0-9_-]*$' }
+    Sha256Hex: { type: string, pattern: '^[0-9a-f]{64}$' }
+    SealedHeader:
+      type: object
+      required: [alg, kid, epk, iv]
+      properties:
+        alg: { const: ECDH-ES-P256+HKDF-SHA256+A256GCM }
+        kid: { type: string }
+        epk:
+          type: object
+          required: [kty, crv, x, y]
+          properties:
+            kty: { const: EC }
+            crv: { const: P-256 }
+            x: { $ref: '#/components/schemas/Base64Url' }
+            y: { $ref: '#/components/schemas/Base64Url' }
+        iv: { $ref: '#/components/schemas/Base64Url' }
+    SealedBox:
+      allOf:
+        - $ref: '#/components/schemas/SealedHeader'
+        - type: object
+          required: [ct]
+          properties:
+            ct: { $ref: '#/components/schemas/Base64Url' }
+    Answer:
+      oneOf:
+        - type: object
+          required: [kind, text]
+          properties:
+            kind: { const: text }
+            text: { type: string, maxLength: 100000 }
+            dictated: { type: boolean }
+        - type: object
+          required: [kind]
+          properties:
+            kind: { const: date }
+            exact: { type: string, format: date }
+            approx: { type: string, maxLength: 500 }
+        - type: object
+          required: [kind, value]
+          properties:
+            kind: { const: number }
+            value: { type: number }
+        - type: object
+          required: [kind, values]
+          properties:
+            kind: { const: choice }
+            values: { type: array, minItems: 1, items: { type: string } }
+            specify: { type: object, additionalProperties: { type: string } }
+        - type: object
+          required: [kind, rows]
+          properties:
+            kind: { const: table }
+            rows: { type: array, maxItems: 200, items: { type: object, additionalProperties: { type: string } } }
+        - type: object
+          required: [kind, reason]
+          properties:
+            kind: { const: declined }
+            reason: { enum: [dont_know, dont_remember, prefer_not] }
+    EvidenceItem:
+      type: object
+      required: [id, uploadId, cipher, kind, mimeType, size, sha256, originalSha256, metadataStripped]
+      properties:
+        id: { type: string, format: uuid }
+        uploadId: { type: string }
+        cipher: { $ref: '#/components/schemas/SealedHeader' }
+        kind: { enum: [image, video, audio, document, other] }
+        mimeType: { type: string }
+        size: { type: integer, minimum: 0 }
+        sha256: { $ref: '#/components/schemas/Sha256Hex' }
+        originalSha256: { $ref: '#/components/schemas/Sha256Hex' }
+        metadataStripped: { type: boolean }
+        description: { type: string }
+        fileModifiedAt: { type: string, format: date-time }
+    Submission:
+      type: object
+      required:
+        [schemaVersion, clientSubmissionId, instrumentId, instrumentVersion, categoryId, locale, startedAt, submittedAt,
+         consent, answers, identity, evidence, contactChannels, statusSecret, urgent]
+      properties:
+        schemaVersion: { const: 1 }
+        clientSubmissionId: { type: string, format: uuid }
+        instrumentId: { enum: [general, persecution, displacement, gender, confiscation, environmental, desca] }
+        instrumentVersion: { type: string }
+        categoryId: { type: string }
+        locale: { enum: [es, en] }
+        startedAt: { type: string, format: date-time }
+        submittedAt: { type: string, format: date-time }
+        consent: { type: object, additionalProperties: { type: boolean } }
+        answers:
+          type: object
+          description: Question id (e.g. `general.D.1`) → answer. Skipped questions are absent.
+          additionalProperties: { $ref: '#/components/schemas/Answer' }
+        identity:
+          description: Sealed `{ answers, contact: { email?, signal?, whatsapp? } }`, or null when anonymous.
+          oneOf:
+            - $ref: '#/components/schemas/SealedBox'
+            - type: 'null'
+        evidence: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/EvidenceItem' } }
+        contactChannels: { type: array, items: { enum: [in_app, push, email, signal, whatsapp] } }
+        push:
+          type: object
+          required: [endpoint, keys]
+          properties:
+            endpoint: { type: string, format: uri }
+            keys:
+              type: object
+              required: [p256dh, auth]
+              properties:
+                p256dh: { $ref: '#/components/schemas/Base64Url' }
+                auth: { $ref: '#/components/schemas/Base64Url' }
+        statusSecret: { type: string, minLength: 16, maxLength: 200 }
+        urgent: { type: boolean }
+    SubmissionReceipt:
+      type: object
+      required: [caseCode, receivedAt]
+      properties:
+        caseCode: { type: string, pattern: '^LP-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$' }
+        receivedAt: { type: string, format: date-time }
+    EvidenceUploadReceipt:
+      type: object
+      required: [uploadId]
+      properties:
+        uploadId: { type: string }
+    CaseStatus:
+      type: object
+      required: [caseCode, status, updatedAt, messages]
+      properties:
+        caseCode: { type: string }
+        status: { enum: [received, in_review, needs_information, accepted, report_in_preparation, report_published, closed] }
+        updatedAt: { type: string, format: date-time }
+        messages:
+          type: array
+          items:
+            type: object
+            required: [at, body]
+            properties:
+              at: { type: string, format: date-time }
+              body: { type: string, description: Never include identifying details. }
+    OrgPublicKey:
+      type: object
+      required: [kid, jwk]
+      properties:
+        kid: { type: string }
+        jwk:
+          type: object
+          required: [kty, crv, x, y]
+          properties:
+            kty: { const: EC }
+            crv: { const: P-256 }
+            x: { $ref: '#/components/schemas/Base64Url' }
+            y: { $ref: '#/components/schemas/Base64Url' }

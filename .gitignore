@@ -1,0 +1,22 @@
+node_modules/
+dist/
+dev-dist/
+coverage/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# Organization private keys. Never commit.
+.secrets/
+
+# Source documents from the partner organization stay in Drive.
+/sources/
+
+# Impeccable runtime material (shared config and briefs stay tracked)
+.impeccable/mocks/
+.impeccable/review/
+.impeccable/questions/
+.impeccable/config.local.json
+.impeccable/decision-world.json

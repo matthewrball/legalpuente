@@ -1,0 +1,43 @@
+# Order of operations
+
+Three workstreams run in parallel against one contract: `packages/schema` plus `docs/api/openapi.yaml`. The PWA does not block on the backend, because demo mode lets it run end to end on a phone today. The backend does not block on the PWA, because the contract fixes what it receives.
+
+```mermaid
+flowchart TB
+  subgraph PWA["PWA team (apps/pwa)"]
+    P1["1. Phone test on Cloudflare preview"] --> P2["2. Walk all 7 instruments,<br/>fix copy + design"]
+    P2 --> P3["3. Point at real API<br/>(VITE_API_URL)"]
+  end
+  subgraph API["Backend team (services/api)"]
+    B1["1. Ingestion API per openapi.yaml"] --> B2["2. Storage: Postgres + object store<br/>for sealed evidence"]
+    B2 --> B3["3. Status + messages endpoint"]
+  end
+  subgraph ADMIN["Admin + brain (apps/admin, services/brain)"]
+    A1["1. Review queue, decrypt identity,<br/>staff-only fields, approve"] --> A2["2. Library ingestion + cited Q&A"]
+    A2 --> A3["3. Lawyer agent swarm →<br/>draft case file (DOCX/PDF)"]
+  end
+  B1 --> P3
+  B3 --> A1
+  A1 -->|status + messages| P3
+```
+
+## Hackathon (Thu Dec 3 – Fri Dec 4)
+
+| When | PWA team | Backend team | Admin / brain |
+|---|---|---|---|
+| Thu, first block | Deploy the Cloudflare Pages preview. Install on phones. Walk one instrument end to end. | Pick the stack. Scaffold `services/api` and implement `POST /v1/submissions` against the zod schema. | Get the library catalogue JSON and 10–20 priority PDFs (GHREN, IACHR precautionary measures). |
+| Thu, second block | Walk all 7 instruments. Fix wording, branching and the layout of long tables. Test dictation on a real Android phone and an iPhone. | Evidence upload, argon2id secret hash, `GET /v1/cases/{code}/status`. | Review queue: list, view, decrypt the identity sheet in the browser, status transitions, staff fields. |
+| Thu, night | Point the PWA at the deployed API. Test offline, PIN lock and quick exit. | Deploy. Smoke test from the PWA. | Ingest, chunk with page refs, embed, and answer questions with citations. |
+| Fri, morning | Polish, accessibility pass, demo script with a fictional case. | Messages to submitters, rate limits, audit log. | Agents: chronology → evidence matrix → legal categories → gaps → draft file labeled "borrador para revisión de abogado". |
+| Fri, demo | Phone: submit a fictional case. | Live. | Approve it, generate the draft file, send a status update. The phone shows the update. |
+
+The demo flow follows the brief. A person submits a fictional complaint on the phone. Staff approve it in admin. A source-grounded question returns citations. The system builds a timeline and an evidence matrix, with at least one explicit evidence gap. It exports a preliminary case file. The person checks the status on the phone.
+
+## After the hackathon
+
+1. Validate the encoded instruments with their authors: wording, staff vs respondent fields, consent fields not yet modelled. Add the "Detención y tortura" instrument.
+2. Independent security assessment and DPIA, before any real data (see docs/security.md).
+3. Decide whether testimony answers are also sealed end to end. Today only identity and evidence are.
+4. Translations: Miskito, Mayangna, Creole English.
+5. Evaluate HURIDOCS Uwazi as the admin and case store before building more custom infrastructure (concept note, ref 12).
+6. Optional: OpenTimestamps anchoring of submission hashes; Nostr only for public reports.

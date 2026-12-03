@@ -1,0 +1,278 @@
+/* Answer controls inside a question coupon. Primitives come from styles/app.css; only layout and
+   the few states those primitives do not cover live here. */
+
+.qi {
+  margin-top: 14px;
+  /* Native pickers, selects and checkboxes sit on white coupon stock, not the navy shell. */
+  color-scheme: light;
+}
+
+.qi-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.qi-error {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--ink);
+  font-weight: 600;
+  margin-top: 6px;
+}
+.qi-error:empty {
+  display: none;
+}
+
+/* ---------- Long text ---------- */
+.qi-long {
+  resize: none;
+  overflow: hidden;
+}
+
+/* ---------- Number ---------- */
+.qi-number {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.qi-number .field {
+  max-width: 10rem;
+}
+.qi-unit {
+  font-size: 1rem;
+  color: var(--ink-2);
+}
+.qi .field[aria-invalid='true'] {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+/* ---------- Date ---------- */
+.qi-date-exact {
+  max-width: 14rem;
+}
+.qi-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-top: 8px;
+  font-size: 0.9375rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+.qi-check input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--carbon);
+}
+
+/* ---------- Choices ---------- */
+.qi-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.qi-choice .option > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.qi-specify {
+  animation: qi-reveal 220ms var(--ease-out);
+}
+.qi-clear {
+  margin-top: 10px;
+}
+@keyframes qi-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* ---------- Dictation ---------- */
+.qi-dictate {
+  margin-top: 10px;
+}
+.qi-dictate-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.qi-dictate-row .btn {
+  flex: none;
+  min-width: 7.5rem;
+}
+.qi-dictate-row .btn[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: progress;
+}
+.qi-dictate-side {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.qi-dictate-side small {
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  color: var(--ink-2);
+}
+.qi-rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.qi-rec-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--carbon);
+  animation: qi-pulse 1.2s ease-in-out infinite;
+}
+@keyframes qi-pulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+
+.qi-progress {
+  margin-top: 12px;
+}
+.qi-progress-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.9375rem;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+.qi-progress progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--rule);
+  overflow: hidden;
+  appearance: none;
+}
+.qi-progress progress::-webkit-progress-bar {
+  background: var(--rule);
+}
+.qi-progress progress::-webkit-progress-value {
+  background: var(--carbon);
+  transition: width 200ms var(--ease-out);
+}
+.qi-progress progress::-moz-progress-bar {
+  background: var(--carbon);
+}
+
+.qi-confirm {
+  margin-top: 12px;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-sm);
+  background: var(--carbon-tint);
+  animation: qi-reveal 220ms var(--ease-out);
+}
+.qi-confirm-title {
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+.qi-confirm .help + .help {
+  margin-top: 6px;
+}
+.qi-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.qi-confirm-actions .btn-quiet {
+  background: var(--coupon);
+}
+
+.qi-dictate-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 10px;
+}
+.qi-dictate-error .icon {
+  margin-top: 3px;
+}
+
+/* ---------- Table ---------- */
+.qi-rows {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.qi-row {
+  background: var(--stub);
+  border-radius: var(--r-sm);
+  padding: 4px 12px 14px;
+}
+.qi-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-right: -8px;
+}
+.qi-row-head .caps {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.qi-icon-btn {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-sm);
+  color: var(--ink-2);
+  transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
+}
+.qi-icon-btn:hover {
+  background: var(--coupon);
+  color: var(--ink);
+}
+.qi-cell + .qi-cell {
+  margin-top: 10px;
+}
+.qi-select {
+  appearance: none;
+  padding-right: 40px;
+  background: var(--coupon)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234a557c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")
+    no-repeat right 12px center / 20px;
+  text-overflow: ellipsis;
+}
+.qi-add {
+  margin-top: 10px;
+  max-width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qi-rec-dot,
+  .qi-specify,
+  .qi-confirm,
+  .qi-row {
+    animation: none;
+  }
+}
