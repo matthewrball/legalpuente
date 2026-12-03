@@ -9,7 +9,7 @@
     "build": "tsc --noEmit -p . && vite build",
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run --passWithNoTests",
-    "deploy": "pnpm build && npx -y wrangler@3 pages deploy dist --project-name legalpuente-admin --branch main"
+    "deploy": "pnpm build && npx -y wrangler@4 pages deploy dist --project-name legalpuente-admin --branch main"
   },
   "dependencies": {
     "@legalpuente/schema": "workspace:*",

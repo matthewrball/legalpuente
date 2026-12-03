@@ -8,7 +8,7 @@ Submissions arrive sealed. The server stores them as received and cannot read th
 | Admin API (`/api/*`) | `packages/server/src/admin.ts`, mounted by `apps/admin/functions/api/[[path]].ts` | Pages project `legalpuente-admin`, behind Cloudflare Access |
 | Staff portal | `apps/admin` | Same project as the admin API |
 | Case store | D1 database `legalpuente` (`packages/server/migrations`) | Shared by both projects |
-| Evidence blobs | R2 bucket `legalpuente-evidence` | Shared by both projects (needs R2 enabled on the account) |
+| Evidence blobs | R2 bucket `legalpuente-evidence` | Shared by both projects |
 
 ```mermaid
 flowchart LR
@@ -33,18 +33,14 @@ flowchart LR
 - The **identity key** is loaded separately, only to reveal a signer's name, the identity sheet or contact handles. Each reveal is written to the audit log with the staff member's email.
 - The keys in `.secrets/` today were generated on a developer laptop. Before any real testimony, the key holders generate new keys on their own machines (`pnpm keys:generate --force`), keep the identity key with as few people as possible, and the PWA is rebuilt with the new public keys. Until then the PWA shows a test-phase notice (`VITE_TEST_PHASE=1` in `apps/pwa/.env.production`).
 
-## One-time setup (account owner)
+## Cloudflare account and access
 
-1. **R2.** Cloudflare dashboard → R2 → enable (free tier). Then `npx wrangler@3 r2 bucket create legalpuente-evidence`, uncomment the `[[r2_buckets]]` block in `apps/pwa/wrangler.toml` and `apps/admin/wrangler.toml`, and redeploy both. Until then evidence uploads answer `503` and the PWA cannot send files.
-2. **Cloudflare Access** (Zero Trust, free up to 50 users):
-   1. Zero Trust → Settings → choose a team domain (e.g. `legalpuente.cloudflareaccess.com`).
-   2. Access → Applications → Add → Self-hosted. Domain: `legalpuente-admin.pages.dev` (add `*.legalpuente-admin.pages.dev` too, so preview deployments are covered).
-   3. Policy: Allow, Include → Emails → the staff emails. Login method: one-time PIN by email.
-   4. Copy the application's **AUD tag**.
-   5. Pages → `legalpuente-admin` → Settings → Variables: `ACCESS_TEAM_DOMAIN` = the team domain, `ACCESS_AUD` = the AUD tag. Redeploy.
+Everything runs in the project lead's personal Cloudflare account, not an organization's. Deploying or changing settings needs a Cloudflare login with access to that account.
 
-   The admin API verifies the Access token on every request and refuses everything while these variables are missing.
-3. **Database migrations:** `cd apps/pwa && npx wrangler@3 d1 migrations apply legalpuente --remote`.
+- **R2:** bucket `legalpuente-evidence`, bound as `EVIDENCE` in both `wrangler.toml` files.
+- **D1:** database `legalpuente`; its id is in both `wrangler.toml` files. Apply new migrations with `cd apps/pwa && npx wrangler@4 d1 migrations apply legalpuente --remote`.
+- **Cloudflare Access:** application *LegalPuente staff portal* covers `legalpuente-admin.pages.dev` and `*.legalpuente-admin.pages.dev` (preview deployments). Sessions last 12 hours. Login: a one-time code by email, or Google. The team domain and the application's AUD tag are `[vars]` in `apps/admin/wrangler.toml`; neither is secret. The admin API verifies the Access token on every request and refuses everything if they are missing.
+- **Adding or removing staff:** Zero Trust → Access controls → Policies → *LegalPuente staff* → Include → Emails. Changes take a minute or two to apply.
 
 ## Deploy
 
@@ -53,11 +49,13 @@ pnpm --filter @legalpuente/pwa run deploy     # PWA + public API
 pnpm --filter @legalpuente/admin run deploy   # staff portal + admin API
 ```
 
+Run these logged in to the account above (`npx wrangler@4 login`, or `CLOUDFLARE_ACCOUNT_ID` set when the login sees several accounts).
+
 ## Local development
 
 ```sh
 cp apps/admin/.dev.vars.example apps/admin/.dev.vars          # DEV_ADMIN_EMAIL, honored only on localhost
-(cd apps/pwa && npx wrangler@3 d1 migrations apply legalpuente --local --persist-to ../../.wrangler/state)
+(cd apps/pwa && npx wrangler@4 d1 migrations apply legalpuente --local --persist-to ../../.wrangler/state)
 pnpm --filter @legalpuente/admin api    # admin API + built portal on :8789, local D1 in .wrangler/state
 pnpm --filter @legalpuente/admin dev    # portal with hot reload on :5174, proxies /api to :8789
 ```

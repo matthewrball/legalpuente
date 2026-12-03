@@ -1,5 +1,5 @@
 # Cloudflare Pages project for the staff portal and the admin API (functions/api), behind Cloudflare Access.
-# Set ACCESS_TEAM_DOMAIN and ACCESS_AUD as project variables (see docs/admin.md); without them the API refuses every request.
+# Without ACCESS_TEAM_DOMAIN and ACCESS_AUD the API refuses every request (see docs/admin.md).
 name = "legalpuente-admin"
 pages_build_output_dir = "./dist"
 compatibility_date = "2026-12-01"
@@ -8,10 +8,15 @@ compatibility_flags = ["nodejs_compat"]
 [[d1_databases]]
 binding = "DB"
 database_name = "legalpuente"
-database_id = "80d42d44-a7a7-49ae-a7d0-d1baa19914b6"
+database_id = "dc7c73c5-aa26-4f71-a964-91f0aac17c73"
 migrations_dir = "../../packages/server/migrations"
 
-# Uncomment once R2 is enabled on the account (same bucket as the PWA project).
-# [[r2_buckets]]
-# binding = "EVIDENCE"
-# bucket_name = "legalpuente-evidence"
+[[r2_buckets]]
+binding = "EVIDENCE"
+bucket_name = "legalpuente-evidence"
+
+# Cloudflare Access application "LegalPuente staff portal" (legalpuente-admin.pages.dev and its previews).
+# Neither value is secret: the API uses them to verify the token Access signs on every request.
+[vars]
+ACCESS_TEAM_DOMAIN = "coinsure.cloudflareaccess.com"
+ACCESS_AUD = "d5a7224819ec4cefe6c1e21a0ef99e10a6e381ea8aa42bb9320080658c628637"
