@@ -1,23 +1,16 @@
 import {
-  ConsentSignaturePayloadSchema,
   DEFAULT_LOCALE,
-  IdentityPayloadSchema,
-  openBytes,
-  openJson,
-  sealJson,
-  sha256Hex,
   type AuditEntry,
   type CaseStatusValue,
   type CaseWorkPayload,
-  type ConsentSignaturePayload,
   type EvidenceItem,
-  type IdentityPayload,
   type Locale,
 } from '@legalpuente/schema';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { AdminApiError, adminApi } from './api';
-import { KeyFileError, publicKeyOf, readKeyFile, type SessionKeys } from './keys';
-import { isOpened, openCase, type OpenedCase, type UnreadableCase } from './model';
+import type { SessionKeys } from './keys';
+import type { OpenedCase, UnreadableCase } from './model';
+import { CaseSession, SessionLockedError, type OpenedEvidence, type RevealedIdentity } from './session';
 
 /** Keys and decrypted cases are dropped after this long without any input. */
 const IDLE_LOCK_MS = 15 * 60 * 1000;
@@ -27,17 +20,6 @@ export type Session =
   | { state: 'denied'; reason: string }
   | { state: 'ready'; email: string };
 
-export interface OpenedEvidence {
-  blob: Blob;
-  /** SHA-256 of the decrypted bytes matches the hash computed on the person's phone. */
-  verified: boolean;
-}
-
-export interface RevealedIdentity {
-  signature: ConsentSignaturePayload;
-  identity: IdentityPayload | null;
-}
-
 interface AdminState {
   locale: Locale;
   setLocale(locale: Locale): void;
@@ -45,7 +27,7 @@ interface AdminState {
   keys: SessionKeys;
   /** Loads a private key file into memory. Throws KeyFileError('wrong_role') if the file holds the other key. */
   loadKey(file: File, role: 'testimony' | 'identity'): Promise<void>;
-  /** Forgets keys and every decrypted case. */
+  /** Forgets keys and every decrypted case, including anything still being fetched or decrypted. */
   lock(): void;
   cases: OpenedCase[];
   unreadable: UnreadableCase[];
@@ -63,16 +45,13 @@ interface AdminState {
 
 const AdminContext = createContext<AdminState | null>(null);
 
+const errorCode = (error: unknown) => (error instanceof AdminApiError ? error.code : 'unreachable');
+
 export function AdminProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>(() => (localStorage.getItem('lp-admin-locale') as Locale) || DEFAULT_LOCALE);
   const [session, setSession] = useState<Session>({ state: 'checking' });
-  const [keys, setKeys] = useState<SessionKeys>({ testimony: null, identity: null });
-  const [cases, setCases] = useState<OpenedCase[]>([]);
-  const [unreadable, setUnreadable] = useState<UnreadableCase[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const keysRef = useRef(keys);
-  keysRef.current = keys;
+  const [cases] = useState(() => new CaseSession(adminApi, errorCode));
+  const state = useSyncExternalStore(cases.subscribe, cases.getState);
 
   const setLocale = useCallback((next: Locale) => {
     localStorage.setItem('lp-admin-locale', next);
@@ -84,19 +63,13 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     adminApi
       .me()
       .then((email) => setSession({ state: 'ready', email }))
-      .catch((error: unknown) =>
-        setSession({ state: 'denied', reason: error instanceof AdminApiError ? error.code : 'unreachable' }),
-      );
+      .catch((error: unknown) => setSession({ state: 'denied', reason: errorCode(error) }));
   }, []);
 
-  const lock = useCallback(() => {
-    setKeys({ testimony: null, identity: null });
-    setCases([]);
-    setUnreadable([]);
-  }, []);
-
+  const unlocked = Boolean(state.keys.testimony || state.keys.identity);
   useEffect(() => {
-    if (!keys.testimony && !keys.identity) return;
+    if (!unlocked) return;
+    const lock = () => cases.lock();
     let timer = setTimeout(lock, IDLE_LOCK_MS);
     const reset = () => {
       clearTimeout(timer);
@@ -108,109 +81,28 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       clearTimeout(timer);
       for (const e of events) window.removeEventListener(e, reset);
     };
-  }, [keys.testimony, keys.identity, lock]);
+  }, [unlocked, cases]);
 
-  const refresh = useCallback(async () => {
-    const key = keysRef.current.testimony;
-    if (!key) return;
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const opened = await Promise.all((await adminApi.cases()).map((record) => openCase(record, key)));
-      setCases(opened.filter(isOpened));
-      setUnreadable(opened.filter((c): c is UnreadableCase => !isOpened(c)));
-    } catch (error) {
-      setLoadError(error instanceof AdminApiError ? error.code : 'unreachable');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const loadKey = useCallback(
-    async (file: File, role: 'testimony' | 'identity') => {
-      const key = await readKeyFile(file);
-      if (key.role !== role) throw new KeyFileError('wrong_role');
-      setKeys((k) => ({ ...k, [key.role]: key }));
-      if (key.role === 'testimony') {
-        keysRef.current = { ...keysRef.current, testimony: key };
-        await refresh();
-      }
-    },
-    [refresh],
-  );
-
-  const patchCase = useCallback((code: string, patch: (c: OpenedCase) => OpenedCase) => {
-    setCases((list) => list.map((c) => (c.code === code ? patch(c) : c)));
-  }, []);
-
-  const saveWork = useCallback(
-    async (code: string, work: CaseWorkPayload) => {
-      const key = keysRef.current.testimony;
-      if (!key || session.state !== 'ready') throw new Error('locked');
-      await adminApi.saveWork(code, await sealJson(publicKeyOf(key), work));
-      const at = new Date().toISOString();
-      patchCase(code, (c) => ({ ...c, work, record: { ...c.record, workUpdatedAt: at, workUpdatedBy: session.email } }));
-    },
-    [patchCase, session],
-  );
-
-  const setStatus = useCallback(
-    async (code: string, status: CaseStatusValue, message?: string) => {
-      if (session.state !== 'ready') throw new Error('locked');
-      const text = message?.trim() || undefined;
-      await adminApi.setStatus(code, status, text);
-      const at = new Date().toISOString();
-      patchCase(code, (c) => ({
-        ...c,
-        record: {
-          ...c.record,
-          status,
-          statusUpdatedAt: at,
-          messages: text ? [...c.record.messages, { at, body: text, author: session.email }] : c.record.messages,
-        },
-      }));
-    },
-    [patchCase, session],
-  );
-
-  const revealIdentity = useCallback(async (code: string): Promise<RevealedIdentity> => {
-    const key = keysRef.current.identity;
-    if (!key) throw new Error('no_identity_key');
-    const boxes = await adminApi.identity(code);
-    return {
-      signature: ConsentSignaturePayloadSchema.parse(await openJson(key.jwk, boxes.consentSignature)),
-      identity: boxes.identity ? IdentityPayloadSchema.parse(await openJson(key.jwk, boxes.identity)) : null,
+  const value = useMemo<AdminState>(() => {
+    const author = () => {
+      if (session.state !== 'ready') throw new SessionLockedError();
+      return session.email;
     };
-  }, []);
-
-  const openEvidence = useCallback(async (item: EvidenceItem): Promise<OpenedEvidence> => {
-    const key = keysRef.current.testimony;
-    if (!key) throw new Error('locked');
-    const bytes = await openBytes(key.jwk, item.cipher, await adminApi.evidence(item.uploadId));
-    return { blob: new Blob([bytes], { type: item.mimeType }), verified: (await sha256Hex(bytes)) === item.sha256 };
-  }, []);
-
-  const value = useMemo<AdminState>(
-    () => ({
+    return {
       locale,
       setLocale,
       session,
-      keys,
-      loadKey,
-      lock,
-      cases,
-      unreadable,
-      loading,
-      loadError,
-      refresh,
-      saveWork,
-      setStatus,
-      revealIdentity,
-      openEvidence,
+      ...state,
+      loadKey: (file, role) => cases.loadKey(file, role),
+      lock: () => cases.lock(),
+      refresh: () => cases.refresh(),
+      saveWork: (code, work) => cases.saveWork(code, work, author()),
+      setStatus: (code, status, message) => cases.setStatus(code, status, message, author()),
+      revealIdentity: (code) => cases.revealIdentity(code),
+      openEvidence: (item) => cases.openEvidence(item),
       audit: adminApi.audit,
-    }),
-    [locale, setLocale, session, keys, loadKey, lock, cases, unreadable, loading, loadError, refresh, saveWork, setStatus, revealIdentity, openEvidence],
-  );
+    };
+  }, [locale, setLocale, session, state, cases]);
   return <AdminContext.Provider value={value}>{children}</AdminContext.Provider>;
 }
 
@@ -225,4 +117,3 @@ export type Strings<T> = Record<Locale, T>;
 export function useStrings<T>(dict: Strings<T>): T {
   return dict[useAdmin().locale];
 }
-
