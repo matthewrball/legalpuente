@@ -21,6 +21,8 @@ export interface Draft {
   startedAt: string;
   /** Consent item id → granted. */
   consent: Record<string, boolean>;
+  /** Typed-name signature on the consent page. `signedAt` is stamped when the person signs and continues. */
+  consentSignature: { name: string; signedAt: string | null } | null;
   /** null until the person answers the safety question. */
   urgent: boolean | null;
   answers: Answers;
@@ -42,6 +44,7 @@ export function newDraft(categoryId: string, locale: Locale): Draft {
     locale,
     startedAt: new Date().toISOString(),
     consent: {},
+    consentSignature: null,
     urgent: null,
     answers: {},
     declinedSections: [],

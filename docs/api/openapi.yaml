@@ -162,7 +162,7 @@ components:
       type: object
       required:
         [schemaVersion, clientSubmissionId, instrumentId, instrumentVersion, categoryId, locale, startedAt, submittedAt,
-         consent, answers, identity, evidence, contactChannels, statusSecret, urgent]
+         consent, consentSignature, consentSignedAt, answers, identity, evidence, contactChannels, statusSecret, urgent]
       properties:
         schemaVersion: { const: 1 }
         clientSubmissionId: { type: string, format: uuid }
@@ -173,6 +173,13 @@ components:
         startedAt: { type: string, format: date-time }
         submittedAt: { type: string, format: date-time }
         consent: { type: object, additionalProperties: { type: boolean } }
+        consentSignature:
+          description: |
+            Sealed `{ method: "typed_name", name, signedAt, instrumentId, instrumentVersion, locale, consent }`.
+            The person types their full name to sign consent before answering. Store apart from the testimony.
+          allOf:
+            - $ref: '#/components/schemas/SealedBox'
+        consentSignedAt: { type: string, format: date-time }
         answers:
           type: object
           description: Question id (e.g. `general.D.1`) → answer. Skipped questions are absent.

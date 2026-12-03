@@ -7,10 +7,10 @@ import './end.css';
 
 const S = {
   es: {
-    title: '¿Desea dejarnos su nombre y un contacto seguro?',
-    lede: 'Es opcional. Su relato cuenta igual sin su nombre.',
-    anonymous: 'Prefiero quedar en el anonimato',
-    anonymousHelp: 'No le pediremos nada que le identifique.',
+    title: '¿Desea dejarnos más datos y un contacto seguro?',
+    lede: 'Es opcional. Ya tenemos su firma de consentimiento, cifrada y aparte de su relato.',
+    anonymous: 'No dejar más datos',
+    anonymousHelp: 'Aparte de su firma, no le pediremos nada que le identifique.',
     share: 'Sí, dejar mis datos',
     shareHelp: 'Llene solo lo que quiera. Todo es opcional.',
     privacy:
@@ -23,10 +23,10 @@ const S = {
     noRows: 'Todavía no ha añadido ninguno.',
   },
   en: {
-    title: 'Would you like to leave your name and a safe contact?',
-    lede: 'This is optional. Your account counts just the same without your name.',
-    anonymous: 'I prefer to stay anonymous',
-    anonymousHelp: 'We will not ask for anything that identifies you.',
+    title: 'Would you like to leave more details and a safe contact?',
+    lede: 'This is optional. We already have your consent signature, encrypted and kept apart from your account.',
+    anonymous: 'Don’t leave more details',
+    anonymousHelp: 'Apart from your signature, we will not ask for anything that identifies you.',
     share: 'Yes, leave my details',
     shareHelp: 'Fill in only what you want. Everything is optional.',
     privacy:

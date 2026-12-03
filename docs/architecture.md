@@ -27,6 +27,7 @@ flowchart LR
 
 - `instrumentId`, `instrumentVersion`, `categoryId`, `locale`, and timestamps.
 - `consent`: consent item id → yes/no. Items are instrument-specific; ids are listed in the instrument files.
+- `consentSignature` + `consentSignedAt`: the person types their full name on the consent page before the first question. The name, time, instrument version and exact consent answers are sealed together (`ConsentSignaturePayloadSchema`), so the signature is bound to what was agreed.
 - `answers`: question id → answer (text, date, number, choice, table, or declined with a reason). Skipped questions are absent. Staff-only questions never come from the PWA; admin fills them in.
 - `identity`: sealed box with the Annex D identity sheet and contact handles, or null if the person stayed anonymous.
 - `evidence[]`: upload id, cipher header, SHA-256 before and after metadata removal, MIME type, size, description.

@@ -530,3 +530,34 @@
   color: #ffd27a;
   margin-top: 1px;
 }
+
+/* Consent signature */
+.consent-head {
+  color: var(--ink);
+  font-size: 0.8125rem;
+  margin-bottom: 4px;
+}
+.signature {
+  font-size: 1.25rem;
+  font-weight: 600;
+  min-height: 52px;
+  border-width: 0 0 2px;
+  border-radius: 0;
+  border-color: var(--ink);
+  padding-left: 2px;
+}
+.signature:focus {
+  outline-offset: 4px;
+}
+.signature-help {
+  margin-top: 8px;
+}
+.signature-date {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.consent-pending {
+  padding: 12px 2px 0;
+}

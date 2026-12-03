@@ -79,6 +79,22 @@ export const IdentityPayloadSchema = z.object({
 });
 export type IdentityPayload = z.infer<typeof IdentityPayloadSchema>;
 
+/**
+ * Plaintext of `Submission.consentSignature` once opened: the typed name and exactly what it was signed for.
+ * Replaces the paper form's "Forma del consentimiento / Firma" fields; method is always a typed name.
+ */
+export const ConsentSignaturePayloadSchema = z.object({
+  method: z.literal('typed_name'),
+  name: z.string().min(3).max(200),
+  signedAt: z.iso.datetime(),
+  instrumentId: z.enum(INSTRUMENT_IDS),
+  instrumentVersion: z.string(),
+  locale: z.enum(LOCALES),
+  /** Consent item id → granted, as shown when the person signed. */
+  consent: z.record(z.string(), z.boolean()),
+});
+export type ConsentSignaturePayload = z.infer<typeof ConsentSignaturePayloadSchema>;
+
 export const EVIDENCE_KINDS = ['image', 'video', 'audio', 'document', 'other'] as const;
 
 export const EvidenceItemSchema = z.object({
@@ -124,6 +140,10 @@ export const SubmissionSchema = z.object({
   submittedAt: z.iso.datetime(),
   /** Consent item id → granted. Items the person did not answer are absent. */
   consent: z.record(z.string(), z.boolean()),
+  /** Sealed ConsentSignaturePayload. Always present: the person signs consent before answering. */
+  consentSignature: SealedBoxSchema,
+  /** When the consent was signed (also inside the sealed payload), for review without decrypting. */
+  consentSignedAt: z.iso.datetime(),
   /** Question id → answer. Skipped questions are absent. */
   answers: z.record(z.string(), AnswerSchema),
   /** Sealed IdentityPayload, or null when the person stayed anonymous. */

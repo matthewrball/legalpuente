@@ -35,7 +35,7 @@ The demo flow follows the brief. A person submits a fictional complaint on the p
 
 ## After the hackathon
 
-1. Validate the encoded instruments with their authors: wording, staff vs respondent fields, consent fields not yet modelled. Add the "Detención y tortura" instrument.
+1. Validate the encoded instruments with their authors: wording, and staff vs respondent fields. Add the "Detención y tortura" instrument.
 2. Independent security assessment and DPIA, before any real data (see docs/security.md).
 3. Decide whether testimony answers are also sealed end to end. Today only identity and evidence are.
 4. Translations: Miskito, Mayangna, Creole English.

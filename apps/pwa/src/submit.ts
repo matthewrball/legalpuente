@@ -3,6 +3,7 @@ import {
   SubmissionSchema,
   sealBytes,
   sealJson,
+  type ConsentSignaturePayload,
   type EvidenceItem,
   type SubmissionReceipt,
 } from '@legalpuente/schema';
@@ -51,6 +52,18 @@ export async function submitDraft(
   }
 
   onProgress({ phase: 'encrypting', done: total, total });
+  const signature = draft.consentSignature;
+  if (!signature?.signedAt) throw new Error('consent was not signed');
+  const consentPayload: ConsentSignaturePayload = {
+    method: 'typed_name',
+    name: signature.name,
+    signedAt: signature.signedAt,
+    instrumentId: instrument.id,
+    instrumentVersion: instrument.version,
+    locale: draft.locale,
+    consent: draft.consent,
+  };
+  const consentSignature = await sealJson(ORG_KEY, consentPayload);
   const hasContact = Object.values(draft.identity.contact).some((v) => v && v.trim());
   const identity = draft.shareIdentity || hasContact ? await sealJson(ORG_KEY, draft.identity) : null;
 
@@ -65,6 +78,8 @@ export async function submitDraft(
     startedAt: draft.startedAt,
     submittedAt: new Date().toISOString(),
     consent: draft.consent,
+    consentSignature,
+    consentSignedAt: signature.signedAt,
     answers: draft.answers,
     identity,
     evidence,

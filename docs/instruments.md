@@ -18,7 +18,7 @@ The instrument authors supplied seven interviewer instruments (15-page PDFs) and
 ## Open questions for the instrument authors
 
 1. The "Detención y tortura" instrument is referenced but missing. Until it arrives, detention, disappearance and torture route to `general`.
-2. The consent metadata (signed / verbal recorded / verbal noted, relationship of the declarant, signature or code) is not modelled. Self-service consent is digital. Is that acceptable for the mechanisms you file with?
+2. Consent is signed by typing a full name on the consent page (decided). The paper form's other consent metadata (relationship of the declarant) is covered by question A on relationship to the events.
 3. Should "Ficha de observación comunitaria" (DESCA L) stay staff-only, or can community leaders fill it in themselves?
 4. The respondent wording rewrites need a review by the instrument authors. Search for `prompt:` in each file, or ask for an export to a spreadsheet.
 
