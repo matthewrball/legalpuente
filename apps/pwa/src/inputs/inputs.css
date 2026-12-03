@@ -248,9 +248,11 @@
   color: var(--ink-2);
   transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
 }
+@media (hover: hover) {
 .qi-icon-btn:hover {
   background: var(--coupon);
   color: var(--ink);
+}
 }
 .qi-cell + .qi-cell {
   margin-top: 10px;

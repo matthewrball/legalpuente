@@ -37,7 +37,17 @@ const REASONS: DeclineReason[] = ['dont_know', 'dont_remember', 'prefer_not'];
 /** Source numbering ("D.1", "B.5") is shown; descriptive refs for unnumbered grid rows are not. */
 const isNumberedRef = (ref: string) => /^[A-Z]+\.\d+$/.test(ref);
 
-export function QuestionStep({ section, question, number }: { section: Section; question: Question; number: number }) {
+export function QuestionStep({
+  section,
+  question,
+  number,
+  firstInSection,
+}: {
+  section: Section;
+  question: Question;
+  number: number;
+  firstInSection: boolean;
+}) {
   const { locale, draft, steps, setAnswer, next, back } = useApp();
   const s = useStrings(S);
   if (!draft) return null;
@@ -58,6 +68,10 @@ export function QuestionStep({ section, question, number }: { section: Section; 
             </span>
           </div>
           <div className="perf" aria-hidden="true" />
+          {/* Sections without a permission gate show their introduction on their first question. */}
+          {firstInSection && !section.sensitive && section.intro ? (
+            <p className="help section-intro">{tr(section.intro, locale)}</p>
+          ) : null}
           {isNumberedRef(question.ref) || question.tags?.length ? (
             <div className="q-meta">
               {isNumberedRef(question.ref) ? <span className="ref carbon num">{question.ref}</span> : null}

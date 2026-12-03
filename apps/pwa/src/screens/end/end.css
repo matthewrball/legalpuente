@@ -289,8 +289,10 @@
 .end-rows-list > li:last-child .end-review-row {
   border-radius: 0 0 var(--r) var(--r);
 }
+@media (hover: hover) {
 .end-review-row:hover {
   background: var(--coupon-hover);
+}
 }
 .end-review-row:focus-visible {
   outline-offset: -2px;

@@ -331,15 +331,19 @@ a {
   background: var(--on-navy);
   color: var(--navy);
 }
+@media (hover: hover) {
 .btn-primary:not(:disabled):hover {
   background: #e8ecf7;
+}
 }
 .btn-ghost {
   border: 1px solid var(--on-navy-2);
   color: var(--on-navy);
 }
+@media (hover: hover) {
 .btn-ghost:not(:disabled):hover {
   background: var(--navy-raised);
+}
 }
 .btn-line,
 .btn-quiet {
@@ -357,9 +361,11 @@ a {
   border: 1px solid var(--control-line);
   font-weight: 500;
 }
+@media (hover: hover) {
 .btn-line:not(:disabled):hover,
 .btn-quiet:not(:disabled):hover {
   background: var(--coupon-hover);
+}
 }
 .btn-quiet[aria-pressed='true'] {
   border-color: var(--signal);
@@ -472,8 +478,10 @@ a {
   cursor: pointer;
   transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out);
 }
+@media (hover: hover) {
 .option:hover {
   background: var(--coupon-hover);
+}
 }
 .option[data-checked='true'] {
   border-color: var(--carbon);

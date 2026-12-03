@@ -1,4 +1,5 @@
 import { tr, type Section } from '@legalpuente/schema';
+import { stepIndexOf, stepKey, stepsFor } from '../../draft';
 import { useApp, useStrings } from '../../store';
 import { Actions } from '../../ui/Frame';
 import { Icon } from '../../ui/Icon';
@@ -31,9 +32,15 @@ export function SectionStep({ section }: { section: Section }) {
   if (!draft) return null;
   const skipped = draft.declinedSections.includes(section.id);
 
+  // Decline and move on in one update: the next screen is computed from the steps without this section.
   const skip = () => {
-    updateDraft((d) => ({ ...d, declinedSections: [...d.declinedSections, section.id] }));
-    next();
+    updateDraft((d) => {
+      const declined = { ...d, declinedSections: [...d.declinedSections, section.id] };
+      const steps = stepsFor(declined);
+      const after = steps[stepIndexOf(steps, `section:${section.id}`) + 1];
+      return { ...declined, at: after ? stepKey(after) : declined.at };
+    });
+    window.scrollTo({ top: 0 });
   };
   const reopen = () => updateDraft((d) => ({ ...d, declinedSections: d.declinedSections.filter((id) => id !== section.id) }));
 

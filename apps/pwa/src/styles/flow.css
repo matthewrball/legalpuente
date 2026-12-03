@@ -107,8 +107,10 @@
 .pick-item[data-open='true'] .pick > .icon {
   transform: rotate(90deg);
 }
+@media (hover: hover) {
 .pick:hover {
   background: var(--coupon-hover);
+}
 }
 .pick-item {
   border-radius: var(--r-sm);
@@ -183,8 +185,10 @@
   min-height: 48px;
   font-size: 1rem;
 }
+@media (hover: hover) {
 .pick-start:hover {
   background: var(--navy-raised);
+}
 }
 @keyframes unfold {
   from {
@@ -350,8 +354,10 @@
   background-size: 6px 4px;
   background-repeat: repeat-x;
 }
+@media (hover: hover) {
 .stub:hover {
   background: #e7eaf5;
+}
 }
 .stub-head {
   display: flex;
@@ -448,8 +454,10 @@
   background-repeat: repeat-x;
   opacity: 0.7;
 }
+@media (hover: hover) {
 .tab:hover {
   background: #36488e;
+}
 }
 
 /* The one authored moment: a new coupon slides up into place in the wallet. */
@@ -560,4 +568,9 @@
 }
 .consent-pending {
   padding: 12px 2px 0;
+}
+.section-intro {
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
 }

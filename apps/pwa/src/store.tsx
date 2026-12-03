@@ -1,7 +1,7 @@
 import { DEFAULT_LOCALE, type Answer, type Locale, type SubmissionReceipt } from '@legalpuente/schema';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { QUICK_EXIT_URL } from './config';
-import { newDraft, stepKey, stepsFor, type Draft, type Step } from './draft';
+import { newDraft, stepIndexOf, stepKey, stepsFor, type Draft, type Step } from './draft';
 import * as vault from './vault';
 
 export type Screen =
@@ -97,11 +97,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [key]);
 
   const steps = useMemo(() => (draft ? stepsFor(draft) : []), [draft]);
-  const stepIndex = useMemo(() => {
-    if (!draft) return -1;
-    const i = steps.findIndex((s) => stepKey(s) === draft.at);
-    return i === -1 ? 0 : i;
-  }, [draft, steps]);
+  const stepIndex = useMemo(() => (draft ? stepIndexOf(steps, draft.at) : -1), [draft, steps]);
 
   const updateDraft = useCallback((change: (d: Draft) => Draft) => {
     setDraft((d) => (d ? change(d) : d));

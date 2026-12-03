@@ -31,7 +31,15 @@ export function Flow() {
     case 'section':
       return <SectionStep section={step.section} />;
     case 'question':
-      return <QuestionStep key={step.question.id} section={step.section} question={step.question} number={step.number} />;
+      return (
+        <QuestionStep
+          key={step.question.id}
+          section={step.section}
+          question={step.question}
+          number={step.number}
+          firstInSection={step.firstInSection}
+        />
+      );
     case 'identity':
       return <IdentityStep />;
     case 'contact':

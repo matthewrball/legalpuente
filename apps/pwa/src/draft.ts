@@ -66,8 +66,9 @@ export type Step =
   | { kind: 'intro' }
   | { kind: 'consent' }
   | { kind: 'urgent' }
+  /** Permission gate before a sensitive section. Other sections start directly at their first question. */
   | { kind: 'section'; section: Section; index: number }
-  | { kind: 'question'; section: Section; question: Question; number: number }
+  | { kind: 'question'; section: Section; question: Question; number: number; firstInSection: boolean }
   | { kind: 'identity' }
   | { kind: 'contact' }
   | { kind: 'evidence' }
@@ -86,22 +87,41 @@ export function stepKey(step: Step): string {
 
 /**
  * The ordered screens for this draft. Recomputed on every change: conditional questions appear or disappear
- * with the answers, and a declined sensitive section collapses to its gate.
+ * with the answers, and a declined sensitive section collapses to its gate. Only sensitive sections get a screen
+ * of their own (to ask permission); every other screen asks the person something.
  */
 export function stepsFor(draft: Draft): Step[] {
   const steps: Step[] = [{ kind: 'intro' }, { kind: 'consent' }, { kind: 'urgent' }];
   let number = 0;
   respondentSections(instrumentFor(draft)).forEach((section, index) => {
-    steps.push({ kind: 'section', section, index });
-    if (draft.declinedSections.includes(section.id)) return;
+    const declined = draft.declinedSections.includes(section.id);
+    if (section.sensitive || declined) steps.push({ kind: 'section', section, index });
+    if (declined) return;
+    let firstInSection = true;
     for (const question of section.questions) {
       if (!isVisible(question, draft.answers)) continue;
       number += 1;
-      steps.push({ kind: 'question', section, question, number });
+      steps.push({ kind: 'question', section, question, number, firstInSection });
+      firstInSection = false;
     }
   });
   steps.push({ kind: 'identity' }, { kind: 'contact' }, { kind: 'evidence' }, { kind: 'review' });
   return steps;
+}
+
+/**
+ * Position of a step key. `section:X` (used by the section tabs, stubs and review) resolves to the section's
+ * first screen, which is its first question when the section has no gate. Unknown keys fall back to the start.
+ */
+export function stepIndexOf(steps: readonly Step[], at: string): number {
+  const exact = steps.findIndex((s) => stepKey(s) === at);
+  if (exact !== -1) return exact;
+  if (at.startsWith('section:')) {
+    const id = at.slice('section:'.length);
+    const first = steps.findIndex((s) => (s.kind === 'section' || s.kind === 'question') && s.section.id === id);
+    if (first !== -1) return first;
+  }
+  return 0;
 }
 
 export function questionCount(steps: readonly Step[]): number {
