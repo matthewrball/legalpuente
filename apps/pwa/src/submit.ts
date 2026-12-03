@@ -1,4 +1,5 @@
 import {
+  COMMON_CONSENT,
   SCHEMA_VERSION,
   SubmissionSchema,
   sealBytes,
@@ -18,6 +19,18 @@ export interface SubmitProgress {
   total: number;
 }
 
+/** The person has evidence in the draft but did not authorize the organization to receive it. */
+export class EvidenceConsentError extends Error {
+  constructor() {
+    super('evidence attached without consent to receive evidence');
+  }
+}
+
+/** Evidence may leave the phone only with an explicit "Sí" to receiving evidence. */
+export function evidenceAllowed(draft: Pick<Draft, 'consent'>): boolean {
+  return draft.consent[COMMON_CONSENT.receiveEvidence.id] === true;
+}
+
 /**
  * Seal everything on the device, upload the sealed evidence, then send the submission.
  * Testimony and evidence are sealed to the testimony key; the consent signature and identity sheet to the
@@ -31,6 +44,8 @@ export async function submitDraft(
   readEvidence: (id: string) => Promise<Uint8Array<ArrayBuffer>>,
   onProgress: (p: SubmitProgress) => void,
 ): Promise<SubmissionReceipt> {
+  // Both checks run before any network call: nothing is uploaded or sent unless consent allows it.
+  if (draft.evidence.length > 0 && !evidenceAllowed(draft)) throw new EvidenceConsentError();
   const signature = draft.consentSignature;
   if (!signature?.signedAt) throw new Error('consent was not signed');
   const instrument = instrumentFor(draft);

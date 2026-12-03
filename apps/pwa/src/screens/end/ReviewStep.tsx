@@ -22,6 +22,7 @@ const S = {
     shared: 'Con nombre o contacto',
     consent: 'Consentimiento',
     signedBy: (name: string) => `Firmado por ${name}`,
+    unsigned: 'Falta firmar',
     contact: 'Noticias',
     evidence: 'Pruebas',
     evidenceCount: (n: number) => (n === 0 ? 'Ninguna' : n === 1 ? '1 archivo' : `${n} archivos`),
@@ -46,6 +47,7 @@ const S = {
     shared: 'With name or contact',
     consent: 'Consent',
     signedBy: (name: string) => `Signed by ${name}`,
+    unsigned: 'Needs your signature',
     contact: 'Updates',
     evidence: 'Evidence',
     evidenceCount: (n: number) => (n === 0 ? 'None' : n === 1 ? '1 file' : `${n} files`),
@@ -93,7 +95,11 @@ export function ReviewStep() {
   if (!draft) return null;
 
   const details = [
-    { key: 'consent', label: s.consent, value: s.signedBy(draft.consentSignature?.name ?? '') },
+    {
+      key: 'consent',
+      label: s.consent,
+      value: draft.consentSignature?.signedAt ? s.signedBy(draft.consentSignature.name) : s.unsigned,
+    },
     { key: 'identity', label: s.identity, value: draft.shareIdentity ? s.shared : s.anonymous },
     { key: 'contact', label: s.contact, value: draft.contactChannels.map((c) => channels[c]).join(' · ') },
     { key: 'evidence', label: s.evidence, value: s.evidenceCount(draft.evidence.length) },

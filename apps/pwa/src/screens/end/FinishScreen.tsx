@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ApiError } from '../../api';
 import { newSecretPhrase, normalizeSecret } from '../../secret';
 import { useApp, useStrings } from '../../store';
-import { submitDraft, type SubmitProgress } from '../../submit';
+import { EvidenceConsentError, evidenceAllowed, submitDraft, type SubmitProgress } from '../../submit';
 import { Actions, ScreenHead } from '../../ui/Frame';
 import { Icon } from '../../ui/Icon';
 import { CopyButton, DemoNote, subscribePush } from './common';
@@ -26,6 +26,11 @@ const S = {
     sending: 'Enviando su relato…',
     offline: 'Sin conexión. Su relato sigue guardado. Inténtelo de nuevo.',
     failed: 'No pudimos enviar su relato. Su relato sigue guardado. Inténtelo de nuevo en unos minutos.',
+    evidenceBlocked:
+      'Hay archivos añadidos, pero usted no autorizó que recibamos pruebas. No se envió nada. Quite los archivos o cambie su consentimiento.',
+    toEvidence: 'Ir a mis archivos',
+    unsigned: 'Usted cambió su consentimiento y falta firmarlo de nuevo. No se envió nada.',
+    toConsent: 'Firmar mi consentimiento',
   },
   en: {
     title: 'Keep your secret phrase',
@@ -44,14 +49,23 @@ const S = {
     sending: 'Sending your account…',
     offline: 'No connection. Your account is still saved. Please try again.',
     failed: 'We could not send your account. It is still saved. Please try again in a few minutes.',
+    evidenceBlocked:
+      'Files are attached, but you did not authorize us to receive evidence. Nothing was sent. Remove the files or change your consent.',
+    toEvidence: 'Go to my files',
+    unsigned: 'You changed your consent and it needs to be signed again. Nothing was sent.',
+    toConsent: 'Sign my consent',
   },
 };
 
-type Phase = { kind: 'idle' } | { kind: 'push' } | { kind: 'progress'; progress: SubmitProgress } | { kind: 'error'; offline: boolean };
+type Phase =
+  | { kind: 'idle' }
+  | { kind: 'push' }
+  | { kind: 'progress'; progress: SubmitProgress }
+  | { kind: 'error'; reason: 'offline' | 'failed' | 'evidence' | 'unsigned' };
 
 export function FinishScreen() {
   const app = useApp();
-  const { draft, locale, show, readEvidence } = app;
+  const { draft, locale, show, readEvidence, goTo } = app;
   const s = useStrings(S);
   // Generated once per visit; switching language does not change it.
   const [words] = useState(() => newSecretPhrase(locale));
@@ -63,8 +77,17 @@ export function FinishScreen() {
 
   async function send() {
     if (!draft || busy) return;
+    // Checked before push subscription or any upload: nothing leaves without a current signature and consent.
+    if (!draft.consentSignature?.signedAt) {
+      setPhase({ kind: 'error', reason: 'unsigned' });
+      return;
+    }
+    if (draft.evidence.length > 0 && !evidenceAllowed(draft)) {
+      setPhase({ kind: 'error', reason: 'evidence' });
+      return;
+    }
     if (!navigator.onLine) {
-      setPhase({ kind: 'error', offline: true });
+      setPhase({ kind: 'error', reason: 'offline' });
       return;
     }
     let receipt;
@@ -79,7 +102,7 @@ export function FinishScreen() {
       );
     } catch (error) {
       const offline = !navigator.onLine || error instanceof TypeError || (error instanceof ApiError && error.status >= 500);
-      setPhase({ kind: 'error', offline });
+      setPhase({ kind: 'error', reason: error instanceof EvidenceConsentError ? 'evidence' : offline ? 'offline' : 'failed' });
       return;
     }
     // wipe() returns to home, so the receipt is shown after it.
@@ -137,10 +160,30 @@ export function FinishScreen() {
         </div>
         <div role="alert">
           {phase.kind === 'error' ? (
-            <p className="end-alert">
+            <div className="end-alert">
               <Icon name="alert" small />
-              <span>{phase.offline ? s.offline : s.failed}</span>
-            </p>
+              <span>
+                {phase.reason === 'evidence'
+                  ? s.evidenceBlocked
+                  : phase.reason === 'unsigned'
+                    ? s.unsigned
+                    : phase.reason === 'offline'
+                      ? s.offline
+                      : s.failed}
+              </span>
+              {phase.reason === 'evidence' || phase.reason === 'unsigned' ? (
+                <button
+                  type="button"
+                  className="btn btn-quiet end-alert-dismiss"
+                  onClick={() => {
+                    goTo(phase.reason === 'evidence' ? 'evidence' : 'consent');
+                    show({ name: 'flow' });
+                  }}
+                >
+                  {phase.reason === 'evidence' ? s.toEvidence : s.toConsent}
+                </button>
+              ) : null}
+            </div>
           ) : null}
         </div>
         <DemoNote />
@@ -148,7 +191,7 @@ export function FinishScreen() {
       <Actions
         onBack={busy ? undefined : () => show({ name: 'flow' })}
         onNext={send}
-        nextLabel={phase.kind === 'error' ? s.retry : s.send}
+        nextLabel={phase.kind === 'error' && (phase.reason === 'offline' || phase.reason === 'failed') ? s.retry : s.send}
         nextDisabled={!saved}
         busy={busy}
       />

@@ -106,6 +106,14 @@ describe('instruments', () => {
     }
   });
 
+  it('asks for internal-use and evidence consent in every instrument, since the PWA gates on both', () => {
+    for (const instrument of instruments) {
+      const ids = instrument.consent.map((c) => c.id);
+      expect(ids, instrument.id).toContain('internal_use');
+      expect(ids, instrument.id).toContain('receive_evidence');
+    }
+  });
+
   it('routes every violation category to a registered instrument', () => {
     for (const c of VIOLATION_CATEGORIES) expect(INSTRUMENTS[c.instrument]).toBeDefined();
     expect(new Set(VIOLATION_CATEGORIES.map((c) => c.id)).size).toBe(VIOLATION_CATEGORIES.length);

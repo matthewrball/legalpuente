@@ -2,6 +2,7 @@ import { useId, useRef, useState, type ChangeEvent } from 'react';
 import { MAX_EVIDENCE_BYTES } from '../../config';
 import { prepareEvidence, type DraftEvidence, type EvidenceKind } from '../../evidence';
 import { useApp, useStrings } from '../../store';
+import { evidenceAllowed } from '../../submit';
 import { Actions, ScreenHead } from '../../ui/Frame';
 import { Icon, type IconName } from '../../ui/Icon';
 import { formatBytes } from './common';
@@ -30,9 +31,11 @@ const S = {
     strip: 'Quitar ubicación y datos del teléfono de las fotos (recomendado)',
     stripHelp: 'Las fotos pueden guardar dónde y con qué teléfono se tomaron.',
     stored: 'Los archivos se guardan cifrados en este teléfono hasta que usted envíe su relato.',
-    declinedTitle: 'Usted indicó que no desea enviar pruebas.',
+    declinedTitle: 'Usted no autorizó que recibamos pruebas.',
     declinedBody: 'Por eso no recibiremos archivos. Si cambia de opinión, puede cambiar su respuesta en el consentimiento.',
     declinedAction: 'Revisar mi consentimiento',
+    unsent: 'Estos archivos no se enviarán. Quítelos o cambie su consentimiento para continuar.',
+    removeAll: 'Quitar todos los archivos',
     listLabel: 'Archivos añadidos',
     empty: 'Aún no ha añadido archivos.',
     kinds: { image: 'Foto', video: 'Video', audio: 'Audio', document: 'Documento', other: 'Archivo' } as Record<
@@ -64,9 +67,11 @@ const S = {
     strip: 'Remove location and phone details from photos (recommended)',
     stripHelp: 'Photos can record where they were taken and with which phone.',
     stored: 'Files are kept encrypted on this phone until you send your account.',
-    declinedTitle: 'You said you do not want to send evidence.',
+    declinedTitle: 'You did not authorize us to receive evidence.',
     declinedBody: 'So we will not receive files. If you change your mind, you can change your answer in the consent step.',
     declinedAction: 'Review my consent',
+    unsent: 'These files will not be sent. Remove them or change your consent to continue.',
+    removeAll: 'Remove all files',
     listLabel: 'Added files',
     empty: 'You have not added any files yet.',
     kinds: { image: 'Photo', video: 'Video', audio: 'Audio', document: 'Document', other: 'File' } as Record<
@@ -104,7 +109,9 @@ export function EvidenceStep() {
   const [announce, setAnnounce] = useState('');
   if (!draft) return null;
 
-  const declined = draft.consent.receive_evidence === false;
+  // Only an explicit "Sí" allows evidence; "No" or no answer both block it.
+  const declined = !evidenceAllowed(draft);
+  const blocked = declined && draft.evidence.length > 0;
   const inProgress = pending.filter((p) => p.state !== 'error').length;
   const errors = pending.filter((p) => p.state === 'error');
   const full = draft.evidence.length + inProgress >= MAX_ITEMS;
@@ -159,6 +166,13 @@ export function EvidenceStep() {
     updateDraft((d) => ({ ...d, evidence: d.evidence.filter((e) => e.id !== item.id) }));
   }
 
+  async function removeAll() {
+    if (!draft) return;
+    for (const item of draft.evidence) await removeEvidence(item.id);
+    updateDraft((d) => ({ ...d, evidence: [] }));
+    setAnnounce(s.empty);
+  }
+
   function describe(itemId: string, text: string) {
     updateDraft((d) => ({
       ...d,
@@ -180,6 +194,15 @@ export function EvidenceStep() {
                   <Icon name="pencil" small />
                   {s.declinedAction}
                 </button>
+                {blocked ? (
+                  <>
+                    <p className="form-error">{s.unsent}</p>
+                    <button type="button" className="btn btn-quiet" onClick={() => void removeAll()}>
+                      <Icon name="trash" small />
+                      {s.removeAll}
+                    </button>
+                  </>
+                ) : null}
               </div>
             ) : (
               <>
@@ -263,7 +286,7 @@ export function EvidenceStep() {
           )}
         </ul>
       </div>
-      <Actions onBack={back} onNext={next} busy={inProgress > 0} />
+      <Actions onBack={back} onNext={next} busy={inProgress > 0} nextDisabled={blocked} />
     </div>
   );
 }

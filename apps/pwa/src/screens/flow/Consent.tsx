@@ -66,7 +66,13 @@ export function Consent() {
   const name = draft.consentSignature?.name ?? '';
   const ready = internal === true && allAnswered && name.trim().length >= MIN_NAME;
 
-  const set = (id: string, value: boolean) => updateDraft((d) => ({ ...d, consent: { ...d.consent, [id]: value } }));
+  // Changing any answer voids the signature: the person re-signs what they now agree to.
+  const set = (id: string, value: boolean) =>
+    updateDraft((d) => ({
+      ...d,
+      consent: { ...d.consent, [id]: value },
+      consentSignature: d.consentSignature && d.consent[id] !== value ? { ...d.consentSignature, signedAt: null } : d.consentSignature,
+    }));
   // Any change to the name voids the previous signing time; it is stamped again on "Firmar y continuar".
   const setName = (value: string) => updateDraft((d) => ({ ...d, consentSignature: { name: value, signedAt: null } }));
   const sign = () => {

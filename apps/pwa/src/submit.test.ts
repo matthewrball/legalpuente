@@ -1,7 +1,7 @@
 import { openBytes, openJson, type OrgKeys, type Submission, type TestimonyPayload } from '@legalpuente/schema';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newDraft, type Draft } from './draft';
-import { submitDraft } from './submit';
+import { EvidenceConsentError, submitDraft } from './submit';
 
 const keys = vi.hoisted(() => ({ public: null as OrgKeys | null }));
 const sent = vi.hoisted(() => ({ submissions: [] as Submission[], uploads: [] as Uint8Array[] }));
@@ -55,7 +55,7 @@ function signedDraft(): Draft {
   const draft = newDraft('unsure', 'es');
   return {
     ...draft,
-    consent: { internal_use: true },
+    consent: { internal_use: true, receive_evidence: true },
     consentSignature: { name: MARK.signer, signedAt: new Date().toISOString() },
     urgent: true,
     answers: { 'general.D.1': { kind: 'text', text: MARK.answer } },
@@ -111,5 +111,27 @@ describe('submitDraft', () => {
     await expect(submitDraft(draft, 'uno dos tres cuatro cinco', undefined, fileBytes, () => {})).rejects.toThrow(/consent/);
     expect(sent.submissions).toHaveLength(0);
     expect(sent.uploads).toHaveLength(0);
+  });
+
+  it('uploads nothing when consent to receive evidence was revoked after files were attached', async () => {
+    const revoked = signedDraft();
+    revoked.consent = { ...revoked.consent, receive_evidence: false };
+    await expect(submitDraft(revoked, 'uno dos tres cuatro cinco', undefined, fileBytes, () => {})).rejects.toBeInstanceOf(
+      EvidenceConsentError,
+    );
+    const unanswered = signedDraft();
+    unanswered.consent = { internal_use: true };
+    await expect(submitDraft(unanswered, 'uno dos tres cuatro cinco', undefined, fileBytes, () => {})).rejects.toBeInstanceOf(
+      EvidenceConsentError,
+    );
+    expect(sent.uploads).toHaveLength(0);
+    expect(sent.submissions).toHaveLength(0);
+  });
+
+  it('still sends a testimony without files when evidence consent is No', async () => {
+    const draft = { ...signedDraft(), evidence: [], consent: { internal_use: true, receive_evidence: false } };
+    await submitDraft(draft, 'uno dos tres cuatro cinco', undefined, fileBytes, () => {});
+    expect(sent.uploads).toHaveLength(0);
+    expect(sent.submissions).toHaveLength(1);
   });
 });
