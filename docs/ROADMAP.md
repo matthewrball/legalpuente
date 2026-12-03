@@ -35,7 +35,7 @@ The demo flow follows the brief. A person submits a fictional complaint on the p
 
 ## After the hackathon
 
-1. Validate the encoded instruments with their authors: wording, and staff vs respondent fields. Add the "Detención y tortura" instrument.
+1. Validate the encoded instruments with their authors: wording, and staff vs respondent fields.
 2. Independent security assessment and DPIA, before any real data (see docs/security.md).
 3. Admin must decrypt the queue in the browser (testimony key) and triage there; the server cannot see urgency. Decide where the AI pipeline runs with the testimony key, and who holds the identity key.
 4. Translations: Miskito, Mayangna, Creole English.

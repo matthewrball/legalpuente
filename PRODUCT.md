@@ -28,7 +28,7 @@ The questions are the partner organization's own documentation instruments, buil
 
 ## Operating Context
 
-- Entry: the person picks what happened in plain language. That choice selects one of 7 instruments (general, persecution, forced displacement, gender-based violence, confiscation, environmental rights, DESCA). The general instrument also covers detention and torture until the dedicated instrument is delivered.
+- Entry: the person picks what happened in plain language. That choice selects one of 8 instruments (general, detention and torture, persecution, forced displacement, gender-based violence, confiscation, environmental rights, DESCA).
 - Flow: informed consent (per-instrument forwarding options) → instrument sections one question at a time → optional reserved identity sheet → evidence upload → review → submit → case code + secret phrase.
 - Feedback loop: the person checks status with case code + secret phrase. Opt-in push, email and Signal/WhatsApp contact are carried to the backend.
 - Organization side: review, approval, staff-only fields, report generation, and agentic legal research over the public library (≈352 catalogued documents, 2018–2026).

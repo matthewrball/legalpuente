@@ -2,6 +2,7 @@ import type { Instrument, InstrumentId } from '../instrument';
 import { confiscationInstrument } from './confiscation';
 import { descaInstrument } from './desca';
 import { displacementInstrument } from './displacement';
+import { detentionInstrument } from './detention';
 import { environmentalInstrument } from './environmental';
 import { genderInstrument } from './gender';
 import { generalInstrument } from './general';
@@ -9,6 +10,7 @@ import { persecutionInstrument } from './persecution';
 
 export const INSTRUMENTS: Readonly<Record<InstrumentId, Instrument>> = {
   general: generalInstrument,
+  detention: detentionInstrument,
   persecution: persecutionInstrument,
   displacement: displacementInstrument,
   gender: genderInstrument,

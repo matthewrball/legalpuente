@@ -1,6 +1,6 @@
 # Instruments
 
-The instrument authors supplied seven interviewer instruments (15-page PDFs) and a generic complaint form (docx). Each instrument is encoded in `packages/schema/src/instruments/<id>.ts` as typed data:
+The instrument authors supplied eight interviewer instruments (PDFs) and a generic complaint form (docx). Each instrument is encoded in `packages/schema/src/instruments/<id>.ts` as typed data:
 
 - **Part III (cuestionario):** every section and every question, in source order, with source numbering (`ref`) and the [J] legal, [F] health and [S] sensitive tags. Respondent-facing wording is in Spanish and English.
 - **Part II (consent):** one row per use. The six shared rows have stable ids (`COMMON_CONSENT`); the rows that forward to bodies (IACHR, UN mechanisms, UNHCR, Escazú, REDESCA…) are specific to each instrument.
@@ -14,10 +14,11 @@ The instrument authors supplied seven interviewer instruments (15-page PDFs) and
 - **Combined questions:** questions that mix a narrative with a checklist were split. Example: "¿Se denunció…? Si no, ¿qué lo impidió?" becomes `J.3` (free text) plus `J.3.impedimentos` (multi-select).
 - **Universal non-answers:** "No sabe / No recuerda / Prefiere no responder" are offered on every question by the PWA, so they were removed from individual lists unless the source printed them as substantive options.
 - **Gender instrument:** keeps its extra sexual-violence consent questions (record / share) in section B. Its sensitive sections ask permission before the person enters.
+- **Detention and torture instrument** (`detention`, 119 questions, 106 shown to the person): the torture-methods checklist H.3 is split into nine checklists by method; the psychological-effects grid in J becomes one Nunca / A veces / Con frecuencia question per row. Section H is sensitive and asks permission first. Clinical observation of injuries is staff-only (`Q.lesiones_observadas`). Its consent adds two specific rows (photographing injuries without the face; referral to an Istanbul Protocol evaluation). The source has no "receive evidence" row, so the shared one was added: evidence is never received without explicit consent.
 
 ## Open questions for the instrument authors
 
-1. The "Detención y tortura" instrument is referenced but missing. Until it arrives, detention, disappearance and torture route to `general`.
+1. The detention instrument's Annex D asks for date of birth and an alternate contact person, which the shared identity sheet does not. Add them for everyone, or only for detention cases?
 2. Consent is signed by typing a full name on the consent page (decided). The paper form's other consent metadata (relationship of the declarant) is covered by question A on relationship to the events.
 3. Should "Ficha de observación comunitaria" (DESCA L) stay staff-only, or can community leaders fill it in themselves?
 4. The respondent wording rewrites need a review by the instrument authors. Search for `prompt:` in each file, or ask for an export to a spreadsheet.

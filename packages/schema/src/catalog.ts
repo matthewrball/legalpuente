@@ -21,8 +21,7 @@ export const VIOLATION_CATEGORIES: readonly ViolationCategory[] = [
       es: 'Le detuvieron sin orden, le golpearon o no se sabe dónde está un familiar.',
       en: 'You were detained without a warrant, beaten, or a relative’s whereabouts are unknown.',
     },
-    // The dedicated "Detención y tortura" instrument has not been delivered yet.
-    instrument: 'general',
+    instrument: 'detention',
   },
   {
     id: 'persecution',

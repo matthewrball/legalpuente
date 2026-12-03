@@ -1,12 +1,9 @@
 import type { Localized } from './i18n';
 
-/**
- * Documentation instruments provided by the partner organization (Drive folder "Cuestionarios").
- * `detention` (detención y tortura) is referenced by the general instrument but not yet delivered;
- * until it is, those cases route to `general`.
- */
+/** Documentation instruments supplied by the instrument authors. */
 export const INSTRUMENT_IDS = [
   'general',
+  'detention',
   'persecution',
   'displacement',
   'gender',

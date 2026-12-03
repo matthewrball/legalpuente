@@ -52,7 +52,7 @@ beforeEach(() => {
 });
 
 function signedDraft(): Draft {
-  const draft = newDraft('detention_torture', 'es');
+  const draft = newDraft('unsure', 'es');
   return {
     ...draft,
     consent: { internal_use: true },

@@ -43,12 +43,13 @@ Every answer key is `<instrument>.<section>.<number>` (for example `general.D.1`
 
 | Id | Source PDF | Respondent questions | Route code |
 |---|---|---|---|
-| general | PDF5 Violaciones a DDHH | ~43 | GEN |
-| persecution | PDF4 Persecución | ~40 | PER |
-| displacement | PDF2 Desplazamiento forzado | ~47 | DES |
-| gender | PDF3 Violencia de género | ~42 | VBG |
-| confiscation | PDF6 Confiscación | ~42 | CNF |
-| environmental | PDF1 Derechos ambientales | ~48 | AMB |
-| desca | PDF7 DESC | ~49 | DSC |
+| general | PDF5 Violaciones a DDHH | 43 | GEN |
+| detention | 00 Cuestionario prisión arbitraria (detención arbitraria y tortura) | 106 | DET |
+| persecution | PDF4 Persecución | 36 | PER |
+| displacement | PDF2 Desplazamiento forzado | 47 | DES |
+| gender | PDF3 Violencia de género | 42 | VBG |
+| confiscation | PDF6 Confiscación | 42 | CNF |
+| environmental | PDF1 Derechos ambientales | 48 | AMB |
+| desca | PDF7 DESC | 50 | DSC |
 
-Detention, disappearance and torture route to `general` until the dedicated instrument arrives. See [instruments.md](instruments.md).
+"Detención, desaparición o tortura" routes to `detention`; "No estoy seguro(a)" routes to `general`. See [instruments.md](instruments.md).
