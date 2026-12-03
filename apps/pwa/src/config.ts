@@ -1,15 +1,15 @@
-import { OrgPublicKeySchema, type OrgPublicKey } from '@legalpuente/schema';
-import bundledKey from './org-key.json';
+import { OrgKeysSchema, type OrgKeys } from '@legalpuente/schema';
+import bundledKeys from './org-keys.json';
 
 /** Base URL of the ingestion API. Unset = demo mode: nothing leaves the phone. */
 export const API_URL: string | null = import.meta.env.VITE_API_URL?.replace(/\/+$/, '') || null;
 
 /**
- * Organization public key, pinned at build time so a compromised server cannot swap it.
- * Override per deployment with VITE_ORG_PUBLIC_KEY (the JSON printed by `pnpm keys:generate`).
+ * Organization public keys (testimony + identity), pinned at build time so a compromised server cannot swap
+ * them. Override per deployment with VITE_ORG_KEYS (the JSON written by `pnpm keys:generate`).
  */
-export const ORG_KEY: OrgPublicKey = OrgPublicKeySchema.parse(
-  import.meta.env.VITE_ORG_PUBLIC_KEY ? JSON.parse(import.meta.env.VITE_ORG_PUBLIC_KEY) : bundledKey,
+export const ORG_KEYS: OrgKeys = OrgKeysSchema.parse(
+  import.meta.env.VITE_ORG_KEYS ? JSON.parse(import.meta.env.VITE_ORG_KEYS) : bundledKeys,
 );
 
 /** Where the quick-exit button sends the person. `replace` keeps LegalPuente out of the back stack. */

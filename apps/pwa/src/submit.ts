@@ -6,9 +6,10 @@ import {
   type ConsentSignaturePayload,
   type EvidenceItem,
   type SubmissionReceipt,
+  type TestimonyPayload,
 } from '@legalpuente/schema';
 import { api } from './api';
-import { ORG_KEY } from './config';
+import { ORG_KEYS } from './config';
 import { instrumentFor, type Draft } from './draft';
 
 export interface SubmitProgress {
@@ -18,7 +19,9 @@ export interface SubmitProgress {
 }
 
 /**
- * Seal identity and evidence to the organization key, upload evidence, then send the submission.
+ * Seal everything on the device, upload the sealed evidence, then send the submission.
+ * Testimony and evidence are sealed to the testimony key; the consent signature and identity sheet to the
+ * identity key. Only routing data the server needs stays in the clear (see SubmissionSchema).
  * `readEvidence` returns the plaintext bytes kept in the vault.
  */
 export async function submitDraft(
@@ -28,13 +31,15 @@ export async function submitDraft(
   readEvidence: (id: string) => Promise<Uint8Array<ArrayBuffer>>,
   onProgress: (p: SubmitProgress) => void,
 ): Promise<SubmissionReceipt> {
+  const signature = draft.consentSignature;
+  if (!signature?.signedAt) throw new Error('consent was not signed');
   const instrument = instrumentFor(draft);
   const total = draft.evidence.length;
 
   const evidence: EvidenceItem[] = [];
   for (const [i, item] of draft.evidence.entries()) {
     onProgress({ phase: 'uploading', done: i, total });
-    const { header, ciphertext } = await sealBytes(ORG_KEY, await readEvidence(item.id));
+    const { header, ciphertext } = await sealBytes(ORG_KEYS.testimony, await readEvidence(item.id));
     const uploadId = await api.uploadEvidence(ciphertext);
     evidence.push({
       id: item.id,
@@ -52,8 +57,18 @@ export async function submitDraft(
   }
 
   onProgress({ phase: 'encrypting', done: total, total });
-  const signature = draft.consentSignature;
-  if (!signature?.signedAt) throw new Error('consent was not signed');
+  const testimony: TestimonyPayload = {
+    instrumentId: instrument.id,
+    instrumentVersion: instrument.version,
+    categoryId: draft.categoryId,
+    locale: draft.locale,
+    startedAt: draft.startedAt,
+    consent: draft.consent,
+    answers: draft.answers,
+    urgent: draft.urgent === true,
+    contactChannels: draft.contactChannels,
+    evidence,
+  };
   const consentPayload: ConsentSignaturePayload = {
     method: 'typed_name',
     name: signature.name,
@@ -63,30 +78,20 @@ export async function submitDraft(
     locale: draft.locale,
     consent: draft.consent,
   };
-  const consentSignature = await sealJson(ORG_KEY, consentPayload);
   const hasContact = Object.values(draft.identity.contact).some((v) => v && v.trim());
-  const identity = draft.shareIdentity || hasContact ? await sealJson(ORG_KEY, draft.identity) : null;
 
-  onProgress({ phase: 'sending', done: total, total });
   const submission = SubmissionSchema.parse({
     schemaVersion: SCHEMA_VERSION,
     clientSubmissionId: draft.id,
-    instrumentId: instrument.id,
-    instrumentVersion: instrument.version,
-    categoryId: draft.categoryId,
-    locale: draft.locale,
-    startedAt: draft.startedAt,
     submittedAt: new Date().toISOString(),
-    consent: draft.consent,
-    consentSignature,
-    consentSignedAt: signature.signedAt,
-    answers: draft.answers,
-    identity,
-    evidence,
-    contactChannels: draft.contactChannels,
+    testimony: await sealJson(ORG_KEYS.testimony, testimony),
+    consentSignature: await sealJson(ORG_KEYS.identity, consentPayload),
+    identity: draft.shareIdentity || hasContact ? await sealJson(ORG_KEYS.identity, draft.identity) : null,
+    evidenceUploadIds: evidence.map((e) => e.uploadId),
     push: push?.endpoint && push.keys ? { endpoint: push.endpoint, keys: push.keys } : undefined,
     statusSecret: secret,
-    urgent: draft.urgent === true,
   });
+
+  onProgress({ phase: 'sending', done: total, total });
   return api.submit(submission);
 }

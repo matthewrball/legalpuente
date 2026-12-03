@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { LOCALES } from './i18n';
 import { INSTRUMENT_IDS } from './instrument';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 const base64url = z.string().regex(/^[A-Za-z0-9_-]*$/);
 const sha256Hex = z.string().regex(/^[0-9a-f]{64}$/);
@@ -127,39 +127,56 @@ export const PushSubscriptionSchema = z.object({
   keys: z.object({ p256dh: base64url, auth: base64url }),
 });
 
-export const SubmissionSchema = z.object({
-  schemaVersion: z.literal(SCHEMA_VERSION),
-  /** Idempotency key. Retrying a submission with the same id must return the same receipt. */
-  clientSubmissionId: z.uuid(),
+/**
+ * Plaintext of `Submission.testimony` once opened with the organization's testimony key: everything the person
+ * told us except who they are. Nothing in here travels or rests unencrypted.
+ */
+export const TestimonyPayloadSchema = z.object({
   instrumentId: z.enum(INSTRUMENT_IDS),
   instrumentVersion: z.string(),
   /** Entry choice from VIOLATION_CATEGORIES. */
   categoryId: z.string(),
   locale: z.enum(LOCALES),
   startedAt: z.iso.datetime(),
-  submittedAt: z.iso.datetime(),
-  /** Consent item id → granted. Items the person did not answer are absent. */
+  /** Consent item id → granted (the signed copy is in `consentSignature`). */
   consent: z.record(z.string(), z.boolean()),
-  /** Sealed ConsentSignaturePayload. Always present: the person signs consent before answering. */
-  consentSignature: SealedBoxSchema,
-  /** When the consent was signed (also inside the sealed payload), for review without decrypting. */
-  consentSignedAt: z.iso.datetime(),
   /** Question id → answer. Skipped questions are absent. */
   answers: z.record(z.string(), AnswerSchema),
-  /** Sealed IdentityPayload, or null when the person stayed anonymous. */
-  identity: SealedBoxSchema.nullable(),
-  evidence: z.array(EvidenceItemSchema).max(50),
+  /** The person said their life or safety is in danger right now. Admin sorts by this after decrypting. */
+  urgent: z.boolean(),
   /** How the person wants to hear back. Handles for email/Signal/WhatsApp live inside `identity`. */
   contactChannels: z.array(z.enum(CONTACT_CHANNELS)),
-  push: PushSubscriptionSchema.optional(),
-  /**
-   * Secret phrase chosen on the device, sent once over TLS. The API must store only a slow hash
-   * (argon2id) and compare in constant time on status checks.
-   */
-  statusSecret: z.string().min(16).max(200),
-  /** The person said their life or safety is in danger right now (prioritize review). */
-  urgent: z.boolean(),
+  evidence: z.array(EvidenceItemSchema).max(50),
 });
+export type TestimonyPayload = z.infer<typeof TestimonyPayloadSchema>;
+
+/**
+ * What the API receives. Only what the server needs to operate is in the clear: an idempotency key, upload
+ * ids to link sealed evidence blobs, an optional push endpoint, and the status secret (stored as a slow hash).
+ * `.strict()`: any extra plaintext field is rejected, so a client bug cannot leak testimony unnoticed.
+ */
+export const SubmissionSchema = z
+  .object({
+    schemaVersion: z.literal(SCHEMA_VERSION),
+    /** Idempotency key. Retrying a submission with the same id must return the same receipt. */
+    clientSubmissionId: z.uuid(),
+    submittedAt: z.iso.datetime(),
+    /** Sealed TestimonyPayload, to the testimony key. */
+    testimony: SealedBoxSchema,
+    /** Sealed ConsentSignaturePayload, to the identity key. Always present: consent is signed before answering. */
+    consentSignature: SealedBoxSchema,
+    /** Sealed IdentityPayload, to the identity key, or null when the person left no further details. */
+    identity: SealedBoxSchema.nullable(),
+    /** Upload ids of the sealed evidence files referenced inside the testimony. */
+    evidenceUploadIds: z.array(z.string().min(1)).max(50),
+    push: PushSubscriptionSchema.optional(),
+    /**
+     * Secret phrase chosen on the device, sent once over TLS. The API must store only a slow hash
+     * (argon2id) and compare in constant time on status checks.
+     */
+    statusSecret: z.string().min(16).max(200),
+  })
+  .strict();
 export type Submission = z.infer<typeof SubmissionSchema>;
 
 export const SubmissionReceiptSchema = z.object({
@@ -190,9 +207,21 @@ export const CaseStatusSchema = z.object({
 });
 export type CaseStatus = z.infer<typeof CaseStatusSchema>;
 
-/** Public key the PWA seals identity and evidence to. Served at GET /v1/keys/current. */
+/** One organization public key. */
 export const OrgPublicKeySchema = z.object({
   kid: z.string().min(1),
   jwk: z.object({ kty: z.literal('EC'), crv: z.literal('P-256'), x: base64url, y: base64url }),
 });
 export type OrgPublicKey = z.infer<typeof OrgPublicKeySchema>;
+
+/**
+ * Two keys so identities stay apart from testimony: reviewers and the AI pipeline hold only the testimony key;
+ * the identity key (consent signatures, identity sheets) is held by fewer people. Served at GET /v1/keys/current.
+ */
+export const OrgKeysSchema = z.object({
+  /** Seals the testimony payload and evidence files. */
+  testimony: OrgPublicKeySchema,
+  /** Seals the consent signature and the identity sheet. */
+  identity: OrgPublicKeySchema,
+});
+export type OrgKeys = z.infer<typeof OrgKeysSchema>;

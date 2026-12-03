@@ -19,7 +19,7 @@ paths:
   /v1/evidence:
     post:
       summary: Upload one sealed evidence file
-      description: Body is the AES-GCM ciphertext produced by `sealBytes`. The decryption header travels in the submission.
+      description: Body is the AES-GCM ciphertext produced by `sealBytes` with the testimony key. The decryption header travels inside the sealed testimony.
       requestBody:
         required: true
         content:
@@ -75,13 +75,13 @@ paths:
         '429': { description: Rate limited }
   /v1/keys/current:
     get:
-      summary: Current organization public key (informational; the PWA pins its key at build time)
+      summary: Current organization public keys (informational; the PWA pins its keys at build time)
       responses:
         '200':
-          description: Key
+          description: Keys
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/OrgPublicKey' }
+              schema: { $ref: '#/components/schemas/OrgKeys' }
 components:
   schemas:
     Base64Url: { type: string, pattern: '^[A-Za-z0-9_-]*$' }
@@ -158,39 +158,57 @@ components:
         metadataStripped: { type: boolean }
         description: { type: string }
         fileModifiedAt: { type: string, format: date-time }
-    Submission:
+    TestimonyPayload:
+      description: |
+        Plaintext of `Submission.testimony` after the admin opens it with the testimony key. Never sent or
+        stored in the clear; documented here for the admin and AI pipeline.
       type: object
-      required:
-        [schemaVersion, clientSubmissionId, instrumentId, instrumentVersion, categoryId, locale, startedAt, submittedAt,
-         consent, consentSignature, consentSignedAt, answers, identity, evidence, contactChannels, statusSecret, urgent]
+      required: [instrumentId, instrumentVersion, categoryId, locale, startedAt, consent, answers, urgent, contactChannels, evidence]
       properties:
-        schemaVersion: { const: 1 }
-        clientSubmissionId: { type: string, format: uuid }
-        instrumentId: { enum: [general, persecution, displacement, gender, confiscation, environmental, desca] }
+        instrumentId: { enum: [general, detention, persecution, displacement, gender, confiscation, environmental, desca] }
         instrumentVersion: { type: string }
         categoryId: { type: string }
         locale: { enum: [es, en] }
         startedAt: { type: string, format: date-time }
-        submittedAt: { type: string, format: date-time }
         consent: { type: object, additionalProperties: { type: boolean } }
-        consentSignature:
-          description: |
-            Sealed `{ method: "typed_name", name, signedAt, instrumentId, instrumentVersion, locale, consent }`.
-            The person types their full name to sign consent before answering. Store apart from the testimony.
-          allOf:
-            - $ref: '#/components/schemas/SealedBox'
-        consentSignedAt: { type: string, format: date-time }
         answers:
           type: object
           description: Question id (e.g. `general.D.1`) → answer. Skipped questions are absent.
           additionalProperties: { $ref: '#/components/schemas/Answer' }
+        urgent: { type: boolean }
+        contactChannels: { type: array, items: { enum: [in_app, push, email, signal, whatsapp] } }
+        evidence: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/EvidenceItem' } }
+    Submission:
+      description: |
+        Everything the person said is sealed on the phone. Only what the server needs to operate is in the
+        clear. Unknown properties must be rejected (`additionalProperties: false`).
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, clientSubmissionId, submittedAt, testimony, consentSignature, identity, evidenceUploadIds, statusSecret]
+      properties:
+        schemaVersion: { const: 2 }
+        clientSubmissionId: { type: string, format: uuid }
+        submittedAt: { type: string, format: date-time }
+        testimony:
+          description: Sealed `TestimonyPayload`, to the **testimony** key.
+          allOf:
+            - $ref: '#/components/schemas/SealedBox'
+        consentSignature:
+          description: |
+            Sealed `{ method: "typed_name", name, signedAt, instrumentId, instrumentVersion, locale, consent }`,
+            to the **identity** key. The person types their full name to sign consent before answering.
+          allOf:
+            - $ref: '#/components/schemas/SealedBox'
         identity:
-          description: Sealed `{ answers, contact: { email?, signal?, whatsapp? } }`, or null when anonymous.
+          description: Sealed `{ answers, contact: { email?, signal?, whatsapp? } }`, to the **identity** key, or null.
           oneOf:
             - $ref: '#/components/schemas/SealedBox'
             - type: 'null'
-        evidence: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/EvidenceItem' } }
-        contactChannels: { type: array, items: { enum: [in_app, push, email, signal, whatsapp] } }
+        evidenceUploadIds:
+          description: Upload ids from `POST /v1/evidence` referenced inside the testimony. Keep these blobs; delete unreferenced uploads after 24 h.
+          type: array
+          maxItems: 50
+          items: { type: string }
         push:
           type: object
           required: [endpoint, keys]
@@ -203,7 +221,6 @@ components:
                 p256dh: { $ref: '#/components/schemas/Base64Url' }
                 auth: { $ref: '#/components/schemas/Base64Url' }
         statusSecret: { type: string, minLength: 16, maxLength: 200 }
-        urgent: { type: boolean }
     SubmissionReceipt:
       type: object
       required: [caseCode, receivedAt]
@@ -243,3 +260,10 @@ components:
             crv: { const: P-256 }
             x: { $ref: '#/components/schemas/Base64Url' }
             y: { $ref: '#/components/schemas/Base64Url' }
+    OrgKeys:
+      description: Testimony key (reviewers, AI pipeline) and identity key (consent signatures, identity sheets; fewest holders).
+      type: object
+      required: [testimony, identity]
+      properties:
+        testimony: { $ref: '#/components/schemas/OrgPublicKey' }
+        identity: { $ref: '#/components/schemas/OrgPublicKey' }

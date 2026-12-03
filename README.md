@@ -14,7 +14,7 @@ It is part of a wider accountability system: an admin backend reviews and approv
 | `packages/schema` | The 7 instruments as typed data (ES/EN), the API contract (zod), sealed-box encryption, and flow helpers | Shared; changes need review from both teams |
 | `docs/api/openapi.yaml` | The ingestion API the backend implements | Backend team |
 | `docs/` | Roadmap, architecture, security model, instrument notes | Everyone |
-| `scripts/generate-org-keys.mjs` | Generates the organization key pair used to seal identity and evidence | Admin team |
+| `scripts/generate-org-keys.mjs` | Generates the two organization key pairs: testimony (answers, evidence) and identity (consent signatures, identity sheets) | Admin team |
 
 The admin platform, the API service and the "organization brain" (library ingestion, RAG and lawyer agents) will live in `apps/admin`, `services/api` and `services/brain`. Each team picks its stack against the contract. See [docs/ROADMAP.md](docs/ROADMAP.md).
 

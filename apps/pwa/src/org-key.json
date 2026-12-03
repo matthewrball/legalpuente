@@ -1,9 +1,0 @@
-{
-  "kid": "lp-20261203-841ca75f",
-  "jwk": {
-    "kty": "EC",
-    "crv": "P-256",
-    "x": "9_pbwp0tfzti-QeZWECN8Enr_hR4c-vx2-AUigdef6k",
-    "y": "eLHe4lbuP2xTnVDhRvnwjqLF0KgcebP2479xmyhcO9U"
-  }
-}

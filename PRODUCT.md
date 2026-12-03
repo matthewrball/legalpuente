@@ -40,8 +40,9 @@ The questions are the partner organization's own documentation instruments, buil
 - Staff-only fields (interview logistics, interviewer observations, routing) never appear in the PWA.
 - Spanish primary, English secondary. Miskito, Mayangna and Creole are later.
 - Private dictation: speech-to-text runs on the device; audio never leaves the phone.
-- Identity data is encrypted on the device to the organization's public key and stored apart from the testimony.
-- Undecided: whether testimony answers are also end-to-end encrypted, or only the identity sheet and evidence files; disguised home-screen icon; dedicated detention/torture instrument.
+- Everything the person tells us is encrypted on the phone before it leaves: testimony and evidence to the organization's testimony key, the typed consent signature and identity sheet to a separate identity key. The server cannot read submissions.
+- Consent is signed by typing a full name before the first question.
+- Undecided: disguised home-screen name and icon (the secure default says yes; needs sign-off because it changes the brand on the phone).
 
 ## Brand Commitments
 
@@ -62,6 +63,7 @@ The questions are the partner organization's own documentation instruments, buil
 3. Fidelity to the instrument. Wording can be plainer, but legal substance, numbering and tags survive, so a lawyer can trace every answer.
 4. Calm and plain. Patient pacing, no legal jargon without an explanation, no alarm or urgency theater.
 5. Works on the worst phone on the worst connection: offline drafts, small payloads, fast first load.
+6. When a decision trades safety against convenience or capability, choose safety (team decision, December 2026).
 
 ## Accessibility & Inclusion
 

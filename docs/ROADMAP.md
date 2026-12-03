@@ -37,7 +37,7 @@ The demo flow follows the brief. A person submits a fictional complaint on the p
 
 1. Validate the encoded instruments with their authors: wording, and staff vs respondent fields. Add the "Detención y tortura" instrument.
 2. Independent security assessment and DPIA, before any real data (see docs/security.md).
-3. Decide whether testimony answers are also sealed end to end. Today only identity and evidence are.
+3. Admin must decrypt the queue in the browser (testimony key) and triage there; the server cannot see urgency. Decide where the AI pipeline runs with the testimony key, and who holds the identity key.
 4. Translations: Miskito, Mayangna, Creole English.
 5. Evaluate HURIDOCS Uwazi as the admin and case store before building more custom infrastructure (concept note, ref 12).
 6. Optional: OpenTimestamps anchoring of submission hashes; Nostr only for public reports.

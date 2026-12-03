@@ -1,0 +1,20 @@
+{
+  "testimony": {
+    "kid": "lp-testimony-20261203-b3c9fd6c",
+    "jwk": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "kU-Uc2sSQ6_cxHIsIwJuE6feMOfUAhv0sMR9DC7qCog",
+      "y": "DzPaOSOxeFShlTwuOgYiNA_IsYbDEfnUV8axV3pO1x0"
+    }
+  },
+  "identity": {
+    "kid": "lp-identity-20261203-39bad18b",
+    "jwk": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "STwg6uMoVNNCKlsKsSwJ3iG9HT35CpGM1cmfgz6uQiw",
+      "y": "95aFyq3ahy1atv9vM1MMH3KllPWy9v-B2-uCtc5__5Q"
+    }
+  }
+}
