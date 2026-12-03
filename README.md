@@ -20,7 +20,7 @@ The admin platform, the API service and the "organization brain" (library ingest
 
 ## Quick start
 
-Requires Node ≥ 22 and pnpm ≥ 10.
+Requires Node ≥ 22 and pnpm 12 (`corepack enable` picks the pinned version).
 
 ```sh
 pnpm install
@@ -30,7 +30,9 @@ pnpm typecheck
 pnpm build
 ```
 
-**Testing on a phone:** service workers and the microphone need HTTPS, so a LAN IP only gives you a partial test. Use the Cloudflare Pages preview, which is deployed for every push, or run a tunnel such as `cloudflared tunnel --url http://localhost:5173`.
+**Live demo:** https://legalpuente.pages.dev, running in demo mode. Install it from the browser menu with "Add to Home Screen".
+
+**Testing on a phone:** service workers and the microphone need HTTPS, so a LAN IP only gives you a partial test. Use the live demo, or run a tunnel such as `cloudflared tunnel --url http://localhost:5173`. To deploy, run `pnpm --filter @legalpuente/pwa run deploy`, which needs access to the Cloudflare account. Per-PR preview URLs require connecting this repo under Cloudflare Pages → legalpuente → Settings → Builds.
 
 **Demo mode:** with no `VITE_API_URL` set, the PWA runs in demo mode. Submissions stay on the phone: only the case code and a hash of the secret phrase are kept, and the screen says so. Set `VITE_API_URL` (see `apps/pwa/.env.example`) to point at a real API.
 
