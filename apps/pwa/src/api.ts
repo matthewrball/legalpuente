@@ -105,4 +105,4 @@ async function hashSecret(secret: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export const api: IntakeApi = API_URL ? new HttpApi(API_URL) : new DemoApi();
+export const api: IntakeApi = API_URL === null ? new DemoApi() : new HttpApi(API_URL);

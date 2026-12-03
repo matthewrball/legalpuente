@@ -9,12 +9,13 @@ info:
 
     Requirements beyond the shapes:
     - Never log request bodies.
-    - `statusSecret` is stored only as an argon2id hash and compared in constant time.
-    - Unknown case code and wrong secret are indistinguishable (both 404). Rate-limit status checks.
+    - `statusSecret` is stored only as a slow salted hash (argon2id, or PBKDF2-SHA256 where the runtime has no argon2id) and compared in constant time.
+    - Unknown case code and wrong secret are indistinguishable (both 404). Rate-limit status checks per case code; never store IP addresses.
     - `clientSubmissionId` is an idempotency key: resubmitting returns the original receipt.
     - CORS: allow the PWA origin only, methods GET/POST, headers `content-type`, `x-case-secret`. No credentials.
+      The reference implementation (`packages/server`) is served on the PWA's own origin, so it needs no CORS.
 servers:
-  - url: https://api.legalpuente.example
+  - url: https://legalpuente.pages.dev
 paths:
   /v1/evidence:
     post:

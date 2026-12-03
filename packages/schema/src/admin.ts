@@ -1,0 +1,91 @@
+/**
+ * Contract between the admin portal and the admin API. Everything a person told us stays sealed on the server;
+ * the portal opens it in the staff member's browser with private keys loaded for the session only.
+ */
+import { z } from 'zod';
+import { AnswerSchema, CASE_STATUSES, SealedBoxSchema } from './contract';
+
+const isoDateTime = z.iso.datetime();
+
+export const AdminMessageSchema = z.object({
+  at: isoDateTime,
+  body: z.string(),
+  /** Staff email that sent it. */
+  author: z.string(),
+});
+
+/** One case as listed to staff. Identity material is fetched separately (and audited). */
+export const AdminCaseSchema = z.object({
+  caseCode: z.string(),
+  receivedAt: isoDateTime,
+  status: z.enum(CASE_STATUSES),
+  statusUpdatedAt: isoDateTime,
+  /** Sealed TestimonyPayload (testimony key). */
+  testimony: SealedBoxSchema,
+  /** Sealed CaseWorkPayload (testimony key), written by staff; null until someone saves work. */
+  work: SealedBoxSchema.nullable(),
+  workUpdatedAt: isoDateTime.nullable(),
+  workUpdatedBy: z.string().nullable(),
+  hasIdentity: z.boolean(),
+  evidence: z.array(z.object({ uploadId: z.string(), size: z.number().int().nonnegative() })),
+  messages: z.array(AdminMessageSchema),
+});
+export type AdminCase = z.infer<typeof AdminCaseSchema>;
+
+export const AdminCaseListSchema = z.object({ cases: z.array(AdminCaseSchema) });
+
+/** Identity-key material for one case. Fetching it is recorded in the audit log. */
+export const AdminIdentitySchema = z.object({
+  consentSignature: SealedBoxSchema,
+  identity: SealedBoxSchema.nullable(),
+});
+
+/**
+ * Staff work on a case, sealed in the browser to the testimony key before it is saved, so the server never
+ * holds interviewer observations, notes or groupings in the clear.
+ */
+export const CaseWorkPayloadSchema = z.object({
+  /** Staff-only instrument questions (interview control data, interviewer observations, routing). */
+  staffAnswers: z.record(z.string(), AnswerSchema).default({}),
+  /** Free-form case notes; the approval or rejection reason goes here. */
+  notes: z.string().max(20_000).default(''),
+  /** Organization-defined groups (e.g. "El Chipote, 2018"), used to cluster related cases. */
+  groups: z.array(z.string().min(1).max(120)).max(30).default([]),
+});
+export type CaseWorkPayload = z.infer<typeof CaseWorkPayloadSchema>;
+
+export const SaveWorkRequestSchema = z.object({ work: SealedBoxSchema });
+
+export const SetStatusRequestSchema = z.object({
+  status: z.enum(CASE_STATUSES),
+  /** Shown to the person on their phone. Never include identifying details. */
+  message: z.string().trim().max(2_000).optional(),
+});
+
+export const AUDIT_ACTIONS = [
+  'list_cases',
+  'reveal_identity',
+  'download_evidence',
+  'save_work',
+  'set_status',
+] as const;
+
+export const AuditEntrySchema = z.object({
+  at: isoDateTime,
+  actor: z.string(),
+  action: z.enum(AUDIT_ACTIONS),
+  caseCode: z.string().nullable(),
+});
+export type AuditEntry = z.infer<typeof AuditEntrySchema>;
+
+export const AuditListSchema = z.object({ entries: z.array(AuditEntrySchema) });
+
+export const AdminMeSchema = z.object({ email: z.string() });
+
+/** A private key file written by `pnpm keys:generate`. */
+export const PrivateKeyFileSchema = z.object({
+  kid: z.string(),
+  role: z.enum(['testimony', 'identity']),
+  jwk: z.object({ kty: z.literal('EC'), crv: z.literal('P-256'), x: z.string(), y: z.string(), d: z.string() }).loose(),
+});
+export type PrivateKeyFile = z.infer<typeof PrivateKeyFileSchema>;

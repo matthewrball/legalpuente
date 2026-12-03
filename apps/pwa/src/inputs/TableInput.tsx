@@ -2,7 +2,7 @@ import { tr, type Answer, type Localized, type TableColumn } from '@legalpuente/
 import { useEffect, useRef, useState } from 'react';
 import { useApp, useStrings } from '../store';
 import { today } from './today';
-import { Icon } from '../ui/Icon';
+import { Icon } from '@legalpuente/ui/Icon';
 
 const MAX_ROWS = 200;
 

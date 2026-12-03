@@ -1,0 +1,212 @@
+/**
+ * Assisted drafting with a model running on the staff member's own computer, through an OpenAI-compatible API
+ * (mlx_lm.server, llama.cpp, Ollama, LM Studio…). The case file is sent only to localhost; any other host is
+ * refused here, and the page CSP (connect-src) blocks it again in the browser.
+ */
+import type { Locale } from '@legalpuente/schema';
+
+export const DEFAULT_ENDPOINT = 'http://127.0.0.1:8000/v1';
+
+const LOCAL_HOSTS: readonly string[] = ['localhost', '127.0.0.1', '[::1]'];
+
+export type LocalModelErrorCode = 'invalid_url' | 'not_local' | 'unreachable' | 'http' | 'empty' | 'aborted';
+
+export class LocalModelError extends Error {
+  constructor(
+    readonly code: LocalModelErrorCode,
+    readonly status?: number,
+    /** Short error text from the local server, for the staff member. */
+    readonly detail?: string,
+  ) {
+    super(code);
+    this.name = 'LocalModelError';
+  }
+}
+
+/** Parses the configured base URL; throws unless it is http(s) on this computer. No trailing slash. */
+export function localEndpoint(raw: string): string {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    throw new LocalModelError('invalid_url');
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new LocalModelError('invalid_url');
+  if (!LOCAL_HOSTS.includes(url.hostname) || url.username || url.password) throw new LocalModelError('not_local');
+  url.search = '';
+  url.hash = '';
+  return url.toString().replace(/\/+$/, '');
+}
+
+const SYSTEM_PROMPT: Record<Locale, string> = {
+  es: `Usted es una abogada especializada en la documentación de violaciones de derechos humanos cometidas por el Estado de Nicaragua, con experiencia en el Sistema Interamericano y en los mecanismos de Naciones Unidas. Recibe el borrador de expediente de un caso, armado a partir del relato que una persona dejó en su teléfono. Prepare un primer análisis jurídico para que una abogada o abogado del equipo lo revise.
+
+Reglas:
+- Use solo la información del expediente. No invente hechos, fechas, lugares, nombres, cargos ni pruebas. Si algo no consta, dígalo.
+- Después de cada afirmación cite entre corchetes la referencia de la pregunta que la respalda, por ejemplo [D.1] o [E.lugares]. No escriba ninguna afirmación sin referencia.
+- Distinga lo que la persona relata («según el relato…») de su calificación jurídica («podría constituir…»).
+- Respete las preguntas que la persona prefirió no responder: no especule sobre su contenido.
+- Cite solo estándares que aparezcan en la parte «Estándares aplicables» del expediente.
+- Recomiende solo los mecanismos que la parte «Vías de denuncia y consentimiento» marca como permitidos. Los demás, menciónelos como pendientes de un consentimiento específico. Indique si el envío debe ser anónimo.
+- No incluya datos que puedan identificar a la persona.
+- Escriba en español claro, en texto plano, sin markdown, con párrafos breves.
+
+Use estos cuatro títulos, en este orden, cada uno en su propia línea:
+1. Resumen de los hechos
+2. Posibles violaciones y estándar aplicable
+3. Vacíos de prueba
+4. Próximos pasos y mecanismos permitidos por el consentimiento`,
+  en: `You are a lawyer specializing in documenting human-rights violations committed by the State of Nicaragua, experienced with the Inter-American system and United Nations mechanisms. You receive the draft case file of one case, assembled from the account a person left on their phone. Prepare a first legal analysis for a lawyer on the team to review.
+
+Rules:
+- Use only the information in the case file. Do not invent facts, dates, places, names, ranks or evidence. If something is not on record, say so.
+- After every statement, cite in brackets the reference of the question that supports it, for example [D.1] or [E.lugares]. Write no statement without a reference.
+- Separate what the person recounts ("according to the account…") from your legal characterization ("may constitute…").
+- Respect the questions the person preferred not to answer: do not speculate about their content.
+- Cite only standards listed in the "Applicable standards" part of the case file.
+- Recommend only the mechanisms that the "Complaint routes and consent" part marks as allowed. Mention the others as pending a specific consent. State whether any submission must be anonymous.
+- Do not include anything that could identify the person.
+- Write in plain English, as plain text without markdown, in short paragraphs.
+
+Use these four headings, in this order, each on its own line:
+1. Summary of the facts
+2. Possible violations and applicable standard
+3. Evidence gaps
+4. Next steps and mechanisms allowed by consent`,
+};
+
+export function draftingMessages(caseFileMarkdown: string, code: string, locale: Locale) {
+  const intro = locale === 'es' ? `Expediente del caso ${code}:` : `Case file ${code}:`;
+  return [
+    { role: 'system' as const, content: SYSTEM_PROMPT[locale] },
+    { role: 'user' as const, content: `${intro}\n\n${caseFileMarkdown}` },
+  ];
+}
+
+function headers(apiKey: string): HeadersInit {
+  const key = apiKey.trim();
+  return key ? { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` } : { 'Content-Type': 'application/json' };
+}
+
+async function send(url: string, init: RequestInit): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(url, { ...init, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
+  } catch {
+    if (init.signal?.aborted) throw new LocalModelError('aborted');
+    // Connection refused and a missing CORS header look the same from the page.
+    throw new LocalModelError('unreachable');
+  }
+  if (!response.ok) {
+    const body = await response.text().catch(() => '');
+    throw new LocalModelError('http', response.status, body.replace(/\s+/g, ' ').trim().slice(0, 300) || undefined);
+  }
+  return response;
+}
+
+/** Model ids the local server offers (GET /models). */
+export async function listModels(endpoint: string, apiKey: string, signal?: AbortSignal): Promise<string[]> {
+  const base = localEndpoint(endpoint);
+  const response = await send(`${base}/models`, { method: 'GET', headers: headers(apiKey), signal });
+  const body = (await response.json().catch(() => null)) as { data?: { id?: unknown }[] } | null;
+  return (body?.data ?? []).map((m) => m.id).filter((id): id is string => typeof id === 'string');
+}
+
+export interface GenerateOptions {
+  endpoint: string;
+  model: string;
+  apiKey: string;
+  caseFileMarkdown: string;
+  code: string;
+  locale: Locale;
+  signal: AbortSignal;
+  /** Called with the full text so far, as tokens stream in. */
+  onText(text: string): void;
+}
+
+/** POST {endpoint}/chat/completions, streamed when the server supports it. Resolves to the full text. */
+export async function generateDraft(options: GenerateOptions): Promise<string> {
+  const base = localEndpoint(options.endpoint);
+  const response = await send(`${base}/chat/completions`, {
+    method: 'POST',
+    headers: headers(options.apiKey),
+    signal: options.signal,
+    body: JSON.stringify({
+      // Left out when empty: single-model servers (mlx_lm, llama.cpp) then use the model they were started with.
+      model: options.model.trim() || undefined,
+      messages: draftingMessages(options.caseFileMarkdown, options.code, options.locale),
+      temperature: 0.2,
+      stream: true,
+    }),
+  });
+
+  let text = '';
+  try {
+    if (response.headers.get('content-type')?.includes('text/event-stream') && response.body) {
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+        for (const line of lines) {
+          const delta = streamDelta(line);
+          if (delta) {
+            text += delta;
+            options.onText(text);
+          }
+        }
+      }
+      text += streamDelta(buffer) ?? '';
+    } else {
+      // The server ignored `stream: true` and answered in one piece.
+      const body = (await response.json()) as { choices?: { message?: { content?: unknown } }[] };
+      const content = body.choices?.[0]?.message?.content;
+      text = typeof content === 'string' ? content : '';
+    }
+  } catch (error) {
+    if (options.signal.aborted) throw new LocalModelError('aborted');
+    throw error;
+  }
+  if (!cleanModelText(text)) throw new LocalModelError('empty');
+  options.onText(text);
+  return text;
+}
+
+/** Content delta of one server-sent-events line, or null. */
+export function streamDelta(line: string): string | null {
+  const data = line.trim();
+  if (!data.startsWith('data:')) return null;
+  const payload = data.slice(5).trim();
+  if (!payload || payload === '[DONE]') return null;
+  try {
+    const chunk = JSON.parse(payload) as { choices?: { delta?: { content?: unknown } }[] };
+    const content = chunk.choices?.[0]?.delta?.content;
+    return typeof content === 'string' ? content : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Plain text for display: drops reasoning blocks (<think>…</think>, also while still open) and the markdown
+ * marks local models add despite the instructions.
+ */
+export function cleanModelText(text: string): string {
+  return text
+    .replace(/<think>[\s\S]*?(<\/think>|$)/g, '')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/^\s*[-*]\s+/gm, '• ')
+    .trim();
+}
+
+/** Paragraphs split on blank lines; single line breaks are kept inside a paragraph. */
+export function toParagraphs(text: string): string[] {
+  return cleanModelText(text)
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+}

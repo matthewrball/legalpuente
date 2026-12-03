@@ -1,0 +1,130 @@
+/*
+ * Staff portal on the LegalPuente coupon book: same navy shell, white coupon stock and carbon figures as the
+ * PWA (@legalpuente/ui/app.css), laid out for a laptop. The queue is a column of stubs on the navy shell; the
+ * open case is one long coupon. Feature styles live next to their components (queue/, case/, draft/).
+ */
+.admin {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-top {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  height: 56px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px 0 20px;
+  background: var(--navy);
+  border-bottom: 1px solid var(--navy-line);
+}
+.admin-top .wordmark {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-right: auto;
+}
+.admin-team {
+  color: var(--on-navy-2);
+  font-size: 0.75rem;
+}
+.admin-keys {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.key-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--navy-line);
+  color: var(--on-navy-2);
+  background: transparent;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.key-chip[data-loaded='true'] {
+  border-color: var(--on-navy);
+  color: var(--on-navy);
+}
+.key-chip-add {
+  cursor: pointer;
+  border-style: dashed;
+}
+.key-error {
+  color: #ffb4ae;
+  font-size: 0.8125rem;
+}
+.admin-email {
+  color: var(--on-navy-2);
+  font-size: 0.8125rem;
+}
+.admin-lock {
+  height: 36px;
+  min-height: 0;
+  padding: 0 12px;
+  font-size: 0.875rem;
+}
+.admin-top .lang button {
+  height: 34px;
+}
+
+/* Queue column + open case. */
+.split {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(340px, 400px) minmax(0, 1fr);
+  min-height: 0;
+}
+.detail {
+  min-width: 0;
+  padding: 20px 24px 48px;
+}
+.detail-empty {
+  margin-top: 20vh;
+  text-align: center;
+  color: var(--on-navy-2);
+}
+
+/* Access and key gates. */
+.admin-gate {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.gate-card {
+  width: min(520px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: var(--ink);
+}
+.gate-pick {
+  align-self: flex-start;
+}
+.gate-error {
+  color: var(--signal);
+  font-weight: 600;
+}
+.gate-note {
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+
+@media (max-width: 900px) {
+  .split {
+    grid-template-columns: 1fr;
+  }
+  .admin-email {
+    display: none;
+  }
+}

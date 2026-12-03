@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useApp, useStrings } from '../store';
 import { ScreenHead } from '../ui/Frame';
-import { Icon } from '../ui/Icon';
+import { Icon } from '@legalpuente/ui/Icon';
 import { MAX_PIN_ATTEMPTS, WrongPinError } from '../vault';
 
 const S = {

@@ -4,7 +4,7 @@ import { newSecretPhrase, normalizeSecret } from '../../secret';
 import { useApp, useStrings } from '../../store';
 import { EvidenceConsentError, evidenceAllowed, submitDraft, type SubmitProgress } from '../../submit';
 import { Actions, ScreenHead } from '../../ui/Frame';
-import { Icon } from '../../ui/Icon';
+import { Icon } from '@legalpuente/ui/Icon';
 import { CopyButton, DemoNote, subscribePush } from './common';
 import './end.css';
 

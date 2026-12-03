@@ -21,7 +21,7 @@ const securityHeaders = (apiUrl: string | undefined): Plugin => ({
   name: 'legalpuente:security-headers',
   apply: 'build',
   generateBundle() {
-    const api = apiUrl ? new URL(apiUrl).origin : '';
+    const api = apiUrl && apiUrl !== '/' ? new URL(apiUrl).origin : '';
     const csp = [
       "default-src 'self'",
       "script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net",

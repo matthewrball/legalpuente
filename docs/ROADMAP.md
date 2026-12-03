@@ -31,13 +31,15 @@ flowchart TB
 | Fri, morning | Polish, accessibility pass, demo script with a fictional case. | Messages to submitters, rate limits, audit log. | Agents: chronology → evidence matrix → legal categories → gaps → draft file labeled "borrador para revisión de abogado". |
 | Fri, demo | Phone: submit a fictional case. | Live. | Approve it, generate the draft file, send a status update. The phone shows the update. |
 
+**Status, Thu evening:** the ingestion API (`packages/server`, Pages Functions + D1) is live on the PWA's origin; the PWA submits to it in test phase. The staff portal (`apps/admin`) covers the review queue, case view, staff fields, decisions, messages, identity reveal, evidence, related-case finder and grouping, and a draft case file with optional local-model drafting. Still open: R2 for evidence, Cloudflare Access for the portal, Web Push delivery, and the brain (library RAG). Setup steps: [admin.md](admin.md).
+
 The demo flow follows the brief. A person submits a fictional complaint on the phone. Staff approve it in admin. A source-grounded question returns citations. The system builds a timeline and an evidence matrix, with at least one explicit evidence gap. It exports a preliminary case file. The person checks the status on the phone.
 
 ## After the hackathon
 
 1. Validate the encoded instruments with their authors: wording, and staff vs respondent fields.
 2. Independent security assessment and DPIA, before any real data (see docs/security.md).
-3. Admin must decrypt the queue in the browser (testimony key) and triage there; the server cannot see urgency. Decide where the AI pipeline runs with the testimony key, and who holds the identity key.
+3. Decide where the AI pipeline runs with the testimony key (today: a model on the staff member's own computer), and who holds the identity key.
 4. Translations: Miskito, Mayangna, Creole English.
 5. Evaluate HURIDOCS Uwazi as the admin and case store before building more custom infrastructure (concept note, ref 12).
 6. Optional: OpenTimestamps anchoring of submission hashes; Nostr only for public reports.

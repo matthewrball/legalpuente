@@ -1,0 +1,25 @@
+{
+  "name": "@legalpuente/ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "LegalPuente design tokens, CSS primitives and icon set, shared by the PWA and the admin portal.",
+  "exports": {
+    "./app.css": "./src/app.css",
+    "./Icon": "./src/Icon.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.0"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,2 @@
+# Local development only: copy to .dev.vars. Requests to localhost act as this staff email.
+DEV_ADMIN_EMAIL=staff@example.org

@@ -2,7 +2,7 @@ import { COMMON_CONSENT, tr } from '@legalpuente/schema';
 import { instrumentFor } from '../../draft';
 import { useApp, useStrings } from '../../store';
 import { Actions, ScreenHead } from '../../ui/Frame';
-import { Icon } from '../../ui/Icon';
+import { Icon } from '@legalpuente/ui/Icon';
 
 /** A typed signature shorter than this is not a name. */
 const MIN_NAME = 3;

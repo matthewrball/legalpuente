@@ -2,7 +2,7 @@ import { tr, type Section } from '@legalpuente/schema';
 import { stepIndexOf, stepKey, stepsFor } from '../../draft';
 import { useApp, useStrings } from '../../store';
 import { Actions } from '../../ui/Frame';
-import { Icon } from '../../ui/Icon';
+import { Icon } from '@legalpuente/ui/Icon';
 import { Wallet } from './Wallet';
 
 const S = {

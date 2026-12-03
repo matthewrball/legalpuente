@@ -40,9 +40,18 @@ Share private keys only over Signal or a password manager, never over Slack or e
 
 ## API requirements
 
-- Store `statusSecret` only as an argon2id hash and compare in constant time. Unknown code and wrong phrase must both return the same `404`. Rate-limit by IP and by code.
+- Store `statusSecret` only as a slow salted hash and compare in constant time. `packages/server` uses PBKDF2-SHA256 (20,000 iterations) because Workers have no argon2id and cap CPU per request; the phrase has 55 bits of entropy. Unknown code and wrong phrase both return the same `404`. Status checks are rate limited per case code; IP addresses are never stored.
 - Treat `clientSubmissionId` as an idempotency key.
-- Never log request bodies. Keep an access audit log for every decrypt in admin.
+- Never log request bodies. The admin API writes an audit entry for listing cases, every identity reveal, every evidence download, saved staff work and status changes.
+
+## Staff portal
+
+- Behind Cloudflare Access; the admin API verifies the Access token itself and refuses every request while Access is not configured.
+- Private keys are loaded per session into memory only. Closing the tab, *Bloquear*, or 15 minutes without input erases them and every decrypted case.
+- Staff answers, notes and groups are sealed in the browser to the testimony key before saving; the server never holds them in the clear.
+- The identity key is loaded separately and only for reveals, which are audited.
+- The page's CSP allows no third-party origin. AI drafting may only call a model on the staff member's own computer (`localhost`).
+- See [admin.md](admin.md) for setup.
 - Push and email messages must not contain case details.
 
 ## Open decisions

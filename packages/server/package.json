@@ -1,0 +1,27 @@
+{
+  "name": "@legalpuente/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Ingestion API (public) and admin API for Cloudflare Pages Functions, backed by D1 and R2. Stores only sealed boxes.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./pages": "./src/pages.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "seed": "bun scripts/seed-demo-cases.ts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@legalpuente/schema": "workspace:*",
+    "hono": "^4.13.23",
+    "jose": "^6.2.19"
+  },
+  "devDependencies": {
+    "@scure/bip39": "^2.4.0",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

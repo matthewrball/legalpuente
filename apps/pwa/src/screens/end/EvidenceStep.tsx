@@ -4,7 +4,7 @@ import { prepareEvidence, type DraftEvidence, type EvidenceKind } from '../../ev
 import { useApp, useStrings } from '../../store';
 import { evidenceAllowed } from '../../submit';
 import { Actions, ScreenHead } from '../../ui/Frame';
-import { Icon, type IconName } from '../../ui/Icon';
+import { Icon, type IconName } from '@legalpuente/ui/Icon';
 import { formatBytes } from './common';
 import './end.css';
 

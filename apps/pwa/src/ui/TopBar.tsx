@@ -1,5 +1,5 @@
 import { useApp, useStrings } from '../store';
-import { Icon } from './Icon';
+import { Icon } from '@legalpuente/ui/Icon';
 
 const S = {
   es: { exit: 'Salir', exitLabel: 'Salir ahora: cierra esta pantalla al instante', language: 'Idioma' },

@@ -4,7 +4,7 @@ import { ApiError, api } from '../../api';
 import { normalizeCaseCode, normalizeSecret } from '../../secret';
 import { useApp, useStrings } from '../../store';
 import { ScreenHead } from '../../ui/Frame';
-import { Icon } from '../../ui/Icon';
+import { Icon } from '@legalpuente/ui/Icon';
 import { DemoNote, formatDate } from './common';
 import './end.css';
 

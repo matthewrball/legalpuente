@@ -10,13 +10,16 @@ It is part of a wider accountability system: an admin backend reviews and approv
 
 | Path | What it is | Owner |
 |---|---|---|
-| `apps/pwa` | The PWA: Vite + React + TypeScript, installable, works offline | PWA team |
-| `packages/schema` | The 7 instruments as typed data (ES/EN), the API contract (zod), sealed-box encryption, and flow helpers | Shared; changes need review from both teams |
-| `docs/api/openapi.yaml` | The ingestion API the backend implements | Backend team |
+| `apps/pwa` | The PWA: Vite + React + TypeScript, installable, works offline. `functions/v1` mounts the ingestion API on the same origin | PWA team |
+| `apps/admin` | Staff portal: opens sealed cases in the browser, queue, case review, decisions, messages to the person, draft case file. `functions/api` mounts the admin API | Admin team |
+| `packages/server` | Ingestion API and admin API (Hono on Cloudflare Pages Functions, D1, R2). Stores only sealed boxes | Backend team |
+| `packages/schema` | The 8 instruments as typed data (ES/EN), the API contract (zod), sealed-box encryption, and flow helpers | Shared; changes need review from both teams |
+| `packages/ui` | Design tokens, CSS primitives and icons shared by the PWA and the portal | PWA team |
+| `docs/api/openapi.yaml` | The ingestion API contract | Backend team |
 | `docs/` | Roadmap, architecture, security model, instrument notes | Everyone |
 | `scripts/generate-org-keys.mjs` | Generates the two organization key pairs: testimony (answers, evidence) and identity (consent signatures, identity sheets) | Admin team |
 
-The admin platform, the API service and the "organization brain" (library ingestion, RAG and lawyer agents) will live in `apps/admin`, `services/api` and `services/brain`. Each team picks its stack against the contract. See [docs/ROADMAP.md](docs/ROADMAP.md).
+The "organization brain" (library ingestion, RAG and lawyer agents) will live in `services/brain`. See [docs/ROADMAP.md](docs/ROADMAP.md) and, for the portal and API, [docs/admin.md](docs/admin.md).
 
 ## Quick start
 
@@ -30,11 +33,11 @@ pnpm typecheck
 pnpm build
 ```
 
-**Live demo:** https://legalpuente.pages.dev, running in demo mode. Install it from the browser menu with "Add to Home Screen".
+**Live:** https://legalpuente.pages.dev (PWA, test phase: submissions reach the team, fictional data only) and https://legalpuente-admin.pages.dev (staff portal, behind Cloudflare Access). Install the PWA from the browser menu with "Add to Home Screen".
 
 **Testing on a phone:** service workers and the microphone need HTTPS, so a LAN IP only gives you a partial test. Use the live demo, or run a tunnel such as `cloudflared tunnel --url http://localhost:5173`. To deploy, run `pnpm --filter @legalpuente/pwa run deploy`, which needs access to the Cloudflare account. Per-PR preview URLs require connecting this repo under Cloudflare Pages → legalpuente → Settings → Builds.
 
-**Demo mode:** with no `VITE_API_URL` set, the PWA runs in demo mode. Submissions stay on the phone: only the case code and a hash of the secret phrase are kept, and the screen says so. Set `VITE_API_URL` (see `apps/pwa/.env.example`) to point at a real API.
+**Demo mode:** with no `VITE_API_URL` set (as in `pnpm dev`), the PWA runs in demo mode. Submissions stay on the phone: only the case code and a hash of the secret phrase are kept, and the screen says so. Production builds use `apps/pwa/.env.production`: `VITE_API_URL=/` (the API on the same origin) and `VITE_TEST_PHASE=1`.
 
 ## The flow
 

@@ -171,8 +171,8 @@ export const SubmissionSchema = z
     evidenceUploadIds: z.array(z.string().min(1)).max(50),
     push: PushSubscriptionSchema.optional(),
     /**
-     * Secret phrase chosen on the device, sent once over TLS. The API must store only a slow hash
-     * (argon2id) and compare in constant time on status checks.
+     * Secret phrase chosen on the device, sent once over TLS. The API must store only a slow salted hash
+     * (argon2id, or PBKDF2-SHA256 where unavailable) and compare in constant time on status checks.
      */
     statusSecret: z.string().min(16).max(200),
   })

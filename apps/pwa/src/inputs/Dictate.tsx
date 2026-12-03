@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { isDictationModelCached, useDictation, type DictationError } from '../dictation/useDictation';
 import { useApp, useStrings } from '../store';
-import { Icon } from '../ui/Icon';
+import { Icon } from '@legalpuente/ui/Icon';
 
 const S = {
   es: {

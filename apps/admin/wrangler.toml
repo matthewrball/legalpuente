@@ -1,0 +1,17 @@
+# Cloudflare Pages project for the staff portal and the admin API (functions/api), behind Cloudflare Access.
+# Set ACCESS_TEAM_DOMAIN and ACCESS_AUD as project variables (see docs/admin.md); without them the API refuses every request.
+name = "legalpuente-admin"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "legalpuente"
+database_id = "80d42d44-a7a7-49ae-a7d0-d1baa19914b6"
+migrations_dir = "../../packages/server/migrations"
+
+# Uncomment once R2 is enabled on the account (same bucket as the PWA project).
+# [[r2_buckets]]
+# binding = "EVIDENCE"
+# bucket_name = "legalpuente-evidence"

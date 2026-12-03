@@ -2,7 +2,7 @@ import { respondentSections, tr, type Section } from '@legalpuente/schema';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { instrumentFor } from '../../draft';
 import { useApp, useStrings } from '../../store';
-import { Icon } from '../../ui/Icon';
+import { Icon } from '@legalpuente/ui/Icon';
 
 const S = {
   es: {

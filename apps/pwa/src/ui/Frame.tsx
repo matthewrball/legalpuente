@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useStrings } from '../store';
-import { Icon } from './Icon';
+import { Icon } from '@legalpuente/ui/Icon';
 
 const S = {
   es: { back: 'Atrás', next: 'Continuar' },

@@ -33,7 +33,7 @@ The server stores sealed boxes it cannot open. `SubmissionSchema` in `packages/s
 | `identity` | No, sealed to the **identity** key (or null) | Annex D identity sheet and contact handles |
 | `evidenceUploadIds` | Yes | Links the sealed blobs from `POST /v1/evidence` so they are kept |
 | `push` | Yes, only if the person opted in | The server cannot send a notification without it |
-| `statusSecret` | Sent once over TLS | Stored only as an argon2id hash |
+| `statusSecret` | Sent once over TLS | Stored only as a slow salted hash (PBKDF2-SHA256 in `packages/server`) |
 
 Consequences: the server cannot sort by urgency, filter by violation type, or alert staff about an urgent case. The admin app decrypts the queue in the browser with the testimony key and sorts there. Reviewers and the AI pipeline hold only the testimony key; names and contacts need the identity key.
 

@@ -2,7 +2,7 @@ import { CONTACT_CHANNELS, type ContactChannel, type IdentityPayload } from '@le
 import { useId, useState } from 'react';
 import { useApp, useStrings } from '../../store';
 import { Actions, ScreenHead } from '../../ui/Frame';
-import { Icon } from '../../ui/Icon';
+import { Icon } from '@legalpuente/ui/Icon';
 import { CHANNEL_LABELS, pushAvailable } from './common';
 import './end.css';
 

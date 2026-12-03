@@ -20,3 +20,9 @@ coverage/
 .impeccable/questions/
 .impeccable/config.local.json
 .impeccable/decision-world.json
+# Production build settings carry no secrets.
+!.env.production
+
+# Cloudflare local state and local-only variables (DEV_ADMIN_EMAIL).
+.wrangler/
+.dev.vars

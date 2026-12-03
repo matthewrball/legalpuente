@@ -2,7 +2,7 @@ import { IDENTITY_SHEET, tr, type Answer, type Question } from '@legalpuente/sch
 import { useId, useState } from 'react';
 import { useApp, useStrings } from '../../store';
 import { Actions, ScreenHead } from '../../ui/Frame';
-import { Icon } from '../../ui/Icon';
+import { Icon } from '@legalpuente/ui/Icon';
 import './end.css';
 
 const S = {
