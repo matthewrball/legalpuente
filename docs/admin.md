@@ -89,8 +89,8 @@ The signing step of the same proposal. Once a day, at 04:00 UTC, `closeBatch` (`
 
 Everything runs in the project lead's personal Cloudflare account, not an organization's. Deploying or changing settings needs a Cloudflare login with access to that account.
 
-- **R2:** bucket `legalpuente-evidence`, bound as `EVIDENCE` in both `wrangler.toml` files.
-- **D1:** database `legalpuente`; its id is in both `wrangler.toml` files. Apply new migrations with `cd apps/pwa && npx wrangler@4 d1 migrations apply legalpuente --remote`.
+- **R2:** bucket `legalpuente-evidence`, bound as `EVIDENCE` in the two Pages configurations and the OTS Worker configuration.
+- **D1:** database `legalpuente`; its id is in all three `wrangler.toml` files. Apply new migrations with `cd apps/pwa && npx wrangler@4 d1 migrations apply legalpuente --remote`.
 - **Cloudflare Access:** application *LegalPuente staff portal* covers `legalpuente-admin.pages.dev` and `*.legalpuente-admin.pages.dev` (preview deployments). Sessions last 12 hours. Login: a one-time code by email, or Google. The team domain and the application's AUD tag are `[vars]` in `apps/admin/wrangler.toml`; neither is secret. The admin API verifies the Access token on every request and refuses everything if they are missing.
 - **Adding or removing staff:** Zero Trust → Access controls → Policies → *LegalPuente staff* → Include → Emails. Changes take a minute or two to apply.
 
@@ -102,9 +102,9 @@ pnpm --filter @legalpuente/admin run deploy   # staff portal + admin API
 pnpm --filter @legalpuente/ots-worker run deploy   # OTS cron Worker: hourly upgrades, 04:00 UTC close
 ```
 
-Run these logged in to the account above (`npx wrangler@4 login`, or `CLOUDFLARE_ACCOUNT_ID` set when the login sees several accounts).
+Run these logged in to the account above (`npx wrangler@4 login`, or `CLOUDFLARE_ACCOUNT_ID` set when the login sees several accounts). Before any remote write, check `wrangler whoami`, `wrangler pages project list`, `wrangler d1 list` and `wrangler r2 bucket list`: the selected account must contain both Pages projects, the configured D1 id and the evidence bucket. A missing resource or permission error is a deployment blocker, not proof the configured resource is invalid. Do not create replacement production resources or change ids to match whichever account happens to be logged in.
 
-The OTS Worker's cron triggers need a plan that includes them (Workers Paid); check the account's plan before relying on the schedule. Its two secrets are set once, by hand, and everything stays dark until then:
+Cron Triggers are available on both Workers Free and Paid plans; check the account's [trigger, CPU and subrequest limits](https://developers.cloudflare.com/workers/platform/limits/) against the expected batch load, not just whether deployment succeeds. [New or changed triggers can take up to 15 minutes to propagate](https://developers.cloudflare.com/workers/configuration/cron-triggers/), and scheduled invocations can be missed during propagation. A manual scheduled-handler test does not prove automatic cron delivery. Its two secrets are set once, by hand, and everything stays dark until then:
 
 ```sh
 npx wrangler@4 secret put OTS_CALENDARS      --name legalpuente-ots   # same list as the admin project's
@@ -112,6 +112,12 @@ npx wrangler@4 secret put OTS_BATCH_SIGNING  --name legalpuente-ots   # the batc
 ```
 
 The OTS migrations (0005–0008) apply like every other migration, from `apps/pwa` (`d1 migrations apply legalpuente --remote`).
+
+### Deployment attempt (2026-12-04)
+
+Production deployment is **not confirmed**. This session was authenticated to account `61c18464d6685ff58fe2f72ee1032d18` (`matseoi@dragonmen.org`), which had neither LegalPuente Pages project nor the configured D1 database, and had R2 disabled. PR #6 incorrectly replaced the existing database id instead of treating that mismatch as a blocker; the original bindings are restored.
+
+The attempt created a separate D1 database (`0e9fd248-073a-4607-a75a-06db96139944`, migrations 0001–0008 applied) and a `legalpuente-ots` Worker (version `36b00b8c-def9-46bd-b7dd-362592449212`) in that account, without R2 or secrets. Two manual remote-preview invocations wrote `ots_unavailable` and `batch_signing_unavailable` to that separate database; these are **not production smoke tests**, nor proof of automatic cron delivery or successful signing/anchoring. Those resources remain separate and dark; they were not deleted. Continue production deployment only with access to the project lead's hosting account and its existing resources.
 
 ## Local development
 
