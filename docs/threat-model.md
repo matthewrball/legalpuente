@@ -3,9 +3,11 @@
 Status: initial proposal, not a security assessment. Fictional data only.
 Scope: evidence integrity and verifiable registration records only; no backend implementation decisions.
 
+**Implementation note (Dec 4, 2026):** the ciphertext-manifest, signed daily-batch and OTS pipeline is implemented and deployed dark. The scheme below describes the fuller verification goal, not capabilities already available to a reviewer: RFC 3161, independent Bitcoin verification, complete proof-bundle export and tombstone handling are not implemented. See the [implementation status](evidence-verifiability.md#implementation-status) and [deployment record](admin.md#deployment-record-2026-12-04). Attestation presence is a claim, never a verified timestamp.
+
 ## Verification goal
 
-A reviewer can verify that a sealed object matches the bytes committed to by a manifest included in a custodian-signed, externally timestamped batch record. This supports byte integrity, custodian attribution and an external existence bound. It does not establish who created the evidence, whether its contents are true, or continuous custody.
+The goal is for a reviewer, given the necessary proof material and independently trusted keys, to check that a sealed object matches the bytes committed to by a manifest included in a custodian-signed, externally timestamped batch record. This would support byte integrity, custodian attribution and an external existence bound. It would not establish who created the evidence, whether its contents are true, or continuous custody. The current application does not perform that complete verification.
 
 The ultimate audience is a court. Authenticity is a central concern in the Berkeley Protocol's guidance on digital open-source evidence. Cryptographic verification can support authentication, but does not by itself establish admissibility, which depends on the applicable legal rules.
 
@@ -43,7 +45,7 @@ Fabrication or omission before registration is not detected. A public key suppli
 ## Open decisions
 
 - Who acts as the evidence custodian, and how do reviewers trust, rotate and revoke signing keys?
-- Which timestamp services, batch interval and verification policies are acceptable?
-- What exact manifest schema and registration point do we use, and who independently retains checkpoints and proofs?
+- Which calendar allowlist and future verification policies are acceptable? The implemented cutoff is fixed at 04:00 UTC daily, including empty batches; response to missed cutoffs remains open. RFC 3161 authority selection is outside the current scope.
+- Who independently retains checkpoints and proofs, and how are verification artifacts retained and disclosed? Manifest fields, object roles, intake/work-save registration and leaf ordering are now implemented; see the design record for the contracts and remaining test-vector work.
 
 Narrowing this proposal does not remove the real-data safeguards in [security.md](security.md).

@@ -13,3 +13,8 @@
 - `apps/pwa/src/inputs/`: one control per question input kind.
 - `apps/pwa/src/styles/app.css`: design tokens and primitives. Read its header before writing CSS.
 - `packages/schema/src/instruments/`: instrument data. See `docs/instruments.md` before editing.
+- `packages/ots/`: stateless OTS adapter; `packages/server/src/{batch,close,ots}.ts`: manifest construction, signing and persistence; `workers/ots/`: zero-HTTP cron shell. See [the OTS implementation status](docs/evidence-verifiability.md#implementation-status) before changing these boundaries.
+
+## OTS changes
+
+Use the [offline runtime smoke](docs/admin.md#offline-ots-checks-and-handoff), included in root `pnpm test`; it needs no Cloudflare login, production keys or real calendar requests. Preserve exact canonical bytes, ciphertext hashing, signature domain separation, atomic record/nonce registration, and the upgrade-only hourly loop. Describe `attested` / `bitcoin_attestation_present` as claim presence, never a verified timestamp. Keep documentation explicit about deployed-but-disabled versus activated behavior; do not enable secrets or deploy merely to validate a documentation change.

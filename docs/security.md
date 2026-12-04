@@ -39,6 +39,18 @@ Decrypt in TypeScript with `openJson` / `openBytes`. In Python, use `cryptograph
 
 Share private keys only over Signal or a password manager, never over Slack or email. The production keys were generated on Dec 4, 2026; the earlier development keys are retired and only open local test data.
 
+## Evidence commitments (OTS)
+
+The [ciphertext-manifest and signed-batch pipeline](evidence-verifiability.md#implementation-status) was deployed on Dec 4, 2026 with anchoring disabled. This is not an independent security assessment. The [deployment record](admin.md#deployment-record-2026-12-04) distinguishes completed deployment from activation and unobserved production cron delivery.
+
+- **Different key, different authority:** the optional Ed25519 batch-signing key signs registration records; it cannot decrypt testimony or identities. Unlike staff decryption keys, it is intended to live as `OTS_BATCH_SIGNING` on the cron Worker when deliberately enabled. Compromise of the signer or the served Worker code can enable dishonest future registrations. Key custody, independent public-key distribution, rotation and compromise records remain organizational responsibilities.
+- **Custody, not truth:** SHA-256 digests cover exact stored ciphertext bytes. A manifest and signed batch bind those bytes to a registration claim; they do not establish authorship, capture time, factual truth, continuous custody, or completeness. A closed record alone supplies no external existence bound.
+- **Narrow external disclosure:** only `SHA-256(D || nonce)` goes to explicitly configured calendars; the nonce is committed atomically with the signed record before network access and reused on staff resume. Manifests, individual object hashes and case contents are not sent. Requests still expose service metadata such as source address, timing and retries; blinding is not anonymity.
+- **No verified state:** adapter status `bitcoin_attestation_present` and persisted state `attested` mean an attestation claim is present. The application does not check Bitcoin commitments or authenticate a block time. Synthetic fixtures and successful smoke tests do not supply a production timestamp.
+- **Retention and history:** keep signed records, leaf material and private `.ots` proofs needed by other cases. Proof-bundle export, independent retained checkpoints and tombstone/deletion handling are not implemented. Chaining alone does not establish a unique, complete or fresh history, and disclosed proofs cannot be recalled.
+
+Do not enable production calendars or generate/configure a production signing key as part of a local test. Use fictional data and ephemeral keys; the [offline runtime checks](admin.md#offline-ots-checks-and-handoff) intercept all Worker calendar requests. Follow the [operator guide](admin.md#opentimestamps) for deliberate activation and recovery. RFC 3161 and phone-side commitment changes are outside the current implementation scope.
+
 ## API requirements
 
 - Store the confirmation number only as its SHA-256. It carries 80 random bits from the device's CSPRNG, so a leaked database does not reveal it and no slow hash is needed; the hash is also the lookup key. Wrong numbers are rate limited across all clients (100 per hour, then additions and checks answer `429` until the hour passes), because a per-client limit would need IP addresses, which are never stored. An attacker can therefore pause additions for everyone, never new cases; guessing stays out of reach either way. A per-IP rule in the Cloudflare WAF on `/v1/additions*` adds an edge limit without storing anything in D1.
