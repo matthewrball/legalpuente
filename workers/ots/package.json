@@ -1,0 +1,18 @@
+{
+  "name": "@legalpuente/ots-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The OTS cron Worker: a dumb, scheduled, zero-HTTP shell around runOtsUpgrades. All loop logic lives in @legalpuente/server, where it is tested; the bundle here pulls in the ots export only — no admin routes, no auth, no HTTP surface.",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@legalpuente/server": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
