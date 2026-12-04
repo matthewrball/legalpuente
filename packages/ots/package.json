@@ -1,0 +1,21 @@
+{
+  "name": "@legalpuente/ots",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Stateless OpenTimestamps adapter for precomputed batch digests. No storage, scheduler or implicit Bitcoin verification.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@vitrified/typescript-opentimestamps": "0.2.2"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

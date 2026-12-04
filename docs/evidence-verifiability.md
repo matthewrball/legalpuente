@@ -105,6 +105,14 @@ A tombstone proves that a deletion statement was registered, not that all copies
 - **Anchored audit history:** include a hash-chained audit-log head in each batch. This makes recorded events tamper-evident relative to retained anchors, not proof that every access was recorded.
 - **Long-term renewal:** preserve verification material and renew evidence before hash algorithms, certificates or signature algorithms become inadequate, following an archival approach such as RFC 4998. Re-stamping cannot repair an already broken assurance.
 
+## Implementation status
+
+Of the construction above, only the last link exists in code, and only as far as this text honestly allows:
+
+- `packages/ots` is the OTS adapter: it accepts a precomputed 32-byte digest, submits only a blinded commitment, upgrades pending proofs, exports standard `.ots` bytes, and reports `pending` / `bitcoin_attestation_present` — never "verified".
+- `packages/server` (admin API) registers digests, persists the nonce before the first network byte, stores proofs and per-calendar failures, and exposes the operations behind Cloudflare Access. The digest `D` arrives as an opaque input: nothing computes it yet, so no case is being timestamped. The upgrade scheduling seam (`runOtsUpgrades`) exists; the cron Worker does not.
+- Nothing else exists: no intake hashing, no manifests, no tree, no signing, no key custody, no RFC 3161, no verification, no proof bundles. Deployment and configuration are in [admin.md](admin.md).
+
 ## References
 
 - [RFC 6962, section 2.1](https://www.rfc-editor.org/rfc/rfc6962.html#section-2.1): Merkle tree construction and inclusion proofs; this proposal reuses the tree rules, not the full Certificate Transparency protocol.

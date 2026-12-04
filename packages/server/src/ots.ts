@@ -1,0 +1,308 @@
+/**
+ * OpenTimestamps integration (L2/L3 of the OTS design). The batch digest D arrives here as an opaque 32-byte
+ * input (64 lowercase hex): nothing computes it yet, so nothing can be mistaken for cases being timestamped.
+ * The proof bytes in R2 (ots/{batch_id}.ots) are the truth; the D1 state is only a guarded one-way index over
+ * inspect(proof) and may lag it, always in the conservative direction. There is no 'verified' state: 'attested'
+ * means the stored proof bytes contain a Bitcoin attestation claim, nothing more.
+ *
+ * Scheduling (D2c) is a cron Worker that calls runOtsUpgrades() below with the same D1/R2 bindings; staff can
+ * also drive one batch by hand. Everyone behind Access may register and upgrade (D4a), audited like every other
+ * action; cron upgrades have no HTTP actor and are recorded as ots_attempts rows instead. Proof storage reuses
+ * the EVIDENCE bucket under an ots/ prefix (D5a); that prefix is retained when evidence follows its retention
+ * policy, because other cases' inclusion paths can pass through shared tree material.
+ */
+import { createOtsAdapter, inspectOtsProof, OtsError } from '@legalpuente/ots';
+import type { Hono } from 'hono';
+import type { AdminEnv, Audit } from './admin';
+import type { Env } from './env';
+
+/** Only failures and delays are rows (R5): a success is what state, submitted_at and the R2 bytes say. */
+type OtsAttemptKind = 'submit' | 'upgrade';
+type OtsBatchState = 'registered' | 'pending' | 'attested';
+
+interface OtsBatchRow {
+  batch_id: string;
+  digest: string;
+  state: OtsBatchState;
+  nonce: unknown;
+  registered_at: string;
+  registered_by: string;
+  submitted_at: string | null;
+  updated_at: string;
+}
+
+interface OtsAttemptRow {
+  batch_id: string;
+  kind: OtsAttemptKind;
+  at: string;
+  calendar: string;
+  code: string;
+}
+
+/** Server-local contract (D3a): these stay out of the shared schema package until the portal consumes them. */
+type OtsFailure = { readonly calendar: string; readonly code: string };
+interface OtsBatchResponse {
+  batchId: string;
+  digest: string;
+  state: OtsBatchState;
+  submittedAt: string | null;
+  updatedAt: string;
+  errors: readonly OtsFailure[];
+}
+
+const DIGEST = /^[0-9a-f]{64}$/;
+const PROOF_KEY = (batchId: string) => `ots/${batchId}.ots`;
+/** How many batches the list endpoint covers, and how many of each one's recent attempts it shows. */
+const LIST_BATCHES = 50;
+const LIST_ATTEMPTS = 3;
+
+function parseCalendars(env: Env): string[] | null {
+  if (!env.OTS_CALENDARS) return null;
+  return env.OTS_CALENDARS.split(',').map((value) => value.trim()).filter(Boolean);
+}
+
+/** D1 maps a BLOB to ArrayBuffer and the node:sqlite fake to Uint8Array; accept a private copy of either. */
+function asBytes(value: unknown): Uint8Array<ArrayBuffer> {
+  if (value instanceof Uint8Array) return new Uint8Array(value);
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  throw new OtsError('invalid_proof');
+}
+
+function unhex(value: string): Uint8Array<ArrayBuffer> {
+  return Uint8Array.from(value.match(/../g)!, (byte) => parseInt(byte, 16));
+}
+
+function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+/** State is derived from the proof bytes we are about to store (R2), never from a calendar's word alone. */
+function stateFromProof(digest: Uint8Array, proof: Uint8Array): OtsBatchState | null {
+  const status = inspectOtsProof(digest, proof).status;
+  if (status === 'bitcoin_attestation_present') return 'attested';
+  if (status === 'pending') return 'pending';
+  return null; // No supported attestation: nothing the state machine can honestly say.
+}
+
+async function getProof(env: Env, batchId: string): Promise<Uint8Array | null> {
+  const object = await env.EVIDENCE?.get(PROOF_KEY(batchId));
+  return object ? new Uint8Array(await new Response(object.body).arrayBuffer()) : null;
+}
+
+async function recordFailures(
+  env: Env,
+  batchId: string,
+  kind: OtsAttemptKind,
+  errors: readonly OtsFailure[],
+  at: string,
+): Promise<void> {
+  for (const error of errors) {
+    await env.DB.prepare('INSERT INTO ots_attempts (batch_id, kind, at, calendar, code) VALUES (?, ?, ?, ?, ?)')
+      .bind(batchId, kind, at, error.calendar, error.code)
+      .run();
+  }
+}
+
+/**
+ * Register a digest (or find its existing batch) without any network access. The nonce is committed to D1 here,
+ * before the first network byte, so every later attempt on this batch blinds D the same way (R3); re-registering
+ * the same digest resumes (no accepted proof yet) or replays (proof exists) instead of submitting a second
+ * blinded commitment of the same batch (R7).
+ */
+async function registerBatch(env: Env, digest: string, actor: string, at: string): Promise<{ row: OtsBatchRow; created: boolean }> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const batchId = crypto.randomUUID();
+    const nonce = crypto.getRandomValues(new Uint8Array(32));
+    try {
+      await env.DB.prepare(
+        'INSERT INTO ots_batches (batch_id, digest, state, nonce, registered_at, registered_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
+        .bind(batchId, digest, 'registered', nonce, at, actor, at)
+        .run();
+      const row = await loadBatch(env, batchId);
+      return { row: row!, created: true };
+    } catch (error) {
+      const message = String(error);
+      if (message.includes('ots_batches.batch_id')) continue; // 2^-122 per pair; retry with a new id.
+      if (message.includes('ots_batches.digest')) {
+        const row = await env.DB.prepare('SELECT * FROM ots_batches WHERE digest = ?').bind(digest).first<OtsBatchRow>();
+        if (row) return { row, created: false };
+      }
+      throw error;
+    }
+  }
+  throw new Error('batch_id collision');
+}
+
+async function loadBatch(env: Env, batchId: string): Promise<OtsBatchRow | null> {
+  return env.DB.prepare('SELECT * FROM ots_batches WHERE batch_id = ?').bind(batchId).first<OtsBatchRow>();
+}
+
+/**
+ * Submit one registered batch: blinded SHA-256(D || nonce) to every configured calendar. Write order is R2
+ * first, then the guarded D1 advance (crash matrix): a crash in between leaves D1 'registered' and an orphan
+ * proof at the exact key a resume overwrites. Partial calendar failures are returned with the proof, never
+ * rewritten into history; a total outage leaves the batch 'registered' with the reasons in ots_attempts.
+ */
+async function submitBatch(env: Env, calendars: string[], row: OtsBatchRow): Promise<OtsBatchResponse> {
+  const digest = unhex(row.digest);
+  const adapter = createOtsAdapter({ calendars });
+  const result = await adapter.submit({ digest, nonce: asBytes(row.nonce) });
+  const at = new Date().toISOString();
+  await recordFailures(env, row.batch_id, 'submit', result.errors, at);
+  if (!result.proof) {
+    await env.DB.prepare('UPDATE ots_batches SET updated_at = ? WHERE batch_id = ?').bind(at, row.batch_id).run();
+    return { batchId: row.batch_id, digest: row.digest, state: 'registered', submittedAt: null, updatedAt: at, errors: result.errors };
+  }
+  const state = stateFromProof(digest, result.proof);
+  await env.EVIDENCE!.put(PROOF_KEY(row.batch_id), result.proof.buffer as ArrayBuffer);
+  if (state) {
+    // Guarded one-way advance (R2): D1 only ever reaches what the stored bytes prove, and never regresses.
+    await env.DB.prepare(
+      "UPDATE ots_batches SET state = ?, submitted_at = COALESCE(submitted_at, ?), updated_at = ? WHERE batch_id = ? AND state = 'registered'",
+    )
+      .bind(state, at, at, row.batch_id)
+      .run();
+  }
+  return { batchId: row.batch_id, digest: row.digest, state: state ?? 'registered', submittedAt: state ? at : null, updatedAt: at, errors: result.errors };
+}
+
+/**
+ * Upgrade one batch: query its still-pending calendar paths and merge the responses into the stored proof.
+ * The adapter never mutates the caller's proof on failure and never removes earlier pending paths, so a failed
+ * or lost upgrade only delays (R7); an attestation claim in the proof advances D1 to 'attested' — a claim, not
+ * a verification (R4). Upgrades are safe to repeat and safe to run concurrently; last R2 write wins, which can
+ * drop one merged branch until the next attempt but never over-claims.
+ */
+async function upgradeBatch(env: Env, calendars: string[], row: OtsBatchRow): Promise<OtsBatchResponse> {
+  const digest = unhex(row.digest);
+  const stored = await getProof(env, row.batch_id);
+  if (!stored) return { batchId: row.batch_id, digest: row.digest, state: row.state, submittedAt: row.submitted_at, updatedAt: row.updated_at, errors: [] };
+  const adapter = createOtsAdapter({ calendars });
+  const result = await adapter.upgrade(digest, stored);
+  const proof = result.proof ?? stored;
+  const at = new Date().toISOString();
+  await recordFailures(env, row.batch_id, 'upgrade', result.errors, at);
+  if (equalBytes(stored, proof)) {
+    await env.DB.prepare('UPDATE ots_batches SET updated_at = ? WHERE batch_id = ?').bind(at, row.batch_id).run();
+    return { batchId: row.batch_id, digest: row.digest, state: row.state, submittedAt: row.submitted_at, updatedAt: at, errors: result.errors };
+  }
+  const state = stateFromProof(digest, proof);
+  await env.EVIDENCE!.put(PROOF_KEY(row.batch_id), proof.buffer as ArrayBuffer);
+  if (state === 'attested') {
+    await env.DB.prepare(
+      "UPDATE ots_batches SET state = 'attested', updated_at = ? WHERE batch_id = ? AND state = 'pending'",
+    )
+      .bind(at, row.batch_id)
+      .run();
+  } else {
+    await env.DB.prepare('UPDATE ots_batches SET updated_at = ? WHERE batch_id = ?').bind(at, row.batch_id).run();
+  }
+  return { batchId: row.batch_id, digest: row.digest, state: state === 'attested' ? 'attested' : row.state, submittedAt: row.submitted_at, updatedAt: at, errors: result.errors };
+}
+
+/**
+ * Cron seam (D2c): upgrade the batches that have a proof, oldest attempt first. Called by the upgrade Worker
+ * with the same D1/R2 bindings (no HTTP, no actor, so attempts rows are its record). Returns counts; a batch
+ * whose local state is rejected (bad bytes, digest mismatch) is recorded as one failed attempt and skipped.
+ */
+export async function runOtsUpgrades(env: Env, limit = 10): Promise<{ upgraded: number; failed: number; reason?: string }> {
+  const calendars = parseCalendars(env);
+  if (!calendars) return { upgraded: 0, failed: 0, reason: 'ots_unavailable' };
+  if (!env.EVIDENCE) return { upgraded: 0, failed: 0, reason: 'evidence_storage_unavailable' };
+  const { results } = await env.DB.prepare(
+    "SELECT * FROM ots_batches WHERE state <> 'registered' ORDER BY updated_at ASC LIMIT ?",
+  )
+    .bind(limit)
+    .all<OtsBatchRow>();
+  let upgraded = 0;
+  let failed = 0;
+  for (const row of results) {
+    try {
+      const result = await upgradeBatch(env, calendars, row);
+      result.errors.length ? failed++ : upgraded++;
+    } catch (error) {
+      failed++;
+      const code = error instanceof OtsError ? error.code : 'internal';
+      await recordFailures(env, row.batch_id, 'upgrade', [{ calendar: '-', code }], new Date().toISOString()).catch(() => {});
+    }
+  }
+  return { upgraded, failed };
+}
+
+/** Admin routes (D4a: everyone behind Access, audited). Response types stay server-local (D3a). */
+export function registerOtsRoutes(app: Hono<AdminEnv>, audit: Audit) {
+  app.get('/api/ots/batches', async (c) => {
+    const { results } = await c.env.DB.prepare('SELECT * FROM ots_batches ORDER BY updated_at DESC LIMIT ?')
+      .bind(LIST_BATCHES)
+      .all<OtsBatchRow>();
+    const ids = results.map((row) => row.batch_id);
+    const attempts = new Map<string, OtsAttemptRow[]>();
+    if (ids.length) {
+      const { results: rows } = await c.env.DB.prepare(
+        `SELECT batch_id, kind, at, calendar, code FROM ots_attempts WHERE batch_id IN (${ids.map(() => '?').join(', ')}) ORDER BY id DESC LIMIT ?`,
+      )
+        .bind(...ids, LIST_BATCHES * LIST_ATTEMPTS)
+        .all<OtsAttemptRow>();
+      for (const row of rows) {
+        const list = attempts.get(row.batch_id) ?? [];
+        if (list.length < LIST_ATTEMPTS) list.push(row);
+        attempts.set(row.batch_id, list);
+      }
+    }
+    return c.json({
+      batches: results.map((row) => ({
+        batchId: row.batch_id,
+        digest: row.digest,
+        state: row.state,
+        registeredAt: row.registered_at,
+        registeredBy: row.registered_by,
+        submittedAt: row.submitted_at,
+        updatedAt: row.updated_at,
+        attempts: (attempts.get(row.batch_id) ?? []).map((row2) => ({ kind: row2.kind, at: row2.at, calendar: row2.calendar, code: row2.code })),
+      })),
+    });
+  });
+
+  app.post('/api/ots/batches', async (c) => {
+    if (!c.env.EVIDENCE) return c.json({ error: 'evidence_storage_unavailable' }, 503);
+    const calendars = parseCalendars(c.env);
+    if (!calendars) return c.json({ error: 'ots_unavailable' }, 503);
+    const body = await c.req.json().catch(() => null);
+    const digest = typeof body === 'object' && body !== null && 'digest' in body ? String((body as { digest: unknown }).digest) : '';
+    if (!DIGEST.test(digest)) return c.json({ error: 'invalid_digest' }, 400);
+    const at = new Date().toISOString();
+    const { row, created } = await registerBatch(c.env, digest, c.get('actor'), at);
+    await audit(c, 'register_ots_batch', null, row.batch_id);
+    if (row.state !== 'registered') {
+      // Replay (R7): a proof exists for this digest; return it without any network access.
+      return c.json({ batchId: row.batch_id, digest: row.digest, state: row.state, submittedAt: row.submitted_at, updatedAt: row.updated_at, errors: [] }, 200);
+    }
+    const result = await submitBatch(c.env, calendars, row);
+    return c.json(result, created ? 201 : 200);
+  });
+
+  app.post('/api/ots/batches/:batchId/upgrade', async (c) => {
+    if (!c.env.EVIDENCE) return c.json({ error: 'evidence_storage_unavailable' }, 503);
+    const calendars = parseCalendars(c.env);
+    if (!calendars) return c.json({ error: 'ots_unavailable' }, 503);
+    const row = await loadBatch(c.env, c.req.param('batchId'));
+    if (!row) return c.json({ error: 'not_found' }, 404);
+    // Upgrade edges exist only from a non-registered node: nothing to upgrade until a proof was accepted.
+    if (row.state === 'registered') return c.json({ error: 'not_submitted' }, 409);
+    await audit(c, 'upgrade_ots_batch', null, row.batch_id);
+    return c.json(await upgradeBatch(c.env, calendars, row));
+  });
+
+  app.get('/api/ots/batches/:batchId/proof', async (c) => {
+    if (!c.env.EVIDENCE) return c.json({ error: 'evidence_storage_unavailable' }, 503);
+    const row = await loadBatch(c.env, c.req.param('batchId'));
+    if (!row || row.state === 'registered') return c.json({ error: 'not_found' }, 404);
+    const proof = await getProof(c.env, row.batch_id);
+    if (!proof) return c.json({ error: 'not_found' }, 404);
+    await audit(c, 'download_ots_proof', null, row.batch_id);
+    return new Response(proof.buffer as ArrayBuffer, {
+      headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' },
+    });
+  });
+}

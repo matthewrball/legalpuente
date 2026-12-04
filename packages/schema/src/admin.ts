@@ -84,6 +84,9 @@ export const AUDIT_ACTIONS = [
   'grant_key',
   'revoke_key',
   'remove_member',
+  'register_ots_batch',
+  'upgrade_ots_batch',
+  'download_ots_proof',
 ] as const;
 
 export const AuditEntrySchema = z.object({

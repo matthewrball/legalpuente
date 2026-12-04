@@ -35,6 +35,11 @@ export interface Env {
    * key files) and to manage who else gets them. Set as a Pages secret, not in the repo. See docs/admin.md.
    */
   KEY_ADMINS?: string;
+  /**
+   * Exact HTTPS calendar bases (comma-separated) the OTS integration may talk to, e.g.
+   * `https://a.example,https://b.example`. Until it is set, the OTS endpoints answer 503, like evidence storage.
+   */
+  OTS_CALENDARS?: string;
 }
 
 export const MAX_EVIDENCE_BYTES = 105 * 1024 * 1024;

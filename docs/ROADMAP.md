@@ -2,6 +2,12 @@
 
 Three workstreams run in parallel against one contract: `packages/schema` plus `docs/api/openapi.yaml`. The PWA does not block on the backend, because demo mode lets it run end to end on a phone today. The backend does not block on the PWA, because the contract fixes what it receives.
 
+## Current ownership
+
+| Area | Owner | Scope |
+|---|---|---|
+| OpenTimestamps adapter | @SaamoCha | Batch-digest submission, proof upgrades and export; adapter in `packages/ots`, server integration behind the admin API. Digest still registered by hand; batch construction, signing and verification are open. |
+
 ```mermaid
 flowchart TB
   subgraph PWA["PWA team (apps/pwa)"]
