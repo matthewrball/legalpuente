@@ -188,13 +188,15 @@ export function createAdminApp() {
       try {
         // The update guards on the work text this revision was built from, and the manifest insert follows
         // in the same transaction. A D1 batch runs every statement — an UPDATE that matched no rows is not
-        // an error — so the insert is itself conditional on the update having taken: it selects from
-        // `cases` (as the transaction now sees it) only when the column already holds exactly these new
-        // bytes. A save that lost the race therefore registers nothing: whose update matched no row also
-        // inserts none, its next attempt re-reads (matching bytes become bookkeeping), and one that keeps
-        // losing ends in a conflict nothing was written for. Two saves racing with the same bytes both
-        // reach the insert; one commits revision N and the other rolls the whole batch back on the
-        // unique (case_code, revision), re-reads, and lands in the bookkeeping branch.
+        // an error — so the insert is itself conditional on *this* update having taken: `changes()` is the
+        // row count of the statement just before it in the batch, so it is 1 only when our own guarded
+        // update matched. Testing the column's bytes alone is not enough: a writer that read the case before
+        // a competing save of the same bytes committed, and read MAX(revision) after it, would find those
+        // bytes in place and append a second revision for a save that changed nothing. A save that lost
+        // the race therefore registers nothing: its next attempt re-reads (matching bytes become
+        // bookkeeping), and one that keeps losing ends in a conflict nothing was written for. Two saves
+        // that build the same revision number serialize: one commits it, and the other's update matches
+        // nothing (or the unique (case_code, revision) rolls its batch back), so it re-reads and bookkeeps.
         const [updated] = await c.env.DB.batch([
           c.env.DB
             .prepare('UPDATE cases SET work = ?, work_updated_at = ?, work_updated_by = ? WHERE case_code = ? AND work IS ?')
@@ -202,7 +204,7 @@ export function createAdminApp() {
           c.env.DB
             .prepare(
               `INSERT INTO case_manifests (case_code, revision, m, leaf, built_at, built_by)
-               SELECT ?, ?, ?, ?, ?, ? FROM cases WHERE case_code = ? AND work = ?`,
+               SELECT ?, ?, ?, ?, ?, ? FROM cases WHERE case_code = ? AND work = ? AND changes() = 1`,
             )
             .bind(code, revision, manifest.m, manifest.leafHex, at, c.get('actor'), code, work),
         ]);

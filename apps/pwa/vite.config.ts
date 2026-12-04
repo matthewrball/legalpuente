@@ -95,6 +95,8 @@ export default defineConfig(({ mode }) => {
           globIgnores: ['**/*.wasm'],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           navigateFallback: '/index.html',
+          // Published batch-signing public keys (docs/admin.md) must open as JSON, never as the app shell.
+          navigateFallbackDenylist: [/^\/keys\//],
         },
       }),
     ],

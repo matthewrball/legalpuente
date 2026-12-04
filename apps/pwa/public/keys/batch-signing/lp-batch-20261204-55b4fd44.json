@@ -1,0 +1,10 @@
+{
+  "kid": "lp-batch-20261204-55b4fd44",
+  "purpose": "Ed25519 custodian key for LegalPuente daily OTS batch records: verifies s over UTF8(\"legalpuente/batch/v1\") || 0x00 || R. It cannot decrypt testimony or identity data.",
+  "validFrom": "2026-12-04",
+  "jwk": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "U8SG6REUxJ8_H-4jjR7GHvsaqkarHl0ZFtTKgHGSxT0"
+  }
+}
