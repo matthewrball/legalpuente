@@ -13,6 +13,7 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "keys:generate": "node scripts/generate-org-keys.mjs",
+    "batch-key:generate": "node scripts/generate-batch-signing-key.mjs",
     "brain": "pnpm --filter @legalpuente/brain serve"
   }
 }

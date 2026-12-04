@@ -20,7 +20,7 @@ import {
   MANIFEST_SHA256,
   type CaseManifestRecord,
   type ManifestObject,
-} from '@legalpuente/schema';
+} from '@legalpuente/schema/manifest';
 import type { Env } from './env';
 
 /**
@@ -115,17 +115,20 @@ export function canonicalJson(value: Canonical): string {
 // Digests
 // --------------------------------------------------------------------------------------------------------------
 
-async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
+// Exported for the signature layer (src/close.ts) as well: the leaf hashing in here and the record hashing
+// and signing there are one construction (the proposal's `H`), and there must be exactly one
+// implementation of each of these in the system.
+export async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
   return new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
 }
 
-function toHex(bytes: Uint8Array): string {
+export function toHex(bytes: Uint8Array): string {
   let hex = '';
   for (const b of bytes) hex += b.toString(16).padStart(2, '0');
   return hex;
 }
 
-function concat(parts: Uint8Array<ArrayBuffer>[]): Uint8Array<ArrayBuffer> {
+export function concat(parts: Uint8Array<ArrayBuffer>[]): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let at = 0;
   for (const p of parts) {

@@ -36,6 +36,13 @@ export interface Env {
    */
   KEY_ADMINS?: string;
   /**
+   * The daily close's Ed25519 custodian key, as the JSON the `batch-key:generate` script writes:
+   * `{"kid": "...", "jwk": <private Ed25519 JWK>}`. Set as a secret on the `legalpuente-ots` Worker, not in
+   * the repo. Until it is set, each daily close records one `ots_runs` row with reason
+   * `batch_signing_unavailable` and nothing is closed, like the OTS endpoints before `OTS_CALENDARS`.
+   */
+  OTS_BATCH_SIGNING?: string;
+  /**
    * Exact HTTPS calendar bases (comma-separated) the OTS integration may talk to, e.g.
    * `https://a.example,https://b.example`. Until it is set, the OTS endpoints answer 503, like evidence storage.
    */

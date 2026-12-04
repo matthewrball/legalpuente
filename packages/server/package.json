@@ -7,7 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./pages": "./src/pages.ts",
-    "./ots": "./src/ots.ts"
+    "./ots": "./src/ots.ts",
+    "./close": "./src/close.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p .",

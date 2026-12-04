@@ -5,7 +5,9 @@
   "type": "module",
   "description": "Documentation instruments, submission contract and envelope encryption shared by the PWA, API and admin.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./batch": "./src/batch.ts",
+    "./manifest": "./src/manifest.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p .",

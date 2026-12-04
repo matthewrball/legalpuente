@@ -1,17 +1,22 @@
-# The OTS cron Worker (D2c): the dumb shell around runOtsUpgrades (hourly). Same D1 database and R2 bucket
-# as the Pages projects (ids are not secret); OTS_CALENDARS is the same allowlist as the admin project's
-# secret and must be kept in sync with it (a calendar missing here means that path never anchors).
+# The OTS cron Worker (D2c): the dumb shell around runOtsUpgrades (hourly) and closeBatch (daily, 04:00
+# UTC). Same D1 database and R2 bucket as the Pages projects (ids are not secret); OTS_CALENDARS is the
+# same allowlist as the admin project's secret and must be kept in sync with it (a calendar missing here
+# means that path never anchors). OTS_BATCH_SIGNING is the daily close's Ed25519 custodian key (generated
+# by `pnpm batch-key:generate`), a secret on this Worker only.
 # Deploy and secrets (see docs/admin.md):
-#   npx wrangler@4 secret put OTS_CALENDARS   # exact HTTPS bases, comma-separated
-# Until that secret is set, every invocation records one ots_runs row with reason 'ots_unavailable'
-# and nothing else happens: the feature is off until deliberately enabled, like evidence storage.
+#   npx wrangler@4 secret put OTS_CALENDARS       # exact HTTPS bases, comma-separated; same list as the admin project
+#   npx wrangler@4 secret put OTS_BATCH_SIGNING  # the JSON the batch-key:generate script wrote
+# Until both secrets are set, nothing happens on any schedule: without OTS_CALENDARS every invocation
+# records one ots_runs row with reason 'ots_unavailable'; without OTS_BATCH_SIGNING each 04:00 close
+# records reason 'batch_signing_unavailable' and nothing is closed. The feature is off until deliberately
+# enabled, like evidence storage.
 name = "legalpuente-ots"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 
 [triggers]
-crons = ["0 * * * *"]
+crons = ["0 * * * *", "0 4 * * *"]
 
 [[d1_databases]]
 binding = "DB"
