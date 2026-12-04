@@ -52,8 +52,8 @@ export const adminApi = {
   saveWork: async (code: string, work: SealedBox) => {
     await request(`/cases/${encodeURIComponent(code)}/work`, send('PUT', { work }));
   },
-  setStatus: async (code: string, status: CaseStatusValue, message?: string) => {
-    await request(`/cases/${encodeURIComponent(code)}/status`, send('POST', { status, message }));
+  setStatus: async (code: string, status: CaseStatusValue) => {
+    await request(`/cases/${encodeURIComponent(code)}/status`, send('POST', { status }));
   },
   audit: async (code?: string): Promise<AuditEntry[]> =>
     (await json(AuditListSchema, await request(code ? `/audit?case=${encodeURIComponent(code)}` : '/audit'))).entries,

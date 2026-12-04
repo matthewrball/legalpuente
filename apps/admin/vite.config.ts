@@ -42,7 +42,7 @@ const securityHeaders = (): Plugin => ({
 
 export default defineConfig({
   plugins: [react(), securityHeaders()],
-  // `pnpm api` serves the built portal plus functions/api on 8789 with a local D1.
-  server: { proxy: { '/api': 'http://localhost:8789' } },
+  // `pnpm api` serves the built portal plus functions/api on 8789 with a local D1 (LP_API_PORT to use another).
+  server: { proxy: { '/api': `http://localhost:${process.env.LP_API_PORT ?? '8789'}` } },
   build: { target: 'es2022', sourcemap: false },
 });

@@ -1,131 +1,280 @@
 /*
- * Staff portal on the LegalPuente coupon book: same navy shell, white coupon stock and carbon figures as the
- * PWA (@legalpuente/ui/app.css), laid out for a laptop. The queue is a column of stubs on the navy shell; the
- * open case is one long coupon. Feature styles live next to their components (queue/, case/, draft/).
+ * Staff portal on the LegalPuente coupon book, opened on a desk: the navy carrier becomes the sidebar (sections,
+ * case views, keys, Bloquear) and the work happens on coupon stock beside it. The desk is the stub tint; a case
+ * is a white sheet with its stub (status, decision, contact, identity, activity) torn along a perforation.
+ * Feature styles live next to their components (queue/, case/, draft/, library/, unlock/).
  */
-.admin {
-  min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
+:root {
+  --desk: #e6eaf5;
+  --desk-line: #cfd5e8;
+  --sheet: var(--coupon);
+  --sheet-shadow: 0 1px 2px rgb(20 28 63 / 0.06), 0 10px 28px -16px rgb(20 28 63 / 0.28);
+  --side-w: 232px;
+  --list-w: 320px;
+  --rail-w: 320px;
 }
 
-.admin-top {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  height: 56px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 0 16px 0 20px;
-  background: var(--navy);
-  border-bottom: 1px solid var(--navy-line);
+/* Frame: the sidebar stays put; each pane scrolls on its own. */
+.ws {
+  height: 100dvh;
+  display: grid;
+  grid-template-columns: var(--side-w) minmax(0, 1fr);
+  overflow: hidden;
 }
-.admin-top .wordmark {
+.ws-main {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--desk);
+  color: var(--ink);
+  color-scheme: light;
+}
+.ws-main :focus-visible {
+  outline-color: var(--carbon);
+}
+.ws-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ws-main ::-webkit-scrollbar,
+.side ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.ws-main ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ink-2) 32%, transparent);
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+.side ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--on-navy-2) 35%, transparent);
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+.ws-main * {
+  scrollbar-color: color-mix(in srgb, var(--ink-2) 32%, transparent) transparent;
+}
+
+/* Sidebar: the navy carrier. */
+.side {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 18px 12px 14px;
+  background: var(--navy);
+  color: var(--on-navy);
+  overflow-y: auto;
+}
+.side-brand {
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  margin-right: auto;
+  gap: 8px;
+  padding: 4px 10px 6px;
+  color: var(--on-navy);
+  text-decoration: none;
 }
-.admin-team {
+.side-wordmark {
+  font-size: 1.125rem;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+.side-team {
   color: var(--on-navy-2);
-  font-size: 0.75rem;
+  font-size: 0.6875rem;
 }
-.admin-top .wordmark:has(+ .admin-nav) {
-  margin-right: 12px;
+.side-nav,
+.side-views,
+.side-keys {
+  list-style: none;
+  padding: 0;
 }
-/* Casos | Biblioteca: the page you are on is a raised tab with white text. */
-.admin-nav {
+.side-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.side-link,
+.side-view {
+  width: 100%;
   display: flex;
   align-items: center;
-  gap: 2px;
-  margin-right: auto;
-}
-.admin-nav a {
-  display: inline-flex;
-  align-items: center;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 6px;
+  gap: 10px;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
   color: var(--on-navy-2);
+  font: inherit;
   font-size: 0.9375rem;
   font-weight: 600;
+  text-align: left;
   text-decoration: none;
-  transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
+  cursor: pointer;
+  transition:
+    background-color 140ms var(--ease-out),
+    color 140ms var(--ease-out);
 }
-.admin-nav a[aria-current='page'] {
+.side-link[aria-current='page'] {
+  color: var(--on-navy);
+}
+.side-link[aria-current='page']:not(:has(+ .side-views)),
+.side-view[aria-current='true'] {
   background: var(--navy-raised);
   color: var(--on-navy);
 }
-@media (hover: hover) {
-  .admin-nav a:not([aria-current='page']):hover {
-    color: var(--on-navy);
-    background: color-mix(in srgb, var(--navy-raised) 55%, transparent);
-  }
+.side-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.admin-keys {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0;
-  list-style: none;
-}
-.key-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: 1px solid var(--navy-line);
+.side-count {
   color: var(--on-navy-2);
-  background: transparent;
-  font: inherit;
   font-size: 0.8125rem;
   font-weight: 600;
 }
-.key-chip[data-loaded='true'] {
-  border-color: var(--on-navy);
+.side-views {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 2px 0 8px;
+  padding-left: 10px;
+}
+.side-view {
+  min-height: 34px;
+  font-size: 0.875rem;
+  font-weight: 550;
+}
+.side-view-dot {
+  width: 6px;
+  height: 6px;
+  margin: 0 4px 0 5px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+}
+.side-view[aria-current='true'] .side-view-dot {
+  background: currentColor;
+}
+.side-view[data-urgent='true'] .icon,
+.side-view[data-urgent='true'] .side-count {
+  color: #ff9b94;
+}
+.side-view[data-urgent='true'] .side-count {
+  font-weight: 750;
+}
+.side-view[aria-current='true'] .side-count {
   color: var(--on-navy);
 }
-.admin-email {
+@media (hover: hover) {
+  .side-link:not([aria-current='page']):hover,
+  .side-view:not([aria-current='true']):hover {
+    background: color-mix(in srgb, var(--navy-raised) 60%, transparent);
+    color: var(--on-navy);
+  }
+}
+
+.side-foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 10px 0;
+  border-top: 1px solid color-mix(in srgb, var(--navy-line) 55%, transparent);
+}
+.side-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.side-keys li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--on-navy);
+}
+.side-keys li[data-open='false'] {
+  color: var(--on-navy-2);
+}
+.side-email {
   color: var(--on-navy-2);
   font-size: 0.8125rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.admin-lock {
+/* Español | English: a full-width segmented switch under the wordmark, always one click away. */
+.side-lang {
+  margin: -6px 0 0;
+  border-color: color-mix(in srgb, var(--navy-line) 70%, transparent);
+}
+.side-lang button {
+  flex: 1;
+  width: auto;
+  height: 36px;
+  font-size: 0.875rem;
+  font-weight: 650;
+  font-stretch: 100%;
+  letter-spacing: 0;
+  transition:
+    background-color 140ms var(--ease-out),
+    color 140ms var(--ease-out);
+}
+.side-lang-short {
+  display: none;
+}
+@media (hover: hover) {
+  .side-lang button[aria-pressed='false']:hover {
+    background: color-mix(in srgb, var(--navy-raised) 70%, transparent);
+    color: var(--on-navy);
+  }
+}
+.admin-gate .side-lang {
+  width: min(520px, 100%);
+  margin: 0 0 12px;
+  background: var(--navy);
+}
+.side-lock {
+  width: 100%;
   height: 36px;
   min-height: 0;
   padding: 0 12px;
   font-size: 0.875rem;
 }
-.admin-top .lang button {
-  height: 34px;
-}
 
 /* Queue column + open case. */
 .split {
   flex: 1;
-  display: grid;
-  grid-template-columns: minmax(340px, 400px) minmax(0, 1fr);
   min-height: 0;
+  display: grid;
+  grid-template-columns: var(--list-w) minmax(0, 1fr);
 }
 .detail {
   min-width: 0;
-  padding: 20px 24px 48px;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
-.detail-empty {
-  margin-top: 20vh;
-  text-align: center;
-  color: var(--on-navy-2);
-}
-
-/* Access and key gates. */
+/* Access gate (before the shell: checking or denied sign-in). */
 .admin-gate {
-  flex: 1;
+  min-height: 100%;
   display: grid;
   place-items: center;
-  padding: 24px;
+  align-content: center;
+  padding: 32px 24px;
+}
+body > #root > .admin-gate {
+  min-height: 100dvh;
 }
 .gate-card {
   width: min(520px, 100%);
@@ -133,33 +282,71 @@
   flex-direction: column;
   gap: 14px;
   color: var(--ink);
-}
-.gate-pick {
-  align-self: flex-start;
-}
-.gate-error {
-  color: var(--signal);
-  font-weight: 600;
-}
-.gate-note {
-  padding-top: 12px;
-  border-top: 1px solid var(--rule);
-}
-.gate-link {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--carbon);
-  font-weight: 600;
-  font-size: 0.9375rem;
+  box-shadow: var(--sheet-shadow);
 }
 
-@media (max-width: 900px) {
+/* Laptop: the sidebar folds to a rail of icons; case views move into the queue header. */
+@media (max-width: 1180px) {
+  :root {
+    --side-w: 68px;
+    --list-w: 300px;
+    --rail-w: 288px;
+  }
+  .side {
+    align-items: center;
+    padding-inline: 8px;
+  }
+  .side-brand .side-team,
+  .side-views,
+  .side-email,
+  .side-keys,
+  .side-link .side-count {
+    display: none;
+  }
+  /* Labels stay for screen readers; the rail shows icons and ES/EN. */
+  .side-label,
+  .side-lang-long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .side-lang-short {
+    display: inline;
+  }
+  .side-lang {
+    flex-direction: column;
+    width: 44px;
+    margin: 0;
+  }
+  .side-wordmark {
+    font-size: 0;
+  }
+  .side-wordmark::first-letter {
+    font-size: 1.25rem;
+  }
+  .side-link {
+    justify-content: center;
+    width: 44px;
+    padding: 0;
+  }
+  .side-link[aria-current='page'] {
+    background: var(--navy-raised);
+  }
+  .side-foot {
+    padding-inline: 0;
+    border-top: 0;
+  }
+  .side-lock {
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+@media (max-width: 860px) {
   .split {
     grid-template-columns: 1fr;
-  }
-  .admin-email {
-    display: none;
   }
 }

@@ -119,7 +119,7 @@ export function LocalModelFields({
 
   return (
     <fieldset disabled={disabled}>
-      <legend className="caps assist-legend">{s.settings}</legend>
+      <legend className="sr-only">{s.settings}</legend>
       <label className="assist-label" htmlFor={ids.endpoint}>
         {s.endpoint}
       </label>

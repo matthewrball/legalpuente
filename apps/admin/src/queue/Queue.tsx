@@ -1,8 +1,10 @@
-import { tr, type CaseStatusValue, type Locale } from '@legalpuente/schema';
+import { tr, type Locale } from '@legalpuente/schema';
 import { Icon, type IconName } from '@legalpuente/ui/Icon';
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ToggleEvent } from 'react';
+import { confirmLeave } from '../case/guard';
 import { STATUS_LABEL } from '../case/strings';
 import type { OpenedCase, UnreadableCase } from '../model';
+import { useViewLabel } from '../shell';
 import type { SimilarityReason } from '../similarity';
 import { useAdmin, useStrings } from '../store';
 import {
@@ -21,13 +23,14 @@ import {
   type GroupKey,
   type SortKey,
 } from './logic';
+import { caseView, inView, SIDEBAR_VIEWS, useCaseView, viewCounts, type CaseView } from './views';
 import './queue.css';
 
 const S = {
   es: {
-    title: 'Casos',
     shown: (n: number, total: number) => (n === total ? `${total}` : `${n} de ${total}`),
     shownLabel: (n: number, total: number) => (n === total ? `${total} casos` : `${n} de ${total} casos`),
+    view: 'Vista',
     refresh: 'Actualizar',
     refreshing: 'Actualizando…',
     loadErrors: {
@@ -35,8 +38,9 @@ const S = {
       unreachable: 'No se pudieron cargar los casos. Revise la conexión y pulse Actualizar.',
     } as Record<string, string>,
     search: 'Buscar casos',
-    searchPlaceholder: 'Código o cualquier palabra del relato',
-    filters: 'Filtros',
+    searchPlaceholder: 'Código o cualquier palabra',
+    searchKey: 'Pulse / para buscar',
+    filters: 'Filtrar y agrupar',
     filtersCount: (n: number) => (n === 1 ? '1 filtro activo' : `${n} filtros activos`),
     clearAll: 'Quitar filtros',
     clearSearch: 'Borrar búsqueda',
@@ -55,20 +59,23 @@ const S = {
       group: 'Por grupo del equipo',
       related: 'Casos relacionados',
     } satisfies Record<GroupKey, string>,
-    statusFilter: 'Estado',
     kindFilter: 'Tipo de caso',
     groupFilter: 'Grupo del equipo',
     urgentOnly: 'Solo urgentes',
     urgent: 'Urgente',
     urgentLabel: 'Urgente: dice que su vida o seguridad corre peligro ahora',
     newCase: 'Nuevo, sin revisar',
+    addition: 'Añadido',
+    additionLabel: (code: string) => `Añade información al caso ${code}`,
     evidence: (n: number) => (n === 1 ? '1 prueba' : `${n} pruebas`),
     received: (when: string) => `Recibido ${when}`,
     relatedHint: 'Agrupados por lugar, período, responsables y parecido del relato.',
-    emptyTitle: 'Todavía no hay casos',
-    emptyBody:
-      'Los relatos que lleguen desde la app aparecerán aquí, ya abiertos con su llave. Pulse Actualizar para buscar envíos nuevos.',
     loading: 'Abriendo los casos…',
+    emptyTitle: 'Todavía no hay casos',
+    emptyBody: 'Los relatos que lleguen desde la app aparecerán aquí, ya abiertos con su llave.',
+    emptyViewTitle: (view: string) => `No hay casos en «${view}»`,
+    emptyViewBody: 'Cuando un caso pase a esta vista aparecerá aquí.',
+    showAll: 'Ver todos los casos',
     noMatchTitle: 'Ningún caso coincide',
     noMatchBody: 'Pruebe con otra palabra o quite algunos filtros.',
     unreadable: (n: number) => (n === 1 ? '1 caso que no se puede abrir' : `${n} casos que no se pueden abrir`),
@@ -79,9 +86,9 @@ const S = {
     } satisfies Record<UnreadableCase['reason'], string>,
   },
   en: {
-    title: 'Cases',
     shown: (n: number, total: number) => (n === total ? `${total}` : `${n} of ${total}`),
     shownLabel: (n: number, total: number) => (n === total ? `${total} cases` : `${n} of ${total} cases`),
+    view: 'View',
     refresh: 'Refresh',
     refreshing: 'Refreshing…',
     loadErrors: {
@@ -89,8 +96,9 @@ const S = {
       unreachable: 'Could not load the cases. Check your connection and press Refresh.',
     } as Record<string, string>,
     search: 'Search cases',
-    searchPlaceholder: 'Code or any word from the account',
-    filters: 'Filters',
+    searchPlaceholder: 'Code or any word',
+    searchKey: 'Press / to search',
+    filters: 'Filter and group',
     filtersCount: (n: number) => (n === 1 ? '1 active filter' : `${n} active filters`),
     clearAll: 'Clear filters',
     clearSearch: 'Clear search',
@@ -109,20 +117,23 @@ const S = {
       group: 'By team group',
       related: 'Related cases',
     } satisfies Record<GroupKey, string>,
-    statusFilter: 'Status',
     kindFilter: 'Case type',
     groupFilter: 'Team group',
     urgentOnly: 'Urgent only',
     urgent: 'Urgent',
     urgentLabel: 'Urgent: says their life or safety is in danger right now',
     newCase: 'New, not reviewed',
+    addition: 'Addition',
+    additionLabel: (code: string) => `Adds information to case ${code}`,
     evidence: (n: number) => (n === 1 ? '1 file' : `${n} files`),
     received: (when: string) => `Received ${when}`,
     relatedHint: 'Grouped by place, period, perpetrators and similar accounts.',
-    emptyTitle: 'No cases yet',
-    emptyBody:
-      'Accounts sent from the app will appear here, already opened with your key. Press Refresh to check for new submissions.',
     loading: 'Opening the cases…',
+    emptyTitle: 'No cases yet',
+    emptyBody: 'Accounts sent from the app will appear here, already opened with your key.',
+    emptyViewTitle: (view: string) => `No cases in “${view}”`,
+    emptyViewBody: 'When a case moves into this view it will appear here.',
+    showAll: 'See all cases',
     noMatchTitle: 'No cases match',
     noMatchBody: 'Try another word or remove some filters.',
     unreadable: (n: number) => (n === 1 ? '1 case that cannot be opened' : `${n} cases that cannot be opened`),
@@ -152,9 +163,19 @@ function toggle<T>(list: readonly T[], value: T): T[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 }
 
+/** Typing in a field, or a modal open: single-letter shortcuts stand down. */
+function typing(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return Boolean(el?.closest('input, textarea, select, [contenteditable="true"]') || document.querySelector('dialog[open]'));
+}
+
+const SKELETON_ROWS = 6;
+
 export function Queue({ selected, onSelect }: { selected: string | null; onSelect(code: string): void }) {
   const { cases, unreadable, loading, loadError, refresh, locale } = useAdmin();
   const s = useStrings(S);
+  const viewLabel = useViewLabel();
+  const view = useCaseView();
   const now = useNow();
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
@@ -163,31 +184,68 @@ export function Queue({ selected, onSelect }: { selected: string | null; onSelec
   const [filtersOpen, setFiltersOpen] = useState(false);
   const deferredQuery = useDeferredValue(query);
   const listRef = useRef<HTMLDivElement>(null);
-  const searchId = useId();
-  const sortId = useId();
-  const groupId = useId();
-  const panelId = useId();
+  const searchRef = useRef<HTMLInputElement>(null);
+  const filterButtonRef = useRef<HTMLButtonElement>(null);
+  const ids = { title: useId(), search: useId(), sort: useId(), group: useId(), view: useId(), filters: useId() };
 
-  const options = useMemo(() => filterOptions(cases), [cases]);
-  // Drop selections that no longer exist (a group renamed, the last case of a status moved on).
+  const inThisView = useMemo(() => cases.filter((c) => inView(c, view)), [cases, view]);
+  const counts = useMemo(() => viewCounts(cases), [cases]);
+  const options = useMemo(() => filterOptions(inThisView), [inThisView]);
+  // Drop selections that no longer exist here (a group renamed, the last case of a kind moved to another view).
   const effective = useMemo<Filters>(() => {
-    const keep = <T extends string>(chosen: readonly T[], opts: FilterOption[]) => chosen.filter((k) => opts.some((o) => o.key === k));
-    return {
-      statuses: keep(filters.statuses, options.statuses),
-      kinds: keep(filters.kinds, options.kinds),
-      groups: keep(filters.groups, options.groups),
-      urgentOnly: filters.urgentOnly,
-    };
+    const keep = (chosen: readonly string[], opts: FilterOption[]) => chosen.filter((k) => opts.some((o) => o.key === k));
+    return { kinds: keep(filters.kinds, options.kinds), groups: keep(filters.groups, options.groups), urgentOnly: filters.urgentOnly };
   }, [filters, options]);
   const activeCount = activeFilterCount(effective);
-  const visible = useMemo(() => sortCases(applyFilters(cases, effective, deferredQuery), sort), [cases, effective, deferredQuery, sort]);
+  const visible = useMemo(
+    () => sortCases(applyFilters(inThisView, effective, deferredQuery), sort),
+    [inThisView, effective, deferredQuery, sort],
+  );
   const groups = useMemo(() => groupCases(visible, cases, groupBy), [visible, cases, groupBy]);
-  const firstVisible = visible.find((c) => c.code === selected) ?? visible[0];
+  // Reading order of the rows on screen (a case under two team groups counts once), for j/k.
+  const order = useMemo(() => [...new Set(groups.flatMap((g) => g.items.map((c) => c.code)))], [groups]);
+  const tabStopCode = selected && order.includes(selected) ? selected : order[0];
+  const statusView = view !== 'all' && view !== 'urgent';
 
   useEffect(() => {
     if (!selected) return;
     listRef.current?.querySelector(`[data-code="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: 'nearest' });
-  }, [selected, groupBy]);
+  }, [selected, groupBy, view]);
+
+  const go = (code: string, focus: boolean) => {
+    if (code === selected || !confirmLeave(locale)) return;
+    onSelect(code);
+    if (focus) requestAnimationFrame(() => listRef.current?.querySelector<HTMLButtonElement>(`button.row[data-code="${CSS.escape(code)}"]`)?.focus());
+  };
+  const goRef = useRef(go);
+  goRef.current = go;
+  const orderRef = useRef(order);
+  orderRef.current = order;
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+
+  // j / k move through the list from anywhere on the page; / jumps to the search field.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || typing(e.target)) return;
+      if (e.key === '/') {
+        e.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+        return;
+      }
+      if (e.key !== 'j' && e.key !== 'k') return;
+      const list = orderRef.current;
+      if (list.length === 0) return;
+      e.preventDefault();
+      const index = selectedRef.current ? list.indexOf(selectedRef.current) : -1;
+      const next = index === -1 ? 0 : e.key === 'j' ? Math.min(list.length - 1, index + 1) : Math.max(0, index - 1);
+      const inList = Boolean(listRef.current?.contains(document.activeElement));
+      goRef.current(list[next]!, inList);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
 
   const clearAll = () => {
     setFilters(NO_FILTERS);
@@ -196,73 +254,92 @@ export function Queue({ selected, onSelect }: { selected: string | null; onSelec
 
   const onListKey = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
-    if (!target.classList.contains('stub')) return;
-    const stubs = [...(listRef.current?.querySelectorAll<HTMLButtonElement>('button.stub') ?? [])];
-    const index = stubs.indexOf(target as HTMLButtonElement);
+    if (!target.classList.contains('row')) return;
+    const rows = [...(listRef.current?.querySelectorAll<HTMLButtonElement>('button.row') ?? [])];
+    const index = rows.indexOf(target as HTMLButtonElement);
     let next: number;
-    if (event.key === 'ArrowDown') next = Math.min(stubs.length - 1, index + 1);
+    if (event.key === 'ArrowDown') next = Math.min(rows.length - 1, index + 1);
     else if (event.key === 'ArrowUp') next = Math.max(0, index - 1);
     else if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = stubs.length - 1;
+    else if (event.key === 'End') next = rows.length - 1;
     else return;
     event.preventDefault();
-    const button = stubs[next];
-    if (!button || button === target) return;
-    button.focus();
-    const code = button.dataset.code;
-    if (code) onSelect(code);
+    const row = rows[next];
+    const code = row?.dataset.code;
+    if (!row || row === target || !code) return;
+    if (code !== selected && !confirmLeave(locale)) return;
+    row.focus();
+    onSelect(code);
+  };
+
+  const placeFilters = (event: ToggleEvent<HTMLDivElement>) => {
+    const open = event.newState === 'open';
+    setFiltersOpen(open);
+    const button = filterButtonRef.current;
+    if (!open || !button) return;
+    const rect = button.getBoundingClientRect();
+    event.currentTarget.style.top = `${rect.bottom + 6}px`;
+    event.currentTarget.style.left = `${rect.left}px`;
   };
 
   // Roving tab stop: Tab enters the list once, at the selected case; arrows move within it.
   let tabStopPlaced = false;
   const tabStop = (item: OpenedCase) => {
-    if (tabStopPlaced || item !== firstVisible) return -1;
+    if (tabStopPlaced || item.code !== tabStopCode) return -1;
     tabStopPlaced = true;
     return 0;
   };
 
+  const viewName = viewLabel(view);
+  const total = inThisView.length;
+
   return (
-    <aside className="queue" aria-labelledby={`${panelId}-title`}>
+    <aside className="queue" aria-labelledby={ids.title}>
       <header className="queue-head">
-        <h2 className="queue-title" id={`${panelId}-title`}>
-          {s.title}{' '}
-          <span className="queue-count num" aria-hidden="true">
-            {s.shown(visible.length, cases.length)}
-          </span>
-          <span className="sr-only">{s.shownLabel(visible.length, cases.length)}</span>
-        </h2>
-        <button type="button" className="queue-refresh" onClick={() => void refresh()} disabled={loading} aria-busy={loading}>
-          <Icon name="refresh" small />
-          <span>{loading ? s.refreshing : s.refresh}</span>
-        </button>
-      </header>
+        <div className="queue-head-row">
+          <h2 className="queue-title" id={ids.title} data-filtered={visible.length !== total || undefined}>
+            <span className="queue-title-name">{viewName}</span>
+            <span className="queue-count num" aria-hidden="true">
+              {s.shown(visible.length, total)}
+            </span>
+            <span className="sr-only">: {s.shownLabel(visible.length, total)}</span>
+          </h2>
+          <label className="sr-only" htmlFor={ids.view}>
+            {s.view}
+          </label>
+          <select id={ids.view} className="queue-view-pick" value={view} onChange={(e) => caseView.set(e.target.value as CaseView)}>
+            {SIDEBAR_VIEWS.map((v) => (
+              <option key={v} value={v}>
+                {viewLabel(v)} ({counts[v]})
+              </option>
+            ))}
+          </select>
+          <button type="button" className="queue-refresh" onClick={() => void refresh()} disabled={loading} aria-busy={loading} title={s.refresh}>
+            <Icon name="refresh" small label={loading ? s.refreshing : s.refresh} />
+          </button>
+        </div>
 
-      {loadError ? (
-        <p className="queue-error" role="alert">
-          <Icon name="alert" small />
-          {s.loadErrors[loadError] ?? s.loadErrors.unreachable}
-        </p>
-      ) : null}
-
-      <div className="queue-tools">
         <div className="queue-search">
-          <label htmlFor={searchId} className="sr-only">
+          <label htmlFor={ids.search} className="sr-only">
             {s.search}
           </label>
           <Icon name="search" small />
           <input
-            id={searchId}
+            ref={searchRef}
+            id={ids.search}
             type="search"
             className="queue-search-input"
             placeholder={s.searchPlaceholder}
             value={query}
+            aria-keyshortcuts="/"
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Escape' && query) {
+              if (e.key === 'Escape') {
                 e.preventDefault();
-                setQuery('');
-              } else if (e.key === 'ArrowDown') {
-                const stop = listRef.current?.querySelector<HTMLButtonElement>('button.stub[tabindex="0"]');
+                if (query) setQuery('');
+                else e.currentTarget.blur();
+              } else if (e.key === 'ArrowDown' || e.key === 'Enter') {
+                const stop = listRef.current?.querySelector<HTMLButtonElement>('button.row[tabindex="0"]');
                 if (stop) {
                   e.preventDefault();
                   stop.focus();
@@ -272,14 +349,22 @@ export function Queue({ selected, onSelect }: { selected: string | null; onSelec
             autoComplete="off"
             spellCheck={false}
           />
+          {query ? null : (
+            <kbd className="queue-kbd" title={s.searchKey}>
+              /
+            </kbd>
+          )}
         </div>
+
         <div className="queue-controls">
           <button
+            ref={filterButtonRef}
             type="button"
-            className="queue-filter-toggle"
+            className="queue-tool"
+            popoverTarget={ids.filters}
             aria-expanded={filtersOpen}
-            aria-controls={`${panelId}-filters`}
-            onClick={() => setFiltersOpen((open) => !open)}
+            aria-controls={ids.filters}
+            data-active={activeCount > 0 || groupBy !== 'none' || undefined}
           >
             <Icon name="layers" small />
             {s.filters}
@@ -290,10 +375,10 @@ export function Queue({ selected, onSelect }: { selected: string | null; onSelec
             ) : null}
           </button>
           <label className="queue-select">
-            <span className="sr-only" id={sortId}>
+            <span className="sr-only" id={ids.sort}>
               {s.sort}
             </span>
-            <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-labelledby={sortId}>
+            <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-labelledby={ids.sort}>
               {(Object.keys(s.sorts) as SortKey[]).map((key) => (
                 <option key={key} value={key}>
                   {s.sorts[key]}
@@ -301,94 +386,100 @@ export function Queue({ selected, onSelect }: { selected: string | null; onSelec
               ))}
             </select>
           </label>
-          <label className="queue-select">
-            <span className="sr-only" id={groupId}>
-              {s.group}
-            </span>
-            <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupKey)} aria-labelledby={groupId}>
-              {(Object.keys(s.groups) as GroupKey[]).map((key) => (
-                <option key={key} value={key}>
-                  {s.groups[key]}
-                </option>
-              ))}
-            </select>
-          </label>
         </div>
+
         {activeCount > 0 || query ? (
           <p className="queue-active">
-            <span>{activeCount > 0 ? s.filtersCount(activeCount) : null}</span>
+            <span>{activeCount > 0 ? s.filtersCount(activeCount) : s.shownLabel(visible.length, total)}</span>
             <button type="button" className="queue-link" onClick={clearAll}>
               {activeCount > 0 ? s.clearAll : s.clearSearch}
             </button>
           </p>
         ) : null}
-      </div>
+      </header>
 
-      <div className="queue-scroll" ref={listRef} onKeyDown={onListKey}>
-        <div id={`${panelId}-filters`} className="queue-filters" hidden={!filtersOpen}>
+      <div id={ids.filters} popover="auto" className="queue-popover" onToggle={placeFilters} aria-label={s.filters}>
+        <ChipGroup
+          legend={s.kindFilter}
+          options={options.kinds}
+          chosen={effective.kinds}
+          locale={locale}
+          onToggle={(key) => setFilters((f) => ({ ...f, kinds: toggle(f.kinds, key) }))}
+        />
+        {options.groups.length > 0 ? (
           <ChipGroup
-            legend={s.statusFilter}
-            options={options.statuses}
-            chosen={effective.statuses}
+            legend={s.groupFilter}
+            options={options.groups}
+            chosen={effective.groups}
             locale={locale}
-            onToggle={(key) => setFilters((f) => ({ ...f, statuses: toggle(f.statuses, key as CaseStatusValue) }))}
+            onToggle={(key) => setFilters((f) => ({ ...f, groups: toggle(f.groups, key) }))}
           />
-          <ChipGroup
-            legend={s.kindFilter}
-            options={options.kinds}
-            chosen={effective.kinds}
-            locale={locale}
-            onToggle={(key) => setFilters((f) => ({ ...f, kinds: toggle(f.kinds, key) }))}
-          />
-          {options.groups.length > 0 ? (
-            <ChipGroup
-              legend={s.groupFilter}
-              options={options.groups}
-              chosen={effective.groups}
-              locale={locale}
-              onToggle={(key) => setFilters((f) => ({ ...f, groups: toggle(f.groups, key) }))}
-            />
-          ) : null}
+        ) : null}
+        {view === 'urgent' ? null : (
           <label className="queue-urgent-toggle">
-            <input
-              type="checkbox"
-              checked={filters.urgentOnly}
-              onChange={(e) => setFilters((f) => ({ ...f, urgentOnly: e.target.checked }))}
-            />
-            <Icon name="alert" small />
+            <input type="checkbox" checked={filters.urgentOnly} onChange={(e) => setFilters((f) => ({ ...f, urgentOnly: e.target.checked }))} />
+            <Icon name="flag" small />
             {s.urgentOnly}
           </label>
-        </div>
+        )}
+        <fieldset className="queue-fieldset">
+          <legend className="caps">{s.group}</legend>
+          <div className="queue-chips">
+            {(Object.keys(s.groups) as GroupKey[]).map((key) => (
+              <label key={key} className="queue-chip" data-checked={groupBy === key}>
+                <input type="radio" className="sr-only" name={ids.group} checked={groupBy === key} onChange={() => setGroupBy(key)} />
+                {groupBy === key ? <Icon name="check" small /> : null}
+                <span>{s.groups[key]}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        {activeCount > 0 ? (
+          <button type="button" className="queue-link queue-popover-clear" onClick={() => setFilters(NO_FILTERS)}>
+            {s.clearAll}
+          </button>
+        ) : null}
+      </div>
 
+      {loadError ? (
+        <div className="queue-error" role="alert">
+          <Icon name="alert" small />
+          <p>{s.loadErrors[loadError] ?? s.loadErrors.unreachable}</p>
+          <button type="button" className="queue-link" onClick={() => void refresh()} disabled={loading}>
+            {s.refresh}
+          </button>
+        </div>
+      ) : null}
+
+      <div className="queue-scroll" ref={listRef} onKeyDown={onListKey}>
         {cases.length === 0 ? (
-          <div className="queue-empty" role="status">
-            {loading ? (
-              <p>{s.loading}</p>
-            ) : (
-              <>
-                <h3 className="queue-empty-title">{s.emptyTitle}</h3>
-                <p>{s.emptyBody}</p>
-                <button type="button" className="btn btn-ghost queue-empty-action" onClick={() => void refresh()}>
-                  <Icon name="refresh" small />
-                  {s.refresh}
-                </button>
-              </>
-            )}
-          </div>
+          loading ? (
+            <div className="queue-loading" role="status">
+              <span className="sr-only">{s.loading}</span>
+              {Array.from({ length: SKELETON_ROWS }, (_, i) => (
+                <span key={i} className="queue-skeleton" aria-hidden="true">
+                  <span />
+                  <span />
+                </span>
+              ))}
+            </div>
+          ) : (
+            <Empty icon="inbox" title={s.emptyTitle} body={s.emptyBody} action={{ icon: 'refresh', label: s.refresh, run: () => void refresh() }} />
+          )
+        ) : total === 0 ? (
+          <Empty
+            icon={view === 'urgent' ? 'flag' : 'inbox'}
+            title={s.emptyViewTitle(viewName)}
+            body={s.emptyViewBody}
+            action={{ icon: 'arrow', label: s.showAll, run: () => caseView.set('all') }}
+          />
         ) : visible.length === 0 ? (
-          <div className="queue-empty" role="status">
-            <h3 className="queue-empty-title">{s.noMatchTitle}</h3>
-            <p>{s.noMatchBody}</p>
-            <button type="button" className="btn btn-ghost queue-empty-action" onClick={clearAll}>
-              <Icon name="close" small />
-              {s.clearAll}
-            </button>
-          </div>
+          <Empty icon="search" title={s.noMatchTitle} body={s.noMatchBody} action={{ icon: 'close', label: activeCount > 0 ? s.clearAll : s.clearSearch, run: clearAll }} />
         ) : (
           <>
             {groupBy === 'related' ? <p className="queue-hint">{s.relatedHint}</p> : null}
             {groups.map((group) => (
-              <section key={group.key} className="queue-group">
+              <section key={group.key} className="queue-group" aria-label={groupBy === 'none' ? undefined : tr(group.label, locale)}>
                 {groupBy === 'none' ? null : (
                   <h3 className="queue-group-head">
                     {group.reason ? <Icon name={REASON_ICON[group.reason.kind]} small /> : null}
@@ -399,15 +490,16 @@ export function Queue({ selected, onSelect }: { selected: string | null; onSelec
                 <ul className="queue-list">
                   {group.items.map((item) => (
                     <li key={item.code}>
-                      <Stub
+                      <Row
                         item={item}
                         all={cases}
                         s={s}
                         now={now}
                         locale={locale}
+                        showStatus={!statusView || groupBy === 'status'}
                         selected={item.code === selected}
                         tabIndex={tabStop(item)}
-                        onSelect={onSelect}
+                        onSelect={(code) => go(code, false)}
                       />
                     </li>
                   ))}
@@ -432,6 +524,22 @@ const REASON_ICON: Record<SimilarityReason['kind'], IconName> = {
   text: 'file',
   instrument: 'file',
 };
+
+function Empty({ icon, title, body, action }: { icon: IconName; title: string; body: string; action: { icon: IconName; label: string; run(): void } }) {
+  return (
+    <div className="queue-empty" role="status">
+      <span className="queue-empty-icon" aria-hidden="true">
+        <Icon name={icon} />
+      </span>
+      <h3 className="queue-empty-title">{title}</h3>
+      <p>{body}</p>
+      <button type="button" className="btn btn-quiet queue-empty-action" onClick={action.run}>
+        <Icon name={action.icon} small />
+        {action.label}
+      </button>
+    </div>
+  );
+}
 
 function ChipGroup({
   legend,
@@ -463,12 +571,13 @@ function ChipGroup({
   );
 }
 
-function Stub({
+function Row({
   item,
   all,
   s,
   now,
   locale,
+  showStatus,
   selected,
   tabIndex,
   onSelect,
@@ -478,6 +587,7 @@ function Stub({
   s: Strings;
   now: number;
   locale: Locale;
+  showStatus: boolean;
   selected: boolean;
   tabIndex: number;
   onSelect(code: string): void;
@@ -485,55 +595,65 @@ function Stub({
   const { record, testimony } = item;
   const isNew = record.status === 'received';
   const evidence = testimony.evidence.length;
-  const absolute = absoluteTime(record.receivedAt, locale);
+  const groups = orgGroups(item, all);
   return (
     <button
       type="button"
-      className="stub"
+      className="row"
       data-code={item.code}
-      data-new={isNew}
-      data-urgent={testimony.urgent}
+      data-new={isNew || undefined}
       aria-current={selected ? 'true' : undefined}
       tabIndex={tabIndex}
       onClick={() => onSelect(item.code)}
     >
-      <span className="stub-top">
-        <span className="stub-code num">
-          {isNew ? (
-            <span className="stub-new" title={s.newCase}>
-              <span className="sr-only">{s.newCase}</span>
-            </span>
-          ) : null}
-          {item.code}
-        </span>
-        <time className="stub-when num" dateTime={record.receivedAt} title={s.received(absolute)}>
-          {relativeTime(record.receivedAt, now, locale)}
-        </time>
-      </span>
-      <span className="stub-title">{tr(kindLabel(item), locale)}</span>
-      <span className="stub-meta">
+      <span className="row-top">
+        {isNew ? (
+          <span className="row-new" title={s.newCase}>
+            <span className="sr-only">{s.newCase}</span>
+          </span>
+        ) : null}
+        <span className="row-code num">{item.code}</span>
         {testimony.urgent ? (
-          <span className="stub-urgent" title={s.urgentLabel}>
-            <Icon name="alert" small />
+          <span className="row-urgent" title={s.urgentLabel}>
+            <Icon name="flag" small />
             {s.urgent}
           </span>
         ) : null}
-        <span className="chip stub-status">{STATUS_LABEL[locale][record.status]}</span>
-        {evidence > 0 ? (
-          <span className="stub-evidence" title={s.evidence(evidence)}>
-            <Icon name="paperclip" small />
-            <span className="num" aria-hidden="true">
-              {evidence}
-            </span>
-            <span className="sr-only">{s.evidence(evidence)}</span>
-          </span>
-        ) : null}
-        {orgGroups(item, all).map(([key, name]) => (
-          <span key={key} className="stub-group">
-            {name}
-          </span>
-        ))}
+        <time className="row-when num" dateTime={record.receivedAt} title={s.received(absoluteTime(record.receivedAt, locale))}>
+          {relativeTime(record.receivedAt, now, locale)}
+        </time>
       </span>
+      <span className="row-title">{tr(kindLabel(item), locale)}</span>
+      {showStatus || record.appendsTo || evidence > 0 || groups.length > 0 ? (
+        <span className="row-meta">
+          {showStatus ? (
+            <span className="row-status" data-status={record.status}>
+              {STATUS_LABEL[locale][record.status]}
+            </span>
+          ) : null}
+          {record.appendsTo ? (
+            <span className="row-tag" title={s.additionLabel(record.appendsTo)}>
+              <Icon name="link" small />
+              {s.addition}
+              <span className="sr-only">: {s.additionLabel(record.appendsTo)}</span>
+            </span>
+          ) : null}
+          {evidence > 0 ? (
+            <span className="row-evidence" title={s.evidence(evidence)}>
+              <Icon name="paperclip" small />
+              <span className="num" aria-hidden="true">
+                {evidence}
+              </span>
+              <span className="sr-only">{s.evidence(evidence)}</span>
+            </span>
+          ) : null}
+          {groups.map(([key, name]) => (
+            <span key={key} className="row-group">
+              {name}
+            </span>
+          ))}
+        </span>
+      ) : null}
     </button>
   );
 }
@@ -550,7 +670,7 @@ function Unreadable({ items, s, now, locale }: { items: UnreadableCase[]; s: Str
       <ul>
         {items.map((u) => (
           <li key={u.code} className="queue-unreadable-item">
-            <span className="stub-code num">{u.code}</span>
+            <span className="row-code num">{u.code}</span>
             <time className="num" dateTime={u.record.receivedAt} title={s.received(absoluteTime(u.record.receivedAt, locale))}>
               {relativeTime(u.record.receivedAt, now, locale)}
             </time>

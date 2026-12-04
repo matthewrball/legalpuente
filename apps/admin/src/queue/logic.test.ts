@@ -43,8 +43,9 @@ describe('filters and sort', () => {
     expect(applyFilters(ALL, { ...NO_FILTERS, groups: [chipote!.key] }, '').map((c) => c.code)).toEqual(['LP-AAAA-0001', 'LP-AAAA-0003']);
   });
 
-  it('combines status, urgency and search', () => {
-    expect(applyFilters(ALL, { ...NO_FILTERS, statuses: ['received'] }, 'masaya')).toEqual([NEW]);
+  it('combines kind, urgency and search', () => {
+    expect(applyFilters(ALL, { ...NO_FILTERS, kinds: ['confiscation'] }, 'masaya')).toEqual([NEW]);
+    expect(applyFilters(ALL, { ...NO_FILTERS, kinds: ['detention'] }, 'masaya')).toEqual([]);
     expect(applyFilters(ALL, { ...NO_FILTERS, urgentOnly: true }, '')).toEqual([URGENT_OLDEST]);
   });
 });

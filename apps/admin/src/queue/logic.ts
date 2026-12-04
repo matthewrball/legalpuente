@@ -19,8 +19,8 @@ import { clusterCases, clusterReason, fold, questionsOf, type SimilarityReason }
 export type SortKey = 'urgent' | 'newest' | 'oldest' | 'updated';
 export type GroupKey = 'none' | 'status' | 'instrument' | 'group' | 'related';
 
+/** Narrowing inside the sidebar view; the view already covers status and urgency. */
 export interface Filters {
-  statuses: readonly CaseStatusValue[];
   /** Kind keys from `kindOf`. */
   kinds: readonly string[];
   /** Org group keys from `groupKey`. */
@@ -28,10 +28,10 @@ export interface Filters {
   urgentOnly: boolean;
 }
 
-export const NO_FILTERS: Filters = { statuses: [], kinds: [], groups: [], urgentOnly: false };
+export const NO_FILTERS: Filters = { kinds: [], groups: [], urgentOnly: false };
 
 export function activeFilterCount(f: Filters): number {
-  return f.statuses.length + f.kinds.length + f.groups.length + (f.urgentOnly ? 1 : 0);
+  return f.kinds.length + f.groups.length + (f.urgentOnly ? 1 : 0);
 }
 
 /** "El Chipote, 2018" and "el chipote,  2018" are the same group. */
@@ -169,7 +169,7 @@ function addAnswers(answers: Answers, questions: Map<string, Question>, out: str
 
 const haystacks = new WeakMap<OpenedCase, string>();
 
-/** Folded text of everything decrypted for the case: code, kind, answers, staff work, evidence notes, messages. */
+/** Folded text of everything decrypted for the case: code, kind, answers, staff work, evidence notes. */
 function haystack(item: OpenedCase): string {
   let text = haystacks.get(item);
   if (text !== undefined) return text;
@@ -180,7 +180,6 @@ function haystack(item: OpenedCase): string {
   addAnswers(item.work.staffAnswers, questions, out);
   out.push(item.work.notes, ...item.work.groups);
   for (const e of item.testimony.evidence) if (e.description) out.push(e.description);
-  for (const m of item.record.messages) out.push(m.body);
   text = fold(out.join('\n'));
   haystacks.set(item, text);
   return text;
@@ -200,7 +199,6 @@ export function matchesSearch(item: OpenedCase, query: string): boolean {
 export function applyFilters(cases: readonly OpenedCase[], f: Filters, query: string): OpenedCase[] {
   return cases.filter(
     (c) =>
-      (f.statuses.length === 0 || f.statuses.includes(c.record.status)) &&
       (f.kinds.length === 0 || f.kinds.includes(kindOf(c))) &&
       (f.groups.length === 0 || c.work.groups.some((g) => f.groups.includes(groupKey(g)))) &&
       (!f.urgentOnly || c.testimony.urgent) &&
@@ -226,17 +224,14 @@ export interface FilterOption {
   count: number;
 }
 
-/** Status, kind and org-group options present across all cases, with counts. */
+/** Kind and org-group options present across the given cases, with counts. */
 export function filterOptions(cases: readonly OpenedCase[]): {
-  statuses: FilterOption[];
   kinds: FilterOption[];
   groups: FilterOption[];
 } {
-  const statusCount = new Map<CaseStatusValue, number>();
   const kinds = new Map<string, FilterOption>();
   const groups = new Map<string, FilterOption>();
   for (const c of cases) {
-    statusCount.set(c.record.status, (statusCount.get(c.record.status) ?? 0) + 1);
     const kind = kinds.get(kindOf(c)) ?? { key: kindOf(c), label: kindLabel(c), count: 0 };
     kind.count++;
     kinds.set(kind.key, kind);
@@ -251,11 +246,6 @@ export function filterOptions(cases: readonly OpenedCase[]): {
     return i === -1 ? VIOLATION_CATEGORIES.length : i;
   };
   return {
-    statuses: CASE_STATUSES.filter((s) => statusCount.has(s)).map((s) => ({
-      key: s,
-      label: { es: STATUS_LABEL.es[s], en: STATUS_LABEL.en[s] },
-      count: statusCount.get(s)!,
-    })),
     kinds: [...kinds.values()].sort((a, b) => kindOrder(a.key) - kindOrder(b.key) || a.key.localeCompare(b.key)),
     groups: [...groups.values()].sort((a, b) => b.count - a.count || a.label.es.localeCompare(b.label.es)),
   };

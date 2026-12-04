@@ -74,6 +74,7 @@ const S = {
     intro:
       'Pasajes de documentos públicos encontrados con búsquedas armadas a partir del caso. Las búsquedas no usan la hoja de identidad, los relatos ni las preguntas sensibles, pero copian los lugares e instituciones tal como se escribieron, y eso puede identificar a alguien; solo van a la biblioteca de esta computadora. Son un punto de partida: verifique cada uno en la fuente.',
     queries: 'Búsquedas',
+    quote: (q: string) => `«${q}»`,
   },
   en: {
     checking: 'Looking for library sources…',
@@ -86,6 +87,7 @@ const S = {
     intro:
       'Passages from public documents found with searches built from the case. The searches leave out the identity sheet, narratives and sensitive questions, but copy places and institutions as typed, which can identify someone; they go only to the library on this computer. They are a starting point: check each one against the source.',
     queries: 'Searches',
+    quote: (q: string) => `“${q}”`,
   },
 };
 
@@ -118,14 +120,14 @@ export function CaseLibrary({ library, queries, onRetry }: { library: CaseLibrar
     <>
       <p className="draft-small">{s.intro}</p>
       <p className="draft-small draft-no-print lib-queries">
-        {s.queries}: {queries.map((q) => `«${q}»`).join(' · ')}
+        {s.queries}: {queries.map((q) => s.quote(q)).join(' · ')}
       </p>
       <ol className="lib-sources">
         {library.passages.map((p, i) => (
-          <li key={p.chunkId} id={libraryAnchor(i + 1)} className="lib-source" tabIndex={-1}>
-            <span className="caps num carbon draft-ref lib-source-ref">B{i + 1}</span>
-            <div className="lib-source-body">
-              <p className="lib-source-title">{p.title}</p>
+          <li key={p.chunkId} id={libraryAnchor(i + 1)} className="lib-hit lib-source" tabIndex={-1}>
+            <span className="num carbon lib-hit-n">B{i + 1}</span>
+            <div className="lib-hit-body">
+              <p className="lib-hit-title">{p.title}</p>
               <PassageMeta passage={p} />
               <PassageText text={p.text} terms={terms} max={420} />
               <SourceActions passage={p} />

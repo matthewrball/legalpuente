@@ -1,6 +1,6 @@
 import type { BrainPassage } from '@legalpuente/schema';
 import { Icon } from '@legalpuente/ui/Icon';
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { CaseLibrary, useCaseLibrary } from '../library/CaseLibrary';
 import type { OpenedCase } from '../model';
 import { useAdmin, useStrings } from '../store';
@@ -12,6 +12,7 @@ import {
   declinedLabel,
   libraryQueries,
   PART_ORDER,
+  type AccountEntry,
   type ChronologyEntry,
   type MechanismRow,
   type PartId,
@@ -29,6 +30,7 @@ const S = {
     copy: 'Copiar como texto',
     copied: 'Copiado',
     copyFailed: 'No se pudo copiar. Seleccione el texto a mano.',
+    toolbar: 'Acciones del borrador',
     contents: 'Partes del expediente',
     approximate: 'Fechas aproximadas',
     exactDates: 'Fechas exactas',
@@ -44,6 +46,7 @@ const S = {
     copy: 'Copy as text',
     copied: 'Copied',
     copyFailed: 'Could not copy. Select the text by hand.',
+    toolbar: 'Draft actions',
     contents: 'Parts of the case file',
     approximate: 'Approximate dates',
     exactDates: 'Exact dates',
@@ -55,6 +58,12 @@ const S = {
   },
 };
 
+const partAnchor = (id: PartId) => `draft-${id}`;
+
+/**
+ * The draft case file as a document workspace on the desk: a slim toolbar, the parts outline on the left
+ * (following the reading position), the document on a white sheet, and the local-model stub on the right.
+ */
 export function DraftView({ item, onBack }: { item: OpenedCase; onBack(): void }) {
   const { locale } = useAdmin();
   const s = useStrings(S);
@@ -68,25 +77,30 @@ export function DraftView({ item, onBack }: { item: OpenedCase; onBack(): void }
   const markdown = useMemo(() => caseFileToMarkdown(file, locale), [file, locale]);
   const fullMarkdown = useMemo(() => caseFileToMarkdown(file, locale, sources), [file, locale, sources]);
   const [copyState, copy] = useCopy();
+  const pageRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const current = useCurrentPart(pageRef);
 
   useEffect(() => {
-    window.scrollTo(0, 0);
+    pageRef.current?.scrollTo(0, 0);
     headingRef.current?.focus();
   }, [item.code]);
 
   const counts: Partial<Record<PartId, number>> = {
+    consent: file.consent.rows.filter((r) => r.granted).length,
     chronology: file.chronology.length,
+    account: file.account.reduce((n, section) => n + section.entries.length, 0),
     people: file.people.tables.length + file.people.choices.length,
     evidence: file.evidence.files.length,
     gaps: file.gaps.length,
     standards: file.standards.length,
+    mechanisms: file.mechanisms.rows.filter((m) => m.allowed === 'allowed').length,
     health: file.health.length,
     library: library.state === 'ready' ? sources.length : undefined,
   };
 
   const jump = (id: PartId) => {
-    const target = document.getElementById(`draft-${id}`);
+    const target = document.getElementById(partAnchor(id));
     if (!target) return;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
@@ -94,37 +108,62 @@ export function DraftView({ item, onBack }: { item: OpenedCase; onBack(): void }
   };
 
   return (
-    <div className="draft">
-      <div className="draft-bar">
-        <button type="button" className="btn btn-ghost draft-bar-btn" onClick={onBack}>
+    <div className="ws-page draft" ref={pageRef}>
+      <div className="draft-bar" role="toolbar" aria-label={s.toolbar}>
+        <button type="button" className="btn btn-quiet draft-bar-btn" onClick={onBack}>
           <Icon name="back" small />
-          {s.back}
+          <span className="draft-bar-label">{s.back}</span>
         </button>
-        <span className="draft-bar-spacer" />
+        <p className="draft-bar-title">
+          <span className="caps num carbon draft-bar-code">{file.code}</span>
+          <span className="draft-bar-name">{doc.title}</span>
+        </p>
         <span className="draft-copy-status" role="status">
           {copyState === 'copied' ? s.copied : copyState === 'failed' ? s.copyFailed : ''}
         </span>
-        <button type="button" className="btn btn-ghost draft-bar-btn" onClick={() => copy(fullMarkdown)}>
+        <button type="button" className="btn btn-quiet draft-bar-btn" onClick={() => copy(fullMarkdown)}>
           <Icon name={copyState === 'copied' ? 'check' : 'copy'} small />
-          {s.copy}
+          <span className="draft-bar-label">{s.copy}</span>
         </button>
-        <button type="button" className="btn btn-primary draft-bar-btn" onClick={() => window.print()}>
+        <button type="button" className="btn draft-bar-btn draft-ink" onClick={() => window.print()}>
           <Icon name="print" small />
-          {s.print}
+          <span className="draft-bar-label">{s.print}</span>
         </button>
       </div>
 
       <div className="draft-layout">
+        <nav className="draft-outline" aria-label={s.contents}>
+          <h2 className="caps draft-outline-title">{s.contents}</h2>
+          <ol>
+            {PART_ORDER.map((id, i) => (
+              <li key={id}>
+                <a
+                  href={`#${partAnchor(id)}`}
+                  aria-current={current === id ? 'location' : undefined}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    jump(id);
+                  }}
+                >
+                  <span className="num draft-outline-n">{i + 1}</span>
+                  <span className="draft-outline-label">{doc.parts[id]}</span>
+                  {counts[id] !== undefined ? <span className="num draft-outline-count">{counts[id]}</span> : null}
+                </a>
+              </li>
+            ))}
+          </ol>
+        </nav>
+
         <article className="coupon draft-doc" aria-labelledby="draft-title" lang={locale}>
           <header className="draft-head">
-            <p className="caps carbon num draft-code">{file.code}</p>
+            <p className="caps num carbon draft-code">{file.code}</p>
             <h1 id="draft-title" className="draft-title" ref={headingRef} tabIndex={-1}>
               {doc.title}
             </h1>
             <p className="draft-instrument">{file.instrumentTitle}</p>
             <p className="draft-notice">
               <Icon name="alert" small />
-              <strong>{doc.notice}</strong>
+              <span>{doc.notice}</span>
             </p>
           </header>
           <div className="perf" aria-hidden="true" />
@@ -133,7 +172,7 @@ export function DraftView({ item, onBack }: { item: OpenedCase; onBack(): void }
             <dl className="draft-facts">
               {file.facts.map((f) => (
                 <div key={f.label} className="draft-fact">
-                  <dt className="caps">{f.label}</dt>
+                  <dt>{f.label}</dt>
                   <dd className={f.urgent ? 'draft-urgent' : undefined}>
                     {f.urgent ? <Icon name="alert" small /> : null}
                     {f.value}
@@ -173,28 +212,12 @@ export function DraftView({ item, onBack }: { item: OpenedCase; onBack(): void }
             {file.account.map((section) => (
               <section key={section.id} className="draft-account" aria-labelledby={`draft-account-${section.id}`}>
                 <h3 className="draft-h3" id={`draft-account-${section.id}`}>
-                  {section.id}. {section.title}
+                  <span className="num carbon draft-h3-n">{section.id}</span>
+                  {section.title}
                 </h3>
-                {section.entries.map((e) =>
-                  e.kind === 'narrative' ? (
-                    <figure key={e.ref} className="draft-quote">
-                      <figcaption>
-                        <Ref value={e.ref} /> {e.prompt}
-                        {e.dictated ? <span className="draft-tag">{doc.dictated}</span> : null}
-                      </figcaption>
-                      <blockquote>{e.text}</blockquote>
-                    </figure>
-                  ) : (
-                    <div key={e.ref} className="draft-line">
-                      <p className="draft-line-q">
-                        <Ref value={e.ref} /> {e.prompt}
-                      </p>
-                      <p className="draft-line-a">
-                        {e.kind === 'declined' ? <span className="stamp">{e.text}</span> : e.text}
-                      </p>
-                    </div>
-                  ),
-                )}
+                {section.entries.map((e) => (
+                  <Entry key={e.ref} entry={e} />
+                ))}
               </section>
             ))}
           </Part>
@@ -223,7 +246,7 @@ export function DraftView({ item, onBack }: { item: OpenedCase; onBack(): void }
                 numeric={[2, 3]}
                 rows={file.evidence.files.map((f) => [
                   f.kind,
-                  f.description || doc.none,
+                  [f.description || doc.none, f.pendingTranscript ? doc.pending : ''].filter(Boolean).join(' · '),
                   f.size,
                   f.sha256,
                   f.metadataStripped ? doc.strippedYes : doc.strippedNo,
@@ -240,7 +263,7 @@ export function DraftView({ item, onBack }: { item: OpenedCase; onBack(): void }
               </>
             ) : null}
             <h3 className="draft-h3">{doc.legalTitle}</h3>
-            <p className="draft-small">{s.legalLegend}</p>
+            <p className="draft-small draft-legend">{s.legalLegend}</p>
             <Table
               label={doc.legalTitle}
               head={[doc.section, doc.answered, doc.declinedCol, doc.missing]}
@@ -316,36 +339,49 @@ export function DraftView({ item, onBack }: { item: OpenedCase; onBack(): void }
           </Part>
         </article>
 
-        <aside className="draft-side">
-          <nav className="draft-toc" aria-label={s.contents}>
-            <h2 className="caps draft-toc-title">{s.contents}</h2>
-            <ol>
-              {PART_ORDER.map((id, i) => (
-                <li key={id}>
-                  <button type="button" onClick={() => jump(id)}>
-                    <span className="num draft-toc-n">{i + 1}</span>
-                    <span className="draft-toc-label">{doc.parts[id]}</span>
-                    {counts[id] !== undefined ? <span className="num draft-toc-count">{counts[id]}</span> : null}
-                  </button>
-                </li>
-              ))}
-            </ol>
-          </nav>
-          <AssistPanel file={file} markdown={markdown} library={sources} />
-        </aside>
+        <AssistPanel file={file} markdown={markdown} library={sources} />
       </div>
     </div>
   );
 }
 
+/** The part whose heading last scrolled past the toolbar: the outline marks it as the reading position. */
+function useCurrentPart(pageRef: RefObject<HTMLDivElement | null>): PartId {
+  const [current, setCurrent] = useState<PartId>(PART_ORDER[0]);
+  useEffect(() => {
+    const page = pageRef.current;
+    if (!page) return;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const top = page.getBoundingClientRect().top;
+      // A part counts as "being read" once its heading passes the upper 45% of the visible page.
+      const line = top + page.clientHeight * 0.45;
+      let next: PartId = PART_ORDER[0];
+      for (const id of PART_ORDER) {
+        const el = document.getElementById(partAnchor(id));
+        if (el && el.getBoundingClientRect().top <= line) next = id;
+      }
+      if (page.scrollTop + page.clientHeight >= page.scrollHeight - 4) next = 'library';
+      setCurrent(next);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    measure();
+    page.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      page.removeEventListener('scroll', onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, [pageRef]);
+  return current;
+}
+
 function Part({ id, title, noPrint = false, children }: { id: PartId; title: string; noPrint?: boolean; children: ReactNode }) {
   return (
-    <section
-      className={noPrint ? 'draft-part draft-no-print' : 'draft-part'}
-      id={`draft-${id}`}
-      aria-labelledby={`draft-${id}-h`}
-    >
-      <h2 className="draft-h2" id={`draft-${id}-h`} tabIndex={-1}>
+    <section className={noPrint ? 'draft-part draft-no-print' : 'draft-part'} id={partAnchor(id)} aria-labelledby={`${partAnchor(id)}-h`}>
+      <h2 className="draft-h2" id={`${partAnchor(id)}-h`} tabIndex={-1}>
         <span className="num carbon draft-h2-n">{PART_ORDER.indexOf(id) + 1}</span>
         {title}
       </h2>
@@ -364,6 +400,46 @@ function Verdict({ granted, yes, no }: { granted: boolean; yes: string; no: stri
       <Icon name={granted ? 'check' : 'close'} small />
       {granted ? yes : no}
     </span>
+  );
+}
+
+/** One answer in the account: narratives as quoted blocks, short answers as question / answer rows. */
+function Entry({ entry: e }: { entry: AccountEntry }) {
+  const { locale } = useAdmin();
+  const doc = CASE_FILE_STRINGS[locale];
+  const tags = (
+    <>
+      {e.dictated ? <span className="draft-tag">{doc.dictated}</span> : null}
+      {e.pending ? (
+        <span className="draft-tag draft-tag-pending">
+          <Icon name="mic" small />
+          {doc.pending}
+        </span>
+      ) : null}
+    </>
+  );
+  const text = e.text ? e.text : <span className="draft-pending-text">{doc.pendingEmpty}</span>;
+  if (e.kind === 'narrative') {
+    return (
+      <figure className="draft-quote">
+        <figcaption>
+          <Ref value={e.ref} /> {e.prompt}
+          {tags}
+        </figcaption>
+        <blockquote>{text}</blockquote>
+      </figure>
+    );
+  }
+  return (
+    <div className="draft-line">
+      <p className="draft-line-q">
+        <Ref value={e.ref} /> {e.prompt}
+      </p>
+      <p className="draft-line-a">
+        {e.kind === 'declined' ? <span className="stamp">{e.text}</span> : text}
+        {tags}
+      </p>
+    </div>
   );
 }
 
@@ -389,7 +465,7 @@ function Table({ label, head, rows, numeric = [] }: { label: string; head: strin
         <thead>
           <tr>
             {head.map((h) => (
-              <th key={h} scope="col" className="caps">
+              <th key={h} scope="col">
                 {h}
               </th>
             ))}

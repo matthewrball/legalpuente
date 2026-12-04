@@ -11,8 +11,8 @@ import { useVerifiedMember } from './verifiedMember';
 import './unlock.css';
 
 /**
- * Under the top bar after first setup: confirms that a key opened from a file is now saved to the passkey (so the
- * file is no longer needed), says the account may not save it, or offers to save it again if that failed.
+ * At the top of the work area after first setup: confirms that a key opened from a file is now saved to the passkey
+ * (so the file is no longer needed), says the account may not save it, or offers to save it again if that failed.
  */
 export function KeyFileBanner() {
   const { keys, locale, session } = useAdmin();
@@ -69,8 +69,10 @@ export function KeyFileBanner() {
 
   if (failure === 'mismatch') {
     return (
-      <div className="key-banner key-banner-alert" role="alert">
-        <Icon name="shield" small />
+      <div className="key-banner" data-tone="alert" role="alert">
+        <span className="key-banner-mark" aria-hidden="true">
+          <Icon name="shield" small />
+        </span>
         <p>{b.mismatch}</p>
       </div>
     );
@@ -78,14 +80,17 @@ export function KeyFileBanner() {
   if (retry.length) {
     const roles = retry.map((f) => ROLE_LABEL[locale][f.role]).join(', ');
     return (
-      <div className="key-banner" role="status">
-        <Icon name="key" small />
+      <div className="key-banner" data-tone={failure ? 'alert' : 'carbon'} role="status">
+        <span className="key-banner-mark" aria-hidden="true">
+          <Icon name="key" small />
+        </span>
         <p>
-          {b.unsaved(roles)}
+          <strong>{b.unsaved(roles)}</strong>
           {verified ? null : ` ${b.verifyNote}`}
           {failure ? ` ${b.failed}` : null}
         </p>
-        <button type="button" className="btn btn-primary key-banner-btn" onClick={save} disabled={busy}>
+        <button type="button" className="btn key-banner-btn key-banner-go" onClick={save} disabled={busy} aria-busy={busy}>
+          <Icon name="key" small />
           {busy ? b.saving : b.save}
         </button>
       </div>
@@ -93,20 +98,24 @@ export function KeyFileBanner() {
   }
   if (refused.length) {
     return (
-      <div className="key-banner" role="status">
-        <Icon name="alert" small />
+      <div className="key-banner" data-tone="warn" role="status">
+        <span className="key-banner-mark" aria-hidden="true">
+          <Icon name="alert" small />
+        </span>
         <p>{b.notAuthorized}</p>
-        <button type="button" className="btn btn-ghost key-banner-btn" onClick={() => dismiss(refused)}>
+        <button type="button" className="btn btn-quiet key-banner-btn" onClick={() => dismiss(refused)}>
           {b.dismiss}
         </button>
       </div>
     );
   }
   return (
-    <div className="key-banner" role="status">
-      <Icon name="check" small />
+    <div className="key-banner" data-tone="ok" role="status">
+      <span className="key-banner-mark" aria-hidden="true">
+        <Icon name="check" small />
+      </span>
       <p>{b.saved}</p>
-      <button type="button" className="btn btn-ghost key-banner-btn" onClick={() => dismiss(saved)}>
+      <button type="button" className="btn btn-quiet key-banner-btn" onClick={() => dismiss(saved)}>
         {b.dismiss}
       </button>
     </div>

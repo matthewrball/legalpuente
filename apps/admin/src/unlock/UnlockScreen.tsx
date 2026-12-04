@@ -1,11 +1,10 @@
 import type { PrivateKeyFile, StaffMe } from '@legalpuente/schema';
 import { Icon } from '@legalpuente/ui/Icon';
-import { useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { adminApi } from '../api';
 import { readKeyFile } from '../keys';
 import { enrollPasskey, passkeySupport, sealGrant, unlockWithPasskey, type VerifiedMember } from '../passkey';
 import { format } from '../route';
-import { TopBar } from '../shell';
 import { useAdmin, useStrings } from '../store';
 import { fileKeys } from './fileKeys';
 import { actionError, pickKeys, selfCheck, unlockView, type SelfCheck, type Support } from './logic';
@@ -20,41 +19,82 @@ const loadStatus = async (): Promise<{ me: StaffMe; support: Support }> => {
   return { me, support };
 };
 
-/** Shown after the Access sign-in while no testimony key is open: set up a passkey, wait for access, or unlock. */
+/**
+ * Shown after the Access sign-in while no testimony key is open: set up a passkey, wait for access, or unlock. One
+ * coupon on the desk: the everyday action on the sheet, the rarer paths on the stub below the perforation.
+ */
 export function UnlockScreen() {
   const s = useStrings(S);
   const [status, reload] = useLoad(loadStatus);
   return (
-    <div className="admin">
-      <TopBar />
-      <div className="admin-gate">
-        <article className="coupon coupon-body gate-card" aria-busy={status.phase === 'loading'}>
-          <h1 className="title-sm">{s.title}</h1>
+    <main className="ws-page unlock-page">
+      <div className="unlock-gate">
+        <article className="unlock-sheet" aria-labelledby="unlock-title" aria-busy={status.phase === 'loading'}>
           {status.phase === 'error' ? (
-            <>
-              <p className="gate-error" role="alert">
-                {s.loadError}
-              </p>
-              <button type="button" className="btn btn-line gate-pick" onClick={reload}>
-                <Icon name="refresh" small />
-                {s.retry}
-              </button>
-            </>
+            <Sheet
+              body={
+                <div className="unlock-notice" role="alert">
+                  <p>
+                    <Icon name="alert" small />
+                    <span>{s.loadError}</span>
+                  </p>
+                  <button type="button" className="btn btn-line unlock-small" onClick={reload}>
+                    <Icon name="refresh" small />
+                    {s.retry}
+                  </button>
+                </div>
+              }
+            />
           ) : status.value ? (
             <Ready me={status.value.me} support={status.value.support} reload={reload} />
           ) : (
-            <p className="help" role="status">
-              {s.loading}
-            </p>
+            <Sheet
+              body={
+                <>
+                  <p className="help unlock-checking" role="status">
+                    {s.loading}
+                  </p>
+                  <div className="unlock-primary unlock-placeholder" aria-hidden="true" />
+                </>
+              }
+            />
           )}
-          <p className="help gate-note">{s.memoryNote}</p>
-          <a className="gate-link" href={format({ view: 'library' })}>
-            <Icon name="search" small />
-            {s.library}
-          </a>
         </article>
       </div>
-    </div>
+    </main>
+  );
+}
+
+/** The coupon: title and the one thing to do on the sheet; secondary paths, the memory note and the library on the stub. */
+function Sheet({ stamp, body, stub }: { stamp?: ReactNode; body: ReactNode; stub?: ReactNode }) {
+  const s = useStrings(S);
+  return (
+    <>
+      <div className="unlock-body">
+        <header className="unlock-head">
+          <span className="unlock-seal" aria-hidden="true">
+            <Icon name="lock" />
+          </span>
+          <h1 id="unlock-title" className="unlock-title">
+            {s.title}
+          </h1>
+          {stamp}
+        </header>
+        {body}
+      </div>
+      <div className="perf unlock-perf" aria-hidden="true" />
+      <div className="unlock-stub">
+        {stub}
+        <p className="unlock-memory">
+          <Icon name="clock" small />
+          <span>{s.memoryNote}</span>
+        </p>
+        <a className="unlock-library" href={format({ view: 'library' })}>
+          <Icon name="book" small />
+          {s.library}
+        </a>
+      </div>
+    </>
   );
 }
 
@@ -147,72 +187,141 @@ function Ready({ me, support, reload }: { me: StaffMe; support: Support; reload:
       );
     });
 
-  if (view === 'unsupported') return <p className="help">{s.unsupported}</p>;
+  if (view === 'unsupported') {
+    return (
+      <Sheet
+        body={
+          <div className="unlock-notice" role="alert">
+            <p>
+              <Icon name="alert" small />
+              <span>{s.unsupported}</span>
+            </p>
+          </div>
+        }
+      />
+    );
+  }
 
   if (view === 'enroll') {
     return (
-      <>
-        {s.enrollBody.map((line) => (
-          <p key={line} className="help">
-            {line}
-          </p>
-        ))}
-        <button type="button" className="btn unlock-primary" onClick={enroll} disabled={busy !== null}>
-          <Icon name="key" small />
-          {busy === 'enroll' ? s.enrolling : s.enroll}
-        </button>
-        <Notice code={notice} email={me.email} />
-      </>
+      <Sheet
+        body={
+          <>
+            <div className="unlock-lines">
+              {s.enrollBody.map((line) => (
+                <p key={line} className="help">
+                  {line}
+                </p>
+              ))}
+            </div>
+            <button type="button" className="btn unlock-primary" onClick={enroll} disabled={busy !== null} aria-busy={busy === 'enroll'}>
+              <Icon name="key" small />
+              {busy === 'enroll' ? s.enrolling : s.enroll}
+            </button>
+            <Notice code={notice} email={me.email} />
+          </>
+        }
+      />
+    );
+  }
+
+  const fileSetup = (
+    <SetupFromFile
+      summary={view === 'unlock' ? s.setupSummaryUnlock : s.setupSummaryWaiting}
+      open={view === 'waiting' && identitySaved}
+      verified={self.state === 'verified'}
+      busy={busy}
+      onVerify={verify}
+      onFiles={setup}
+    />
+  );
+  const redoControl = (
+    <Redo
+      open={redo}
+      warn={me.grants.length > 0}
+      busy={busy}
+      onAsk={() => (me.grants.length > 0 ? setRedo(true) : void enroll())}
+      onCancel={() => setRedo(false)}
+      onConfirm={enroll}
+    />
+  );
+  const saved = identitySaved ? (
+    <p className="unlock-ok" role="status">
+      <Icon name="check" small />
+      {s.identitySaved}
+    </p>
+  ) : null;
+
+  if (view === 'waiting') {
+    return (
+      <Sheet
+        stamp={mismatch ? null : <span className="stamp unlock-stamp">{s.waitingStamp}</span>}
+        body={
+          <>
+            {mismatch ? <MismatchAlert /> : null}
+            <p className="unlock-lead">{s.waitingTitle}</p>
+            <dl className="unlock-fields">
+              <div className="unlock-field">
+                <dt className="help">{s.waitingTell}</dt>
+                <dd className="unlock-email carbon">{me.email}</dd>
+              </div>
+              {mismatch ? null : <MyCode self={self} busy={busy} onVerify={verify} />}
+            </dl>
+            <Notice code={notice} email={me.email} onRedo={() => setRedo(true)} />
+            {saved}
+          </>
+        }
+        stub={
+          mismatch ? null : (
+            <>
+              {fileSetup}
+              {redoControl}
+            </>
+          )
+        }
+      />
     );
   }
 
   return (
-    <>
-      {mismatch ? <MismatchAlert /> : null}
-      {view === 'unlock' ? (
-        <div className="unlock-go">
-          <button type="button" className="btn unlock-primary" onClick={unlockNow} disabled={busy !== null}>
-            <Icon name="lock" small />
-            {busy === 'unlock' ? s.unlocking : s.unlock}
-          </button>
-          <p className="help">{s.unlockHelp}</p>
-        </div>
-      ) : (
-        <div className="unlock-waiting">
-          <p className="unlock-lead">{s.waitingTitle}</p>
-          <p className="help">{s.waitingTell}</p>
-          <p className="unlock-email carbon">{me.email}</p>
-        </div>
-      )}
-      <Notice code={notice} email={me.email} onRedo={() => setRedo(true)} />
-      {identitySaved ? (
-        <p className="unlock-ok" role="status">
-          <Icon name="check" small />
-          {s.identitySaved}
-        </p>
-      ) : null}
-      {mismatch ? null : (
+    <Sheet
+      body={
         <>
-          <MyCode self={self} busy={busy} onVerify={verify} />
-          <SetupFromFile
-            summary={view === 'unlock' ? s.setupSummaryUnlock : s.setupSummaryWaiting}
-            open={view === 'waiting' && identitySaved}
-            verified={self.state === 'verified'}
-            busy={busy}
-            onVerify={verify}
-            onFiles={setup}
-          />
-          <Redo
-            open={redo}
-            warn={me.grants.length > 0}
-            busy={busy}
-            onAsk={() => (me.grants.length > 0 ? setRedo(true) : void enroll())}
-            onCancel={() => setRedo(false)}
-            onConfirm={enroll}
-          />
+          {mismatch ? <MismatchAlert /> : null}
+          <div className="unlock-go">
+            {/* Focused on arrival: the everyday path is one Enter (or click) and the passkey prompt. */}
+            <button
+              type="button"
+              className="btn unlock-primary"
+              onClick={unlockNow}
+              disabled={busy !== null}
+              aria-busy={busy === 'unlock'}
+              aria-describedby="unlock-help"
+              autoFocus={!mismatch}
+            >
+              <Icon name={busy === 'unlock' ? 'clock' : 'key'} small />
+              {busy === 'unlock' ? s.unlocking : s.unlock}
+            </button>
+            <p id="unlock-help" className="help">
+              {s.unlockHelp}
+            </p>
+          </div>
+          <Notice code={notice} email={me.email} onRedo={() => setRedo(true)} />
+          {saved}
         </>
-      )}
-    </>
+      }
+      stub={
+        mismatch ? null : (
+          <>
+            <dl className="unlock-fields">
+              <MyCode self={self} busy={busy} onVerify={verify} />
+            </dl>
+            {fileSetup}
+            {redoControl}
+          </>
+        )
+      }
+    />
   );
 }
 
@@ -234,7 +343,7 @@ function Notice({ code, email, onRedo }: { code: string | null; email: string; o
   if (!code || code === 'mismatch') return null;
   if (code === 'cancelled') {
     return (
-      <p className="help" role="status">
+      <p className="help unlock-cancelled" role="status">
         {s.notice.cancelled}
       </p>
     );
@@ -247,7 +356,7 @@ function Notice({ code, email, onRedo }: { code: string | null; email: string; o
       </p>
       {code === 'stale' ? <p className="unlock-email carbon">{email}</p> : null}
       {code === 'wrong_passkey' && onRedo ? (
-        <button type="button" className="btn btn-line" onClick={onRedo}>
+        <button type="button" className="btn btn-line unlock-small" onClick={onRedo}>
           <Icon name="refresh" small />
           {s.redoAsk}
         </button>
@@ -259,14 +368,22 @@ function Notice({ code, email, onRedo }: { code: string | null; email: string; o
 /** The member's own code, only ever from the key their passkey opened in this tab. */
 function MyCode({ self, busy, onVerify }: { self: SelfCheck; busy: Busy; onVerify: () => void }) {
   const s = useStrings(S);
-  if (self.state !== 'verified') {
-    return (
-      <button type="button" className="unlock-redo" onClick={onVerify} disabled={busy !== null}>
-        {busy === 'verify' ? s.verifying : s.showCode}
-      </button>
-    );
-  }
-  return <VerifiedCode member={self.member} />;
+  return (
+    <div className="unlock-field">
+      {/* Until verified the link names itself; the label only introduces the code. */}
+      <dt className={self.state === 'verified' ? 'help' : 'sr-only'}>{s.myCode}</dt>
+      <dd>
+        {self.state === 'verified' ? (
+          <VerifiedCode member={self.member} />
+        ) : (
+          <button type="button" className="unlock-link" onClick={onVerify} disabled={busy !== null}>
+            <Icon name="eye" small />
+            {busy === 'verify' ? s.verifying : s.showCode}
+          </button>
+        )}
+      </dd>
+    </div>
+  );
 }
 
 function VerifiedCode({ member }: { member: VerifiedMember }) {
@@ -274,12 +391,10 @@ function VerifiedCode({ member }: { member: VerifiedMember }) {
   const members = useMemo(() => [member], [member]);
   const code = useMemberCodes(members)(member);
   return (
-    <div className="unlock-code">
-      <p>
-        <span className="help">{s.myCode}</span> <span className="num carbon unlock-code-value">{code ?? '…'}</span>
-      </p>
-      <p className="help">{s.myCodeHelp}</p>
-    </div>
+    <>
+      <span className="num carbon unlock-code-value">{code ?? '…'}</span>
+      <span className="help unlock-code-help">{s.myCodeHelp}</span>
+    </>
   );
 }
 
@@ -307,35 +422,41 @@ function SetupFromFile({
   };
   return (
     <details className="unlock-setup" open={open || undefined}>
-      <summary>{summary}</summary>
-      <p className="help">{s.setupBody}</p>
-      {verified ? (
-        <>
-          <input
-            ref={input}
-            type="file"
-            multiple
-            accept=".json,application/json"
-            className="sr-only"
-            tabIndex={-1}
-            aria-hidden="true"
-            onChange={onChange}
-          />
-          <button type="button" className="btn btn-line" onClick={() => input.current?.click()} disabled={busy !== null}>
-            <Icon name="key" small />
-            {busy === 'setup' ? s.setupSaving : s.setupPick}
-          </button>
-        </>
-      ) : (
-        <>
-          {/* Confirm the member key first, in its own click: a passkey prompt needs a fresh user gesture. */}
-          <p className="help">{s.verifyNote}</p>
-          <button type="button" className="btn btn-line" onClick={onVerify} disabled={busy !== null}>
-            <Icon name="shield" small />
-            {busy === 'verify' ? s.verifying : s.setupVerify}
-          </button>
-        </>
-      )}
+      <summary>
+        <Icon name="file" small />
+        <span>{summary}</span>
+        <Icon name="chevron" small />
+      </summary>
+      <div className="unlock-setup-body">
+        <p className="help">{s.setupBody}</p>
+        {verified ? (
+          <>
+            <input
+              ref={input}
+              type="file"
+              multiple
+              accept=".json,application/json"
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={onChange}
+            />
+            <button type="button" className="btn btn-line unlock-small" onClick={() => input.current?.click()} disabled={busy !== null}>
+              <Icon name="paperclip" small />
+              {busy === 'setup' ? s.setupSaving : s.setupPick}
+            </button>
+          </>
+        ) : (
+          <>
+            {/* Confirm the member key first, in its own click: a passkey prompt needs a fresh user gesture. */}
+            <p className="help">{s.verifyNote}</p>
+            <button type="button" className="btn btn-line unlock-small" onClick={onVerify} disabled={busy !== null}>
+              <Icon name="shield" small />
+              {busy === 'verify' ? s.verifying : s.setupVerify}
+            </button>
+          </>
+        )}
+      </div>
     </details>
   );
 }
@@ -358,19 +479,27 @@ function Redo({
   const s = useStrings(S);
   if (!open || !warn) {
     return (
-      <button type="button" className="unlock-redo" onClick={onAsk} disabled={busy !== null}>
+      <button type="button" className="unlock-link" onClick={onAsk} disabled={busy !== null}>
+        <Icon name="refresh" small />
         {busy === 'enroll' ? s.enrolling : s.redoAsk}
       </button>
     );
   }
   return (
-    <div className="unlock-confirm" role="group" aria-label={s.redoAsk}>
+    <div
+      className="unlock-confirm"
+      role="group"
+      aria-label={s.redoAsk}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onCancel();
+      }}
+    >
       <p className="help">{s.redoWarn}</p>
       <div className="unlock-confirm-actions">
-        <button type="button" className="btn btn-line" onClick={onConfirm} disabled={busy !== null}>
+        <button type="button" className="btn btn-line unlock-small unlock-danger" onClick={onConfirm} disabled={busy !== null}>
           {busy === 'enroll' ? s.enrolling : s.redoConfirm}
         </button>
-        <button type="button" className="btn btn-quiet" onClick={onCancel} autoFocus>
+        <button type="button" className="btn btn-quiet unlock-small" onClick={onCancel} autoFocus>
           {s.cancel}
         </button>
       </div>

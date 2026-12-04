@@ -1,7 +1,8 @@
-import { tr, type Answer, type Answers as AnswerMap, type Instrument, type Locale, type Question } from '@legalpuente/schema';
+import { tr, type Answer, type Answers as AnswerMap, type EvidenceItem, type Instrument, type Locale, type Question } from '@legalpuente/schema';
 import { Icon } from '@legalpuente/ui/Icon';
 import { useId, useState } from 'react';
 import { useAdmin, useStrings } from '../store';
+import { RecordingPlayer } from './Evidence';
 import {
   answerText,
   choiceLabels,
@@ -12,52 +13,85 @@ import {
   tableCell,
   tallySection,
 } from './format';
-import { S, TAG_LABEL } from './strings';
+import { S, TAG_LABEL, TAG_LETTER } from './strings';
 
 interface Props {
   instrument: Instrument;
   answers: AnswerMap;
   staff: AnswerMap;
+  /** Voice recordings by the question they answer. */
+  recordings: ReadonlyMap<string, readonly EvidenceItem[]>;
   onStaffChange(id: string, answer: Answer | undefined): void;
 }
 
-export function AnswersPanel({ instrument, answers, staff, onStaffChange }: Props) {
+const NO_RECORDINGS: readonly EvidenceItem[] = [];
+
+export function AnswersPanel({ instrument, answers, staff, recordings, onStaffChange }: Props) {
   const { locale } = useAdmin();
   const s = useStrings(S);
   const [onlyAnswered, setOnlyAnswered] = useState(false);
+  const jumpId = useId();
   const all = mergedAnswers(answers, staff);
+  const sections = instrument.sections.map((section) => ({ section, tally: tallySection(section, all) })).filter((x) => x.tally.total > 0);
 
   return (
-    <section className="case-block" aria-labelledby="case-answers" id="case-sec-answers">
-      <div className="case-block-head">
-        <h2 id="case-answers" className="case-h2">
+    <section className="case-panel case-account" aria-labelledby="case-answers">
+      <div className="case-panel-head">
+        <h2 id="case-answers" className="sr-only">
           {s.answers}
         </h2>
-        <label className="case-toggle">
-          <input type="checkbox" checked={onlyAnswered} onChange={(e) => setOnlyAnswered(e.target.checked)} />
-          {s.onlyAnswered}
-        </label>
+        <div className="case-panel-tools">
+          <label className="case-switch">
+            <input type="checkbox" role="switch" checked={onlyAnswered} onChange={(e) => setOnlyAnswered(e.target.checked)} />
+            <span className="case-switch-track" aria-hidden="true" />
+            {s.onlyAnswered}
+          </label>
+          <label className="sr-only" htmlFor={jumpId}>
+            {s.jumpTo}
+          </label>
+          <select
+            id={jumpId}
+            className="case-jump"
+            value=""
+            onChange={(e) => {
+              const head = document.getElementById(`sec-${e.target.value}`);
+              head?.scrollIntoView({ block: 'start' });
+              head?.focus({ preventScroll: true });
+            }}
+          >
+            <option value="" disabled>
+              {s.jumpTo}
+            </option>
+            {sections.map(({ section, tally }) => (
+              <option key={section.id} value={section.id}>
+                {section.id} · {tr(section.title, locale)} ({tally.answered}/{tally.total})
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
-      {instrument.sections.map((section) => {
-        const tally = tallySection(section, all);
-        if (tally.total === 0) return null;
+      {sections.map(({ section, tally }) => {
         const staffSection = isStaffSection(section);
         const respondentAnswered = tally.visible.some((q) => !isStaffQuestion(section, q) && answers[q.id] !== undefined);
         const anyRespondent = tally.visible.some((q) => !isStaffQuestion(section, q));
         const skipped = anyRespondent && !respondentAnswered;
-        const shown = tally.visible.filter((q) => !onlyAnswered || isStaffQuestion(section, q) || all[q.id] !== undefined);
+        const shown = tally.visible.filter(
+          (q) => !onlyAnswered || isStaffQuestion(section, q) || all[q.id] !== undefined || recordings.has(q.id),
+        );
         return (
           <section key={section.id} className="case-section" data-staff={staffSection || undefined} aria-labelledby={`sec-${section.id}`}>
             <header className="case-section-head">
-              <h3 id={`sec-${section.id}`}>
-                <span className="caps carbon case-ref">{section.id}</span> {tr(section.title, locale)}
+              <h3 id={`sec-${section.id}`} tabIndex={-1}>
+                <span className="case-ref num">{section.id}</span> {tr(section.title, locale)}
               </h3>
-              {staffSection ? <span className="chip">{s.staffSection}</span> : null}
-              {section.sensitive ? <span className="chip">{TAG_LABEL[locale].sensitive}</span> : null}
-              <span className="case-tally num">{s.answeredOf(tally.answered, tally.total)}</span>
+              <span className="case-section-tags">
+                {staffSection ? <span className="chip case-chip-staff">{s.staffSection}</span> : null}
+                {section.sensitive ? <TagChip tag="sensitive" locale={locale} /> : null}
+                <span className="case-tally num">{s.answeredOf(tally.answered, tally.total)}</span>
+              </span>
             </header>
             {skipped ? (
-              <p className="case-muted case-skip">
+              <p className="case-skip">
                 <Icon name="eye" small />
                 {section.sensitive ? s.skippedSensitive : s.nothingAnswered}
               </p>
@@ -69,10 +103,13 @@ export function AnswersPanel({ instrument, answers, staff, onStaffChange }: Prop
                     <li key={q.id} className="case-q case-q-staff">
                       <StaffField question={q} value={staff[q.id]} locale={locale} onChange={(a) => onStaffChange(q.id, a)} />
                     </li>
-                  ) : skipped && !onlyAnswered ? null : (
+                  ) : skipped && !onlyAnswered && !recordings.has(q.id) ? null : (
                     <li key={q.id} className="case-q">
                       <QuestionHead question={q} locale={locale} />
                       <AnswerView question={q} answer={answers[q.id]} locale={locale} />
+                      {(recordings.get(q.id) ?? NO_RECORDINGS).map((r) => (
+                        <RecordingPlayer key={r.id} item={r} />
+                      ))}
                     </li>
                   ),
                 )}
@@ -85,28 +122,38 @@ export function AnswersPanel({ instrument, answers, staff, onStaffChange }: Prop
   );
 }
 
+function TagChip({ tag, locale }: { tag: keyof typeof TAG_LETTER; locale: Locale }) {
+  return (
+    <span className="case-tag" data-tag={tag} title={TAG_LABEL[locale][tag]}>
+      <span className="case-tag-letter" aria-hidden="true">
+        {TAG_LETTER[tag]}
+      </span>
+      {TAG_LABEL[locale][tag]}
+    </span>
+  );
+}
+
 const NUMBERED_REF = /^[A-Z]+\.\d+$/;
 
 function QuestionHead({ question, locale, htmlFor, staff }: { question: Question; locale: Locale; htmlFor?: string; staff?: boolean }) {
   const s = useStrings(S);
   const Label = htmlFor ? 'label' : 'p';
+  const numbered = NUMBERED_REF.test(question.ref);
   return (
     <div className="case-q-head">
-      {/* Descriptive refs for unnumbered fields ("A.alias_entrevistadora") stay in the tooltip, like in the PWA. */}
-      <span className="caps carbon case-ref num" title={question.ref}>
-        {NUMBERED_REF.test(question.ref) ? question.ref : ''}
-      </span>
       <Label className="case-prompt" {...(htmlFor ? { htmlFor } : {})}>
-        {tr(question.prompt, locale)}
+        {/* Descriptive refs for unnumbered fields ("A.alias_entrevistadora") stay in the tooltip, like in the PWA. */}
+        {numbered ? <span className="case-ref num">{question.ref}</span> : null}
+        <span title={numbered ? undefined : question.ref}>{tr(question.prompt, locale)}</span>
       </Label>
-      <span className="case-tags">
-        {staff ? <span className="chip">{s.staffQuestion}</span> : null}
-        {question.tags?.map((t) => (
-          <span key={t} className="chip">
-            {TAG_LABEL[locale][t]}
-          </span>
-        ))}
-      </span>
+      {staff || question.tags?.length ? (
+        <span className="case-tags">
+          {staff ? <span className="chip case-chip-staff">{s.staffQuestion}</span> : null}
+          {question.tags?.map((t) => (
+            <TagChip key={t} tag={t} locale={locale} />
+          ))}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -124,13 +171,27 @@ export function AnswerView({ question, answer, locale }: { question: Question; a
     case 'text':
       return (
         <div className="case-answer">
-          {answer.dictated ? (
-            <span className="case-dictated caps">
-              <Icon name="mic" small />
-              {s.dictated}
-            </span>
+          {answer.dictated || answer.transcriptPending ? (
+            <p className="case-answer-flags">
+              {answer.dictated ? (
+                <span className="case-dictated caps">
+                  <Icon name="mic" small />
+                  {s.dictated}
+                </span>
+              ) : null}
+              {answer.transcriptPending ? (
+                <span className="chip case-chip-pending">
+                  <Icon name="clock" small />
+                  {s.transcriptPending}
+                </span>
+              ) : null}
+            </p>
           ) : null}
-          <p className="case-text">{answer.text}</p>
+          {answer.text.trim() ? (
+            <p className="case-text">{answer.text}</p>
+          ) : answer.transcriptPending ? (
+            <p className="case-muted">{s.noTranscript}</p>
+          ) : null}
         </div>
       );
     case 'choice':

@@ -36,7 +36,7 @@ export interface SessionState {
 export interface CaseSessionApi {
   cases(): Promise<AdminCase[]>;
   saveWork(code: string, work: SealedBox): Promise<void>;
-  setStatus(code: string, status: CaseStatusValue, message?: string): Promise<void>;
+  setStatus(code: string, status: CaseStatusValue): Promise<void>;
   identity(code: string): Promise<{ consentSignature: SealedBox; identity: SealedBox | null }>;
   evidence(uploadId: string): Promise<Uint8Array<ArrayBuffer>>;
 }
@@ -140,20 +140,11 @@ export class CaseSession {
     this.#patchCase(code, (c) => ({ ...c, work, record: { ...c.record, workUpdatedAt: at, workUpdatedBy: author } }));
   }
 
-  async setStatus(code: string, status: CaseStatusValue, message: string | undefined, author: string): Promise<void> {
+  async setStatus(code: string, status: CaseStatusValue): Promise<void> {
     if (!this.#state.keys.testimony) throw new SessionLockedError();
-    const text = message?.trim() || undefined;
-    await this.api.setStatus(code, status, text);
+    await this.api.setStatus(code, status);
     const at = new Date().toISOString();
-    this.#patchCase(code, (c) => ({
-      ...c,
-      record: {
-        ...c.record,
-        status,
-        statusUpdatedAt: at,
-        messages: text ? [...c.record.messages, { at, body: text, author }] : c.record.messages,
-      },
-    }));
+    this.#patchCase(code, (c) => ({ ...c, record: { ...c.record, status, statusUpdatedAt: at } }));
   }
 
   /** Needs the identity key. Audited on the server. */

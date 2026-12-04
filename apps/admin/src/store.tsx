@@ -1,5 +1,4 @@
 import {
-  DEFAULT_LOCALE,
   type AuditEntry,
   type CaseStatusValue,
   type CaseWorkPayload,
@@ -36,7 +35,7 @@ interface AdminState {
   loadError: string | null;
   refresh(): Promise<void>;
   saveWork(code: string, work: CaseWorkPayload): Promise<void>;
-  setStatus(code: string, status: CaseStatusValue, message?: string): Promise<void>;
+  setStatus(code: string, status: CaseStatusValue): Promise<void>;
   /** Needs the identity key. Audited on the server. */
   revealIdentity(code: string): Promise<RevealedIdentity>;
   /** Fetches, decrypts and checks one evidence file. Audited on the server. */
@@ -48,17 +47,27 @@ const AdminContext = createContext<AdminState | null>(null);
 
 const errorCode = (error: unknown) => (error instanceof AdminApiError ? error.code : 'unreachable');
 
+/** The staff portal opens in English until someone picks Español; the choice is remembered on this computer. */
+const PORTAL_DEFAULT_LOCALE: Locale = 'en';
+const storedLocale = (): Locale => {
+  const saved = localStorage.getItem('lp-admin-locale');
+  return saved === 'es' || saved === 'en' ? saved : PORTAL_DEFAULT_LOCALE;
+};
+
 export function AdminProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>(() => (localStorage.getItem('lp-admin-locale') as Locale) || DEFAULT_LOCALE);
+  const [locale, setLocaleState] = useState<Locale>(storedLocale);
   const [session, setSession] = useState<Session>({ state: 'checking' });
   const [cases] = useState(() => new CaseSession(adminApi, errorCode));
   const state = useSyncExternalStore(cases.subscribe, cases.getState);
 
   const setLocale = useCallback((next: Locale) => {
     localStorage.setItem('lp-admin-locale', next);
-    document.documentElement.lang = next;
     setLocaleState(next);
   }, []);
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.title = locale === 'es' ? 'LegalPuente · Equipo' : 'LegalPuente · Staff';
+  }, [locale]);
 
   useEffect(() => {
     adminApi
@@ -98,7 +107,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       lock: () => cases.lock(),
       refresh: () => cases.refresh(),
       saveWork: (code, work) => cases.saveWork(code, work, author()),
-      setStatus: (code, status, message) => cases.setStatus(code, status, message, author()),
+      setStatus: (code, status) => cases.setStatus(code, status),
       revealIdentity: (code) => cases.revealIdentity(code),
       openEvidence: (item) => cases.openEvidence(item),
       audit: adminApi.audit,

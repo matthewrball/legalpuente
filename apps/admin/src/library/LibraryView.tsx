@@ -1,6 +1,6 @@
 import type { BrainFilters, BrainHealth, BrainPassage } from '@legalpuente/schema';
 import { Icon } from '@legalpuente/ui/Icon';
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { LocalModelError, streamChat, toParagraphs } from '../draft/localModel';
 import { asLocalModelError, LocalModelErrorNote, LocalModelFields, useLocalModelSettings } from '../draft/LocalModelSettings';
 import { useCopy } from '../draft/useCopy';
@@ -20,10 +20,13 @@ const S = {
     title: 'Biblioteca',
     lede: 'Informes, resoluciones y medidas cautelares públicas sobre Nicaragua (Naciones Unidas, CIDH, organizaciones de derechos humanos), con la página de cada pasaje. La búsqueda corre en esta computadora: ninguna consulta sale de ella.',
     checking: (endpoint: string) => `Conectando con la biblioteca en ${endpoint}…`,
+    checkingShort: 'Conectando…',
     connected: 'Biblioteca conectada',
+    offline: 'Sin conexión',
     documents: (n: string) => `${n} documentos`,
     chunks: (n: string) => `${n} pasajes`,
     builtAt: (d: string) => `índice del ${d}`,
+    model: 'Modelo de búsqueda',
     server: 'Dirección de la biblioteca',
     serverHelp: 'Solo se acepta un servicio en esta computadora (localhost, 127.0.0.1 o [::1]). No se guarda.',
     connect: 'Conectar',
@@ -46,8 +49,10 @@ const S = {
     networkNote: 'Si el navegador pregunta si esta página puede acceder a su red local, acepte.',
     searchLabel: 'Buscar en la biblioteca',
     searchHelp: 'Un tema, un lugar, una institución o el símbolo de un documento. Encuentra pasajes en español y en inglés.',
+    shortcut: 'Pulse / para buscar desde cualquier parte de esta vista.',
     search: 'Buscar',
     filters: 'Filtros',
+    filtersLabel: (n: number) => (n ? `Filtros: ${n} activos` : 'Filtros'),
     section: 'Sección',
     organization: 'Organización',
     language: 'Idioma',
@@ -57,17 +62,25 @@ const S = {
     any: 'Cualquiera',
     languages: { ES: 'Español', EN: 'Inglés' },
     clear: 'Quitar filtros',
+    done: 'Listo',
+    remove: (label: string) => `Quitar el filtro ${label}`,
+    yearRange: (from: string, to: string) => (from && to ? `${from}–${to}` : from ? `Desde ${from}` : `Hasta ${to}`),
     searching: 'Buscando en la biblioteca…',
     results: (n: number, q: string) => (n === 1 ? `1 pasaje para «${q}»` : `${n} pasajes para «${q}»`),
     askResults: (n: number) => (n === 1 ? 'Fuente de la respuesta: 1 pasaje' : `Fuentes de la respuesta: ${n} pasajes`),
-    noResults: 'Ningún pasaje coincide. Pruebe con otras palabras o quite filtros.',
+    noResultsTitle: 'Ningún pasaje coincide.',
+    noResults: 'Pruebe con otras palabras o quite filtros.',
     resultsLabel: 'Pasajes encontrados',
+    emptyTitle: 'Busque un tema, un lugar o un documento',
     start: 'Los resultados aparecen aquí, cada uno con su documento, su página y un enlace a la fuente original.',
+    tryThese: 'Por ejemplo',
+    suggestions: ['presos políticos', 'despojo de la nacionalidad', 'libertad religiosa', 'medidas cautelares', 'El Chipote'],
     ask: {
       title: 'Preguntar a la biblioteca',
       explain:
         'Un modelo de lenguaje que corre en esta computadora responde solo con los pasajes que encuentre la biblioteca y cita cada afirmación con el número del pasaje. Respeta los filtros de la búsqueda.',
       question: 'Pregunta',
+      questionHelp: 'Ctrl o ⌘ + Intro para preguntar.',
       go: 'Preguntar',
       again: 'Preguntar de nuevo',
       stop: 'Detener',
@@ -92,10 +105,13 @@ const S = {
     title: 'Library',
     lede: 'Public reports, resolutions and precautionary measures on Nicaragua (United Nations, IACHR, human-rights organizations), with the page of every passage. Search runs on this computer: no query leaves it.',
     checking: (endpoint: string) => `Connecting to the library at ${endpoint}…`,
+    checkingShort: 'Connecting…',
     connected: 'Library connected',
+    offline: 'Not connected',
     documents: (n: string) => `${n} documents`,
     chunks: (n: string) => `${n} passages`,
     builtAt: (d: string) => `indexed ${d}`,
+    model: 'Search model',
     server: 'Library address',
     serverHelp: 'Only a service on this computer is accepted (localhost, 127.0.0.1 or [::1]). It is not saved.',
     connect: 'Connect',
@@ -118,8 +134,10 @@ const S = {
     networkNote: 'If the browser asks whether this page may access your local network, allow it.',
     searchLabel: 'Search the library',
     searchHelp: 'A topic, a place, an institution or a document symbol. Finds passages in Spanish and English.',
+    shortcut: 'Press / to search from anywhere in this view.',
     search: 'Search',
     filters: 'Filters',
+    filtersLabel: (n: number) => (n ? `Filters: ${n} active` : 'Filters'),
     section: 'Section',
     organization: 'Organization',
     language: 'Language',
@@ -129,17 +147,25 @@ const S = {
     any: 'Any',
     languages: { ES: 'Spanish', EN: 'English' },
     clear: 'Clear filters',
+    done: 'Done',
+    remove: (label: string) => `Remove the filter ${label}`,
+    yearRange: (from: string, to: string) => (from && to ? `${from}–${to}` : from ? `From ${from}` : `Until ${to}`),
     searching: 'Searching the library…',
     results: (n: number, q: string) => (n === 1 ? `1 passage for “${q}”` : `${n} passages for “${q}”`),
     askResults: (n: number) => (n === 1 ? 'Source of the answer: 1 passage' : `Sources of the answer: ${n} passages`),
-    noResults: 'No passage matches. Try other words or clear the filters.',
+    noResultsTitle: 'No passage matches.',
+    noResults: 'Try other words or clear the filters.',
     resultsLabel: 'Passages found',
+    emptyTitle: 'Search for a topic, a place or a document',
     start: 'Results appear here, each with its document, its page and a link to the original source.',
+    tryThese: 'For example',
+    suggestions: ['political prisoners', 'stripping of nationality', 'freedom of religion', 'precautionary measures', 'El Chipote'],
     ask: {
       title: 'Ask the library',
       explain:
         'A language model running on this computer answers only from the passages the library finds, and cites every statement with the passage number. It follows the search filters.',
       question: 'Question',
+      questionHelp: 'Ctrl or ⌘ + Enter to ask.',
       go: 'Ask',
       again: 'Ask again',
       stop: 'Stop',
@@ -165,7 +191,7 @@ const S = {
 type Strings = (typeof S)['es'];
 
 interface Results {
-  /** Increments with every new list, so an answer knows whether the cards on screen are still its sources. */
+  /** Increments with every new list, so an answer knows whether the passages on screen are still its sources. */
   id: number;
   kind: 'search' | 'ask';
   query: string;
@@ -194,12 +220,21 @@ function toFilters(f: FilterValues): BrainFilters | undefined {
 
 const passageId = (n: number) => `lib-passage-${n}`;
 
+/** Inputs where "/" is typing, not the search shortcut. */
+const isTyping = (el: EventTarget | null) =>
+  el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
+
+/**
+ * The public documentary library, search first: one prominent search field with its filters as a popover and
+ * removable chips, the passages as a calm ruled list on one sheet, and "ask the library" in a column that stays
+ * beside them. Opens without the case keys: it holds public documents only.
+ */
 export function LibraryView() {
   const s = useStrings(S);
-  const { locale } = useAdmin();
   const brain = useBrain();
   const ids = { query: useId(), queryHelp: useId() };
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [filterValues, setFilterValues] = useState<FilterValues>(NO_FILTERS);
   const [results, setResults] = useState<Results | null>(null);
@@ -210,7 +245,17 @@ export function LibraryView() {
 
   useEffect(() => {
     headingRef.current?.focus();
-    return () => searchController.current?.abort();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
+      e.preventDefault();
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      searchController.current?.abort();
+    };
   }, []);
 
   const ready = brain.status.state === 'ready';
@@ -224,16 +269,14 @@ export function LibraryView() {
     return id;
   };
 
-  const runSearch = async (event: FormEvent) => {
-    event.preventDefault();
-    const q = query.trim();
+  const search = async (q: string, withFilters: BrainFilters | undefined) => {
     searchController.current?.abort();
     const abort = new AbortController();
     searchController.current = abort;
     setSearchError(null);
     setSearching(true);
     try {
-      showResults('search', q, await brainSearch(brain.endpoint, { query: q, k: SEARCH_PASSAGES, filters }, abort.signal));
+      showResults('search', q, await brainSearch(brain.endpoint, { query: q, k: SEARCH_PASSAGES, filters: withFilters }, abort.signal));
     } catch (error) {
       if (!abort.signal.aborted) setSearchError(asBrainError(error));
     } finally {
@@ -244,108 +287,243 @@ export function LibraryView() {
     }
   };
 
-  const fmt = new Intl.NumberFormat(locale);
+  const runSearch = (event: FormEvent) => {
+    event.preventDefault();
+    void search(query.trim(), filters);
+  };
+
+  // A filter change re-runs the search on screen, so the list always matches the chips above it.
+  const changeFilters = (next: FilterValues) => {
+    setFilterValues(next);
+    if (ready && results?.kind === 'search') void search(results.query, toFilters(next));
+  };
+
+  const suggest = (q: string) => {
+    setQuery(q);
+    void search(q, filters);
+  };
+
+  const canSearch = ready && !searching && query.trim().length >= 2;
 
   return (
-    <main className="library" aria-labelledby="library-title">
-      <header className="library-head">
-        <h1 id="library-title" className="title-sm library-title" ref={headingRef} tabIndex={-1}>
-          {s.title}
-        </h1>
-        <p className="lede">{s.lede}</p>
-        <BrainStatusLine s={s} />
-      </header>
+    <main className="ws-page library" aria-labelledby="library-title">
+      <div className="library-inner">
+        <header className="lib-head">
+          <h1 id="library-title" className="lib-title" ref={headingRef} tabIndex={-1}>
+            {s.title}
+          </h1>
+          <BrainStatus s={s} />
+        </header>
+        <p className="lib-lede">{s.lede}</p>
 
-      {brain.status.state === 'error' ? <BrainProblem s={s} error={brain.status.error} onRetry={() => brain.connect()} /> : null}
+        <div className="library-layout">
+          <section className="library-main" aria-label={s.resultsLabel}>
+            <form className="lib-search" role="search" onSubmit={runSearch} noValidate>
+              <label className="sr-only" htmlFor={ids.query}>
+                {s.searchLabel}
+              </label>
+              <div className="lib-search-row">
+                <div className="lib-search-field">
+                  <Icon name="search" />
+                  <input
+                    id={ids.query}
+                    ref={inputRef}
+                    className="lib-search-input"
+                    type="search"
+                    enterKeyHint="search"
+                    autoComplete="off"
+                    spellCheck={false}
+                    placeholder={s.searchLabel}
+                    aria-describedby={ids.queryHelp}
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                  <kbd className="lib-kbd" aria-hidden="true">
+                    /
+                  </kbd>
+                </div>
+                <button type="submit" className="btn lib-go" disabled={!canSearch}>
+                  {s.search}
+                </button>
+              </div>
+              <p className="lib-help" id={ids.queryHelp}>
+                {s.searchHelp} <span className="sr-only">{s.shortcut}</span>
+              </p>
+              {health ? <Filters s={s} health={health} values={filterValues} onChange={changeFilters} /> : null}
+            </form>
 
-      <div className="library-layout">
-        <section className="library-main" aria-label={s.resultsLabel}>
-          <form className="coupon lib-search" role="search" onSubmit={runSearch} noValidate>
-            <label className="lib-search-label" htmlFor={ids.query}>
-              {s.searchLabel}
-            </label>
-            <div className="lib-search-row">
-              <input
-                id={ids.query}
-                className="field lib-search-input"
-                type="search"
-                enterKeyHint="search"
-                autoComplete="off"
-                spellCheck={false}
-                aria-describedby={ids.queryHelp}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              <button type="submit" className="btn lib-go" disabled={!ready || searching || query.trim().length < 2}>
-                <Icon name="search" small />
-                {s.search}
-              </button>
-            </div>
-            <p className="lib-help" id={ids.queryHelp}>
-              {s.searchHelp}
+            <p className="lib-results-status num" role="status">
+              {searching
+                ? s.searching
+                : results
+                  ? results.kind === 'ask'
+                    ? s.askResults(results.passages.length)
+                    : s.results(results.passages.length, results.query)
+                  : ''}
             </p>
-            {health ? <Filters s={s} health={health} values={filterValues} onChange={setFilterValues} /> : null}
-          </form>
 
-          <p className="lib-results-status" role="status">
-            {searching
-              ? s.searching
-              : results
-                ? results.kind === 'ask'
-                  ? s.askResults(results.passages.length)
-                  : s.results(results.passages.length, results.query)
-                : ''}
-          </p>
-          {searchError && searchError.code !== 'aborted' ? (
-            <BrainProblem s={s} error={searchError} onRetry={() => brain.connect()} />
-          ) : null}
-
-          {results && !searching ? (
-            results.passages.length ? (
-              <ol className="lib-results" aria-label={s.resultsLabel}>
-                {results.passages.map((p, i) => (
-                  <li key={`${results.id}-${p.chunkId}`}>
-                    <article
-                      id={passageId(i + 1)}
-                      className="coupon lib-card"
-                      tabIndex={-1}
-                      aria-labelledby={`${passageId(i + 1)}-title`}
-                    >
-                      <span className="num carbon lib-card-n" aria-hidden="true">
-                        {i + 1}
-                      </span>
-                      <div>
-                        <h2 className="lib-card-title" id={`${passageId(i + 1)}-title`}>
-                          {p.title}
-                        </h2>
-                        <PassageMeta passage={p} />
-                        <PassageText text={p.text} terms={terms} />
-                        <SourceActions passage={p} />
-                      </div>
-                    </article>
-                  </li>
-                ))}
-              </ol>
+            {brain.status.state === 'error' ? (
+              <BrainProblem s={s} error={brain.status.error} onRetry={() => brain.connect()} />
+            ) : searchError && searchError.code !== 'aborted' ? (
+              <BrainProblem s={s} error={searchError} onRetry={() => brain.connect()} />
+            ) : searching ? (
+              <Skeleton />
+            ) : results ? (
+              results.passages.length ? (
+                <ol className="lib-sheet lib-results" aria-label={s.resultsLabel}>
+                  {results.passages.map((p, i) => (
+                    <li key={`${results.id}-${p.chunkId}`}>
+                      <article
+                        id={passageId(i + 1)}
+                        className="lib-hit"
+                        tabIndex={-1}
+                        aria-labelledby={`${passageId(i + 1)}-title`}
+                      >
+                        <span className="num carbon lib-hit-n" aria-hidden="true">
+                          {i + 1}
+                        </span>
+                        <div className="lib-hit-body">
+                          <h2 className="lib-hit-title" id={`${passageId(i + 1)}-title`}>
+                            {p.title}
+                          </h2>
+                          <PassageMeta passage={p} />
+                          <PassageText text={p.text} terms={terms} max={440} />
+                          <SourceActions passage={p} />
+                        </div>
+                      </article>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <div className="lib-sheet lib-state">
+                  <p className="lib-state-title">{s.noResultsTitle}</p>
+                  <p>{s.noResults}</p>
+                  {filters ? (
+                    <button type="button" className="btn btn-quiet lib-state-btn" onClick={() => changeFilters(NO_FILTERS)}>
+                      <Icon name="close" small />
+                      {s.clear}
+                    </button>
+                  ) : null}
+                </div>
+              )
+            ) : ready ? (
+              <div className="lib-sheet lib-state">
+                <p className="lib-state-title">{s.emptyTitle}</p>
+                <p>{s.start}</p>
+                <p className="lib-try-label">{s.tryThese}</p>
+                <ul className="lib-try">
+                  {s.suggestions.map((q) => (
+                    <li key={q}>
+                      <button type="button" className="lib-try-btn" onClick={() => suggest(q)}>
+                        <Icon name="search" small />
+                        {q}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ) : (
-              <p className="lib-empty">{s.noResults}</p>
-            )
-          ) : !searching && ready ? (
-            <p className="lib-empty">{s.start}</p>
-          ) : null}
-        </section>
+              <div className="lib-sheet lib-state" aria-busy="true">
+                <p>{s.checking(brain.endpoint)}</p>
+              </div>
+            )}
+          </section>
 
-        <aside className="library-side">
-          <AskPanel s={s} filters={filters} ready={ready} results={results} onResults={showResults} />
-        </aside>
+          <aside className="library-side">
+            <AskPanel s={s} filters={filters} ready={ready} results={results} onResults={showResults} />
+          </aside>
+        </div>
       </div>
-      <p className="sr-only" aria-live="polite">
-        {health ? `${s.documents(fmt.format(health.documents))}, ${s.chunks(fmt.format(health.chunks))}` : ''}
-      </p>
     </main>
   );
 }
 
-function BrainStatusLine({ s }: { s: Strings }) {
+function Skeleton() {
+  return (
+    <div className="lib-sheet lib-skeleton" aria-hidden="true">
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="lib-skeleton-row">
+          <span />
+          <span />
+          <span />
+          <span />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Open/closed state of a small popover: closes on Escape (focus back to its button) and on a click outside. */
+function usePopover(): {
+  open: boolean;
+  setOpen(open: boolean): void;
+  wrapRef: RefObject<HTMLDivElement | null>;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+} {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      triggerRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  return { open, setOpen, wrapRef, triggerRef };
+}
+
+function Popover({
+  label,
+  trigger,
+  className,
+  children,
+}: {
+  label: string;
+  trigger: ReactNode;
+  className: string;
+  children: (close: () => void) => ReactNode;
+}) {
+  const { open, setOpen, wrapRef, triggerRef } = usePopover();
+  const id = useId();
+  const close = () => {
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
+  return (
+    <div className="lib-pop-wrap" ref={wrapRef}>
+      <button
+        type="button"
+        ref={triggerRef}
+        className={className}
+        aria-expanded={open}
+        aria-controls={id}
+        aria-label={label}
+        onClick={() => setOpen(!open)}
+      >
+        {trigger}
+      </button>
+      {open ? (
+        <div className="lib-pop" id={id} role="dialog" aria-label={label}>
+          {children(close)}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Connection state and the library's address, compact in the header; the address opens in a popover. */
+function BrainStatus({ s }: { s: Strings }) {
   const { locale } = useAdmin();
   const brain = useBrain();
   const id = useId();
@@ -358,57 +536,81 @@ function BrainStatusLine({ s }: { s: Strings }) {
     const date = new Date(status.health.builtAt);
     builtAt = Number.isNaN(date.getTime()) ? status.health.builtAt : new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(date);
   }
+  let host = brain.endpoint;
+  try {
+    host = new URL(brain.endpoint).host;
+  } catch {
+    // Shown as typed.
+  }
+  const state = status.state === 'ready' ? 'ready' : status.state === 'error' ? 'error' : 'checking';
 
   return (
-    <div className="lib-status-row">
-      <p className="lib-status" role="status">
+    <div className="lib-conn">
+      <p className="lib-conn-status num" data-state={state} role="status">
+        <span className="lib-conn-dot" aria-hidden="true" />
         {status.state === 'ready' ? (
           <>
-            <Icon name="check" small />
-            <span className="lib-status-main">{s.connected}</span>
-            <span className="num">{s.documents(fmt.format(status.health.documents))}</span>
-            <span className="num">{s.chunks(fmt.format(status.health.chunks))}</span>
-            <span className="num lib-status-model">{status.health.model}</span>
-            {builtAt ? <span className="num">{s.builtAt(builtAt)}</span> : null}
+            <span className="lib-conn-main">{s.connected}</span>
+            <span>{s.documents(fmt.format(status.health.documents))}</span>
+            <span>{s.chunks(fmt.format(status.health.chunks))}</span>
+            {builtAt ? <span>{s.builtAt(builtAt)}</span> : null}
           </>
-        ) : status.state === 'checking' || status.state === 'idle' ? (
-          s.checking(brain.endpoint)
-        ) : null}
+        ) : status.state === 'error' ? (
+          <span className="lib-conn-main">{s.offline}</span>
+        ) : (
+          <span className="lib-conn-main">{s.checkingShort}</span>
+        )}
       </p>
-      <details className="lib-server">
-        <summary>
-          {s.server} <span className="num">{brain.endpoint}</span>
-        </summary>
-        <form
-          className="lib-server-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            brain.connect(draft);
-          }}
-          noValidate
-        >
-          <label className="sr-only" htmlFor={id}>
-            {s.server}
-          </label>
-          <input
-            id={id}
-            className="field num"
-            type="url"
-            inputMode="url"
-            spellCheck={false}
-            autoComplete="off"
-            value={draft}
-            aria-describedby={`${id}-help`}
-            onChange={(e) => setDraft(e.target.value)}
-          />
-          <button type="submit" className="btn btn-ghost lib-server-go" disabled={status.state === 'checking'}>
-            {s.connect}
-          </button>
-          <p className="lib-server-help" id={`${id}-help`}>
-            {s.serverHelp}
-          </p>
-        </form>
-      </details>
+      <Popover
+        label={`${s.server}: ${brain.endpoint}`}
+        className="lib-conn-addr"
+        trigger={
+          <>
+            <span className="num">{host}</span>
+            <Icon name="chevron" small />
+          </>
+        }
+      >
+        {(close) => (
+          <form
+            className="lib-server-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              brain.connect(draft);
+              close();
+            }}
+            noValidate
+          >
+            <label className="lib-pop-label" htmlFor={id}>
+              {s.server}
+            </label>
+            <div className="lib-server-row">
+              <input
+                id={id}
+                className="field num"
+                type="url"
+                inputMode="url"
+                spellCheck={false}
+                autoComplete="off"
+                value={draft}
+                aria-describedby={`${id}-help`}
+                onChange={(e) => setDraft(e.target.value)}
+              />
+              <button type="submit" className="btn lib-go" disabled={status.state === 'checking'}>
+                {s.connect}
+              </button>
+            </div>
+            <p className="lib-pop-help" id={`${id}-help`}>
+              {s.serverHelp}
+            </p>
+            {status.state === 'ready' ? (
+              <p className="lib-pop-help num">
+                {s.model}: <span className="lib-pop-model">{status.health.model}</span>
+              </p>
+            ) : null}
+          </form>
+        )}
+      </Popover>
     </div>
   );
 }
@@ -440,7 +642,7 @@ function BrainProblem({
         : [];
   const retryable = error.code !== 'invalid_request' && error.code !== 'invalid_url' && error.code !== 'not_local';
   return (
-    <div className={compact ? 'lib-problem lib-problem-compact' : 'coupon lib-problem'} role="alert">
+    <div className={compact ? 'lib-problem lib-problem-compact' : 'lib-sheet lib-problem'} role="alert">
       <p className="lib-problem-title">
         <Icon name="alert" small />
         {title}
@@ -465,6 +667,7 @@ function BrainProblem({
   );
 }
 
+/** "Filtros" with the number of active filters, opening the five filters in a popover; the active ones as chips. */
 function Filters({
   s,
   health,
@@ -479,10 +682,18 @@ function Filters({
   const base = useId();
   const years = useMemo(() => [...new Set(health.years)].sort((a, b) => a - b), [health.years]);
   const set = (patch: Partial<FilterValues>) => onChange({ ...values, ...patch });
-  const active = Object.values(values).some(Boolean);
+  const chips: { key: string; label: string; clear: Partial<FilterValues> }[] = [];
+  if (values.section) chips.push({ key: 'section', label: values.section, clear: { section: '' } });
+  if (values.organization) chips.push({ key: 'organization', label: values.organization, clear: { organization: '' } });
+  if (values.language) chips.push({ key: 'language', label: s.languages[values.language], clear: { language: '' } });
+  if (values.yearFrom || values.yearTo) {
+    chips.push({ key: 'years', label: s.yearRange(values.yearFrom, values.yearTo), clear: { yearFrom: '', yearTo: '' } });
+  }
+  const count = chips.length;
+
   const select = (key: keyof FilterValues, label: string, options: { value: string; label: string }[], none: string) => (
-    <div className="lib-filter">
-      <label className="lib-filter-label" htmlFor={`${base}-${key}`}>
+    <div className={`lib-filter lib-filter-${key}`}>
+      <label className="lib-pop-label" htmlFor={`${base}-${key}`}>
         {label}
       </label>
       <select
@@ -501,28 +712,65 @@ function Filters({
     </div>
   );
   const asOptions = (list: readonly (string | number)[]) => list.map((v) => ({ value: String(v), label: String(v) }));
+
   return (
-    <fieldset className="lib-filters">
-      <legend className="caps lib-filters-legend">{s.filters}</legend>
-      <div className="lib-filters-grid">
-        {health.sections.length ? select('section', s.section, asOptions(health.sections), s.all) : null}
-        {health.organizations.length ? select('organization', s.organization, asOptions(health.organizations), s.all) : null}
-        {select(
-          'language',
-          s.language,
-          (['ES', 'EN'] as const).map((l) => ({ value: l, label: s.languages[l] })),
-          s.any,
+    <div className="lib-filters">
+      <Popover
+        label={s.filtersLabel(count)}
+        className="lib-filters-btn"
+        trigger={
+          <>
+            <Icon name="layers" small />
+            {s.filters}
+            {count ? <span className="num lib-filters-count">{count}</span> : null}
+          </>
+        }
+      >
+        {(close) => (
+          <div className="lib-filters-pop">
+            <div className="lib-filters-grid">
+              {health.sections.length ? select('section', s.section, asOptions(health.sections), s.all) : null}
+              {health.organizations.length ? select('organization', s.organization, asOptions(health.organizations), s.all) : null}
+              {select(
+                'language',
+                s.language,
+                (['ES', 'EN'] as const).map((l) => ({ value: l, label: s.languages[l] })),
+                s.any,
+              )}
+              {years.length ? select('yearFrom', s.yearFrom, asOptions(years), s.any) : null}
+              {years.length ? select('yearTo', s.yearTo, asOptions(years), s.any) : null}
+            </div>
+            <div className="lib-filters-foot">
+              <button type="button" className="lib-link" disabled={!count} onClick={() => onChange(NO_FILTERS)}>
+                {s.clear}
+              </button>
+              <button type="button" className="btn btn-quiet lib-filters-done" onClick={close}>
+                {s.done}
+              </button>
+            </div>
+          </div>
         )}
-        {years.length ? select('yearFrom', s.yearFrom, asOptions(years), s.any) : null}
-        {years.length ? select('yearTo', s.yearTo, asOptions(years), s.any) : null}
-      </div>
-      {active ? (
-        <button type="button" className="lib-clear" onClick={() => onChange(NO_FILTERS)}>
-          <Icon name="close" small />
-          {s.clear}
-        </button>
+      </Popover>
+      {chips.length ? (
+        <ul className="lib-chips">
+          {chips.map((c) => (
+            <li key={c.key}>
+              <button type="button" className="lib-chip" aria-label={s.remove(c.label)} onClick={() => set(c.clear)}>
+                <span className="num">{c.label}</span>
+                <Icon name="close" small />
+              </button>
+            </li>
+          ))}
+          {chips.length > 1 ? (
+            <li>
+              <button type="button" className="lib-link" onClick={() => onChange(NO_FILTERS)}>
+                {s.clear}
+              </button>
+            </li>
+          ) : null}
+        </ul>
       ) : null}
-    </fieldset>
+    </div>
   );
 }
 
@@ -545,24 +793,31 @@ function AskPanel({
   const { locale } = useAdmin();
   const brain = useBrain();
   const settings = useLocalModelSettings();
-  const ids = { question: useId(), title: useId() };
+  const ids = { question: useId(), title: useId(), help: useId() };
   const [question, setQuestion] = useState('');
   const [phase, setPhase] = useState<AskPhase>('idle');
   const [text, setText] = useState('');
   const [error, setError] = useState<BrainError | LocalModelError | null>(null);
   const [answerId, setAnswerId] = useState<number | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const [copyState, copy] = useCopy();
 
   useEffect(() => () => controller.current?.abort(), []);
 
-  // A new search replaced the cards this answer cites: stop it rather than point at the wrong passages.
+  // A new search replaced the passages this answer cites: stop it rather than point at the wrong ones.
   const active = answerId !== null && results?.id === answerId;
   useEffect(() => {
     if (answerId !== null && results?.id !== answerId) controller.current?.abort();
   }, [answerId, results?.id]);
 
   const busy = phase === 'searching' || phase === 'generating';
+
+  const fail = (e: LocalModelError) => {
+    setError(e);
+    setPhase('error');
+    if (e.code !== 'empty' && e.code !== 'aborted') setSettingsOpen(true);
+  };
 
   const ask = async (event: FormEvent) => {
     event.preventDefault();
@@ -606,8 +861,7 @@ function AskPanel({
       } else if (e instanceof LocalModelError && e.code === 'aborted') {
         setPhase('stopped');
       } else {
-        setError(asLocalModelError(e));
-        setPhase('error');
+        fail(asLocalModelError(e));
       }
     } finally {
       if (controller.current === abort) controller.current = null;
@@ -628,6 +882,12 @@ function AskPanel({
             : phase === 'stopped'
               ? a.stopped
               : '';
+  let host = settings.endpoint;
+  try {
+    host = new URL(settings.endpoint).host;
+  } catch {
+    // Shown as typed; the fields explain what is wrong with it.
+  }
 
   const copyAnswer = () => {
     const sources = passages.map((p, i) => `[${i + 1}] ${formatCitation(p, 'text')}`).join('\n');
@@ -635,13 +895,13 @@ function AskPanel({
   };
 
   return (
-    <section className="coupon assist lib-ask" aria-labelledby={ids.title}>
+    <section className="coupon lib-ask" aria-labelledby={ids.title}>
       <div className="assist-body">
         <h2 id={ids.title} className="assist-title">
           <Icon name="shield" small />
           {a.title}
         </h2>
-        <p className="assist-explain">{a.explain}</p>
+        {paragraphs.length ? null : <p className="assist-explain">{a.explain}</p>}
 
         <form className="assist-form" onSubmit={ask} noValidate>
           <label className="assist-label" htmlFor={ids.question}>
@@ -653,22 +913,25 @@ function AskPanel({
             rows={3}
             value={question}
             disabled={busy}
+            aria-describedby={ids.help}
             onChange={(e) => setQuestion(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit();
             }}
           />
-          <details className="lib-details">
+          <p className="assist-help" id={ids.help}>
+            {a.questionHelp}
+          </p>
+          <details className="assist-settings lib-ask-settings" open={settingsOpen} onToggle={(e) => setSettingsOpen(e.currentTarget.open)}>
             <summary>
-              {a.model} <span className="num">{settings.endpoint}</span>
+              <span>{a.model}</span>
+              <span className="num assist-settings-host">{host}</span>
+              <Icon name="chevron" small />
             </summary>
             <LocalModelFields
               settings={settings}
               disabled={busy}
-              onError={(e) => {
-                setError(e);
-                setPhase('error');
-              }}
+              onError={fail}
               onFound={() => {
                 if (phase === 'error') {
                   setError(null);
@@ -684,8 +947,8 @@ function AskPanel({
             </button>
           ) : (
             <button type="submit" className="btn assist-go assist-go-primary" disabled={!ready || question.trim().length < 2}>
-              <Icon name={phase === 'idle' ? 'send' : 'refresh'} small />
-              {phase === 'idle' ? a.go : a.again}
+              <Icon name={paragraphs.length ? 'refresh' : 'send'} small />
+              {paragraphs.length ? a.again : a.go}
             </button>
           )}
           {!ready ? <p className="assist-help">{a.needsLibrary}</p> : null}
@@ -728,7 +991,7 @@ function AskPanel({
   );
 }
 
-/** Model text with its [n] markers turned into buttons that bring the cited passage card into view. */
+/** Model text with its [n] markers turned into buttons that bring the cited passage into view. */
 function Cited({
   text,
   count,

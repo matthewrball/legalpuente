@@ -36,7 +36,8 @@ async function sealedCase(code: string, key: PrivateKeyFile, marker: string): Pr
     workUpdatedBy: null,
     hasIdentity: false,
     evidence: [],
-    messages: [],
+    appendsTo: null,
+    additions: [],
   };
 }
 

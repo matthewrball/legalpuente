@@ -1,44 +1,20 @@
 import type { EvidenceItem } from '@legalpuente/schema';
 import { Icon } from '@legalpuente/ui/Icon';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AdminApiError } from '../api';
 import type { OpenedCase } from '../model';
+import { questionsOf } from '../similarity';
 import { useAdmin, useStrings } from '../store';
-import { extensionFor, formatDateTime, humanSize, previewKind, shortHash } from './format';
+import { extensionFor, formatDateTime, formatDuration, humanSize, previewKind, shortHash } from './format';
 import { KIND_ICON, S } from './strings';
 
-interface Opened {
-  url: string;
-  verified: boolean;
-}
+type Phase = { phase: 'idle' } | { phase: 'opening' } | { phase: 'open'; url: string; verified: boolean } | { phase: 'error'; message: string };
 
-type State = { phase: 'idle' } | { phase: 'opening' } | { phase: 'open'; file: Opened } | { phase: 'error'; message: string };
-
-export function EvidencePanel({ item }: { item: OpenedCase }) {
+/** Decrypts one sealed file on demand and keeps its object URL until closed or unmounted. Opening is audited. */
+function useEvidenceFile(item: EvidenceItem) {
+  const { openEvidence } = useAdmin();
   const s = useStrings(S);
-  const evidence = item.testimony.evidence;
-  return (
-    <section className="case-block" aria-labelledby="case-evidence" id="case-sec-evidence">
-      <h2 id="case-evidence" className="case-h2">
-        {s.evidence} <span className="num ink-2 case-count">{evidence.length}</span>
-      </h2>
-      {evidence.length === 0 ? (
-        <p className="case-muted">{s.noEvidence}</p>
-      ) : (
-        <ol className="case-evidence">
-          {evidence.map((e, i) => (
-            <EvidenceRow key={e.id} code={item.code} index={i} item={e} />
-          ))}
-        </ol>
-      )}
-    </section>
-  );
-}
-
-function EvidenceRow({ code, index, item }: { code: string; index: number; item: EvidenceItem }) {
-  const { locale, openEvidence } = useAdmin();
-  const s = useStrings(S);
-  const [state, setState] = useState<State>({ phase: 'idle' });
+  const [state, setState] = useState<Phase>({ phase: 'idle' });
   const urlRef = useRef<string | null>(null);
 
   useEffect(
@@ -54,7 +30,7 @@ function EvidenceRow({ code, index, item }: { code: string; index: number; item:
       const { blob, verified } = await openEvidence(item);
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       urlRef.current = URL.createObjectURL(blob);
-      setState({ phase: 'open', file: { url: urlRef.current, verified } });
+      setState({ phase: 'open', url: urlRef.current, verified });
     } catch (error) {
       const message =
         error instanceof AdminApiError && (error.status === 503 || error.code === 'evidence_storage_unavailable')
@@ -72,18 +48,79 @@ function EvidenceRow({ code, index, item }: { code: string; index: number; item:
     setState({ phase: 'idle' });
   };
 
+  return { state, open, close };
+}
+
+/** Question ref ("D.1") for each recording, so a file in the list says which answer it belongs to. */
+function recordingRefs(item: OpenedCase): Map<string, string> {
+  const questions = questionsOf(item.instrument);
+  const refs = new Map<string, string>();
+  for (const e of item.testimony.evidence) {
+    if (!e.recording) continue;
+    refs.set(e.id, questions.get(e.recording.questionId)?.ref ?? e.recording.questionId);
+  }
+  return refs;
+}
+
+export function EvidencePanel({ item }: { item: OpenedCase }) {
+  const s = useStrings(S);
+  const evidence = item.testimony.evidence;
+  const refs = useMemo(() => recordingRefs(item), [item]);
+  return (
+    <section className="case-panel" aria-labelledby="case-evidence">
+      <h2 id="case-evidence" className="case-h2">
+        {s.evidence} <span className="num case-h2-count">{evidence.length}</span>
+      </h2>
+      {evidence.length === 0 ? (
+        <p className="case-empty-note">
+          <Icon name="paperclip" small />
+          {s.noEvidence}
+        </p>
+      ) : (
+        <ol className="case-files">
+          {evidence.map((e, i) => (
+            <EvidenceRow key={e.id} code={item.code} index={i} item={e} recordingRef={refs.get(e.id)} />
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+function TranscriptionChip({ item }: { item: EvidenceItem }) {
+  const s = useStrings(S);
+  if (!item.recording) return null;
+  return item.recording.transcription === 'pending' ? (
+    <span className="chip case-chip-pending">
+      <Icon name="clock" small />
+      {s.transcriptPending}
+    </span>
+  ) : (
+    <span className="chip">
+      <Icon name="check" small />
+      {s.transcribedOnDevice}
+    </span>
+  );
+}
+
+function EvidenceRow({ code, index, item, recordingRef }: { code: string; index: number; item: EvidenceItem; recordingRef?: string }) {
+  const { locale } = useAdmin();
+  const s = useStrings(S);
+  const { state, open, close } = useEvidenceFile(item);
   const kind = previewKind(item.mimeType);
   const name = `${code}-${index + 1}.${extensionFor(item.mimeType)}`;
+  const title = item.description?.trim() || (recordingRef ? s.recordingFor(recordingRef) : name);
 
   return (
     <li className="case-file">
       <div className="case-file-row">
-        <span className="case-file-icon carbon">
-          <Icon name={KIND_ICON[item.kind]} />
+        <span className="case-file-icon">
+          <Icon name={item.recording ? 'mic' : KIND_ICON[item.kind]} />
         </span>
         <div className="case-file-main">
-          <p className="case-file-desc">{item.description?.trim() || name}</p>
-          <p className="case-file-meta ink-2">
+          <p className="case-file-desc">{title}</p>
+          <p className="case-file-meta">
+            {item.recording ? <span className="num">{formatDuration(item.recording.durationMs)}</span> : null}
             <span className="num">{item.mimeType}</span>
             <span className="num">{humanSize(item.size, locale)}</span>
             {item.fileModifiedAt ? <span className="num">{formatDateTime(item.fileModifiedAt, locale)}</span> : null}
@@ -92,38 +129,92 @@ function EvidenceRow({ code, index, item }: { code: string; index: number; item:
             </span>
           </p>
           <p className="case-file-flags">
-            <span className="chip">
+            <TranscriptionChip item={item} />
+            <span className={item.metadataStripped ? 'chip' : 'chip case-chip-warn'}>
               <Icon name={item.metadataStripped ? 'shield' : 'alert'} small />
               {item.metadataStripped ? s.stripped : s.notStripped}
             </span>
-            {state.phase === 'open' ? (
-              state.file.verified ? (
-                <span className="chip">
-                  <Icon name="check" small />
-                  {s.verified}
-                </span>
-              ) : null
+            {state.phase === 'open' && state.verified ? (
+              <span className="chip">
+                <Icon name="check" small />
+                {s.verified}
+              </span>
             ) : null}
           </p>
         </div>
         <div className="case-file-actions">
           {state.phase === 'open' ? (
             <>
-              <a className="btn btn-line" href={state.file.url} download={name}>
+              <a className="btn btn-line case-btn-sm" href={state.url} download={name}>
                 <Icon name="download" small />
                 {s.download}
               </a>
-              <button type="button" className="btn btn-quiet" onClick={close}>
+              <button type="button" className="btn btn-quiet case-btn-sm" onClick={close}>
                 {s.close}
               </button>
             </>
           ) : (
-            <button type="button" className="btn btn-line" onClick={open} disabled={state.phase === 'opening'}>
-              <Icon name="eye" small />
-              {state.phase === 'opening' ? s.opening : s.open}
+            <button type="button" className="btn btn-line case-btn-sm" onClick={open} disabled={state.phase === 'opening'} aria-busy={state.phase === 'opening'}>
+              <Icon name={item.recording ? 'mic' : 'eye'} small />
+              {state.phase === 'opening' ? s.opening : item.recording ? s.listen : s.open}
             </button>
           )}
         </div>
+      </div>
+      {state.phase === 'error' ? (
+        <p className="case-error case-file-error" role="alert">
+          <Icon name="alert" small />
+          {state.message}
+        </p>
+      ) : null}
+      {state.phase === 'open' ? (
+        <div className="case-preview">
+          {!state.verified ? <Mismatch /> : null}
+          {kind === 'image' ? <img src={state.url} alt={item.description ?? name} /> : null}
+          {kind === 'audio' ? <audio controls src={state.url} autoPlay={Boolean(item.recording)} /> : null}
+          {kind === 'video' ? <video controls src={state.url} /> : null}
+          {kind === 'pdf' ? <iframe src={state.url} title={name} /> : null}
+          {kind === 'none' ? <p className="case-muted">{s.noPreview}</p> : null}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+function Mismatch() {
+  const s = useStrings(S);
+  return (
+    <p className="case-mismatch" role="alert">
+      <Icon name="alert" small />
+      {s.mismatch}
+    </p>
+  );
+}
+
+/** A voice recording next to the answer it belongs to: decrypt and play in place. */
+export function RecordingPlayer({ item }: { item: EvidenceItem }) {
+  const s = useStrings(S);
+  const { state, open, close } = useEvidenceFile(item);
+  return (
+    <div className="case-rec">
+      <div className="case-rec-row">
+        <span className="case-rec-icon" aria-hidden="true">
+          <Icon name="mic" small />
+        </span>
+        <span className="case-rec-label">
+          {s.recording}
+          {item.recording ? <span className="num case-rec-time"> · {formatDuration(item.recording.durationMs)}</span> : null}
+        </span>
+        <TranscriptionChip item={item} />
+        {state.phase === 'open' ? (
+          <button type="button" className="btn btn-quiet case-btn-sm" onClick={close}>
+            {s.close}
+          </button>
+        ) : (
+          <button type="button" className="btn btn-line case-btn-sm" onClick={open} disabled={state.phase === 'opening'} aria-busy={state.phase === 'opening'}>
+            {state.phase === 'opening' ? s.opening : s.listen}
+          </button>
+        )}
       </div>
       {state.phase === 'error' ? (
         <p className="case-error" role="alert">
@@ -132,20 +223,11 @@ function EvidenceRow({ code, index, item }: { code: string; index: number; item:
         </p>
       ) : null}
       {state.phase === 'open' ? (
-        <div className="case-preview">
-          {!state.file.verified ? (
-            <p className="case-mismatch" role="alert">
-              <Icon name="alert" small />
-              {s.mismatch}
-            </p>
-          ) : null}
-          {kind === 'image' ? <img src={state.file.url} alt={item.description ?? name} /> : null}
-          {kind === 'audio' ? <audio controls src={state.file.url} /> : null}
-          {kind === 'video' ? <video controls src={state.file.url} /> : null}
-          {kind === 'pdf' ? <iframe src={state.file.url} title={name} /> : null}
-          {kind === 'none' ? <p className="case-muted">{s.noPreview}</p> : null}
-        </div>
+        <>
+          {!state.verified ? <Mismatch /> : null}
+          <audio className="case-rec-audio" controls autoPlay src={state.url} />
+        </>
       ) : null}
-    </li>
+    </div>
   );
 }

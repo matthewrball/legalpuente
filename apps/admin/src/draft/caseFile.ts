@@ -54,6 +54,8 @@ export interface AccountEntry {
   kind: 'narrative' | 'fact' | 'declined';
   text: string;
   dictated: boolean;
+  /** Answered by a voice recording that still awaits transcription; `text` may be empty. */
+  pending: boolean;
 }
 
 export interface AccountSection {
@@ -84,6 +86,8 @@ export interface EvidenceFile {
   description: string;
   sha256: string;
   metadataStripped: boolean;
+  /** Voice recording made in the app whose transcription is still pending. */
+  pendingTranscript: boolean;
   modifiedAt: string | null;
 }
 
@@ -202,6 +206,14 @@ export const MECHANISM_CONSENT: Readonly<Record<InstrumentId, Readonly<Record<st
     'Grupo de Trabajo del Protocolo de San Salvador (GTPSS)': ['pss_working_group'],
     'Relatorías de la ONU (alimentación, salud, educación, vivienda, pobreza extrema)': ['un_special_rapporteurs'],
   },
+  religion: {
+    'Relator Especial de la ONU sobre la libertad de religión o de creencias': ['un_sr_religion'],
+    'Comisión Interamericana de Derechos Humanos': ['iachr'],
+    'Comité de Derechos Humanos (ONU)': ['un_mechanisms'],
+    'Grupo de Trabajo sobre la Detención Arbitraria (ONU)': ['un_mechanisms'],
+    'Grupo de Expertos en Derechos Humanos sobre Nicaragua (ONU)': ['un_mechanisms'],
+    'USCIRF (Estados Unidos)': ['uscirf'],
+  },
 };
 
 /** Choice questions that name who acted (forces, institutions, armed presence). */
@@ -263,7 +275,7 @@ const T = {
     files: (n: number) => (n === 1 ? '1 archivo' : `${n} archivos`),
     row: (noun: string, n: number) => `${noun} ${n}`,
     declined: { dont_know: 'No sabe', dont_remember: 'No recuerda', prefer_not: 'Prefiere no responder' },
-    channels: { in_app: 'En la aplicación', push: 'Notificaciones', email: 'Correo', signal: 'Signal', whatsapp: 'WhatsApp' },
+    channels: { in_app: 'En la aplicación', push: 'Notificaciones', email: 'Correo', signal: 'Signal', whatsapp: 'WhatsApp', sms: 'SMS' },
     languages: { es: 'Español', en: 'Inglés' },
     kinds: { image: 'Imagen', video: 'Video', audio: 'Audio', document: 'Documento', other: 'Otro' },
     statuses: {
@@ -278,6 +290,10 @@ const T = {
     gapIntro:
       'Gracias por su relato. Para avanzar con su caso nos ayudaría saber un poco más sobre lo siguiente, solo si puede y quiere contarlo:',
     gapMore: (n: number) => `…y ${n === 1 ? 'una pregunta más' : `${n} preguntas más`}.`,
+    appendsTo: 'Agrega información al caso',
+    additions: 'Información agregada después',
+    pendingTranscript: 'Grabación de voz: transcripción pendiente',
+    recordingFor: (ref: string) => `Grabación de voz que responde ${ref}`,
   },
   en: {
     category: 'Category',
@@ -300,7 +316,7 @@ const T = {
     files: (n: number) => (n === 1 ? '1 file' : `${n} files`),
     row: (noun: string, n: number) => `${noun} ${n}`,
     declined: { dont_know: 'Does not know', dont_remember: 'Does not remember', prefer_not: 'Prefers not to answer' },
-    channels: { in_app: 'In the app', push: 'Notifications', email: 'Email', signal: 'Signal', whatsapp: 'WhatsApp' },
+    channels: { in_app: 'In the app', push: 'Notifications', email: 'Email', signal: 'Signal', whatsapp: 'WhatsApp', sms: 'SMS' },
     languages: { es: 'Spanish', en: 'English' },
     kinds: { image: 'Image', video: 'Video', audio: 'Audio', document: 'Document', other: 'Other' },
     statuses: {
@@ -315,6 +331,10 @@ const T = {
     gapIntro:
       'Thank you for your account. To move your case forward it would help to know a little more about the following, only if you can and want to share it:',
     gapMore: (n: number) => `…and ${n === 1 ? 'one more question' : `${n} more questions`}.`,
+    appendsTo: 'Adds information to case',
+    additions: 'Information added later',
+    pendingTranscript: 'Voice recording: transcription pending',
+    recordingFor: (ref: string) => `Voice recording answering ${ref}`,
   },
 } satisfies Record<
   Locale,
@@ -380,7 +400,7 @@ export function answerText(question: Question, answer: Answer | undefined, local
   if (!answer) return null;
   switch (answer.kind) {
     case 'text':
-      return answer.text.trim() || null;
+      return answer.text.trim() || (answer.transcriptPending ? T[locale].pendingTranscript : null);
     case 'date':
       return answer.exact ? formatDay(answer.exact, locale) : answer.approx?.trim() || null;
     case 'number': {
@@ -489,6 +509,8 @@ export function buildCaseFile(item: OpenedCase, locale: Locale): CaseFile {
     { label: t.evidenceCount, value: t.files(testimony.evidence.length) },
   ];
   if (item.work.groups.length) facts.push({ label: t.groups, value: item.work.groups.join(', ') });
+  if (record.appendsTo) facts.push({ label: t.appendsTo, value: record.appendsTo });
+  if (record.additions.length) facts.push({ label: t.additions, value: record.additions.join(', ') });
 
   /* (b) Consent */
   const consentRows: ConsentRow[] = instrument.consent.map((c) => ({
@@ -543,12 +565,18 @@ export function buildCaseFile(item: OpenedCase, locale: Locale): CaseFile {
     let entry: AccountEntry | null = null;
     const prompt = tr(question.prompt, locale);
     if (answer.kind === 'declined') {
-      entry = { ref: question.ref, prompt, kind: 'declined', text: t.declined[answer.reason], dictated: false };
+      entry = { ref: question.ref, prompt, kind: 'declined', text: t.declined[answer.reason], dictated: false, pending: false };
     } else if (answer.kind === 'text' && question.input === 'longText') {
-      if (answer.text.trim()) entry = { ref: question.ref, prompt, kind: 'narrative', text: answer.text.trim(), dictated: answer.dictated === true };
+      const pending = answer.transcriptPending === true;
+      if (answer.text.trim() || pending) {
+        entry = { ref: question.ref, prompt, kind: 'narrative', text: answer.text.trim(), dictated: answer.dictated === true, pending };
+      }
     } else {
-      const text = answerText(question, answer, locale);
-      if (text) entry = { ref: question.ref, prompt, kind: 'fact', text, dictated: answer.kind === 'text' && answer.dictated === true };
+      const pending = answer.kind === 'text' && answer.transcriptPending === true;
+      const text = pending && answer.kind === 'text' && !answer.text.trim() ? '' : answerText(question, answer, locale);
+      if (text || pending) {
+        entry = { ref: question.ref, prompt, kind: 'fact', text: text ?? '', dictated: answer.kind === 'text' && answer.dictated === true, pending };
+      }
     }
     if (!entry) continue;
     const last = account.at(-1);
@@ -576,13 +604,16 @@ export function buildCaseFile(item: OpenedCase, locale: Locale): CaseFile {
   }
 
   /* (f) Evidence matrix */
+  const refOf = new Map(instrument.sections.flatMap((s) => s.questions.map((q) => [q.id, q.ref] as const)));
   const files: EvidenceFile[] = testimony.evidence.map((e) => ({
     kind: t.kinds[e.kind],
     mimeType: e.mimeType,
     size: humanSize(e.size, locale),
-    description: e.description?.trim() ?? '',
+    description:
+      e.description?.trim() || (e.recording ? t.recordingFor(refOf.get(e.recording.questionId) ?? e.recording.questionId) : ''),
     sha256: e.sha256.slice(0, 12),
     metadataStripped: e.metadataStripped,
+    pendingTranscript: e.recording?.transcription === 'pending',
     modifiedAt: e.fileModifiedAt ? formatDateTime(e.fileModifiedAt, locale) : null,
   }));
   const legal: LegalSectionStatus[] = [];
@@ -838,6 +869,8 @@ export const CASE_FILE_STRINGS = {
     noChronology: 'No hay fechas en las respuestas.',
     noAccount: 'La persona no dejó respuestas.',
     dictated: 'dictado',
+    pending: 'transcripción pendiente',
+    pendingEmpty: 'Respondió con una grabación de voz que todavía no se ha transcrito.',
     noPeople: 'No hay personas ni instituciones registradas.',
     files: 'Archivos adjuntos',
     noFiles: 'No se adjuntaron archivos.',
@@ -897,6 +930,8 @@ export const CASE_FILE_STRINGS = {
     noChronology: 'There are no dates in the answers.',
     noAccount: 'The person left no answers.',
     dictated: 'dictated',
+    pending: 'transcription pending',
+    pendingEmpty: 'Answered with a voice recording that has not been transcribed yet.',
     noPeople: 'No people or institutions recorded.',
     files: 'Attached files',
     noFiles: 'No files were attached.',
@@ -987,10 +1022,12 @@ export function caseFileToMarkdown(file: CaseFile, locale: Locale, library: read
   for (const s of file.account) {
     out.push(`### ${s.id}. ${s.title}`, '');
     for (const e of s.entries) {
+      const tags = [e.dictated ? m.dictated : '', e.pending ? m.pending : ''].filter(Boolean).map((tag) => ` _(${tag})_`).join('');
+      const text = e.text || m.pendingEmpty;
       if (e.kind === 'narrative') {
-        out.push(`**${e.ref}** ${e.prompt}${e.dictated ? ` _(${m.dictated})_` : ''}`, '', quote(e.text), '');
+        out.push(`**${e.ref}** ${e.prompt}${tags}`, '', quote(text), '');
       } else {
-        out.push(`- **${e.ref}** ${e.prompt}: ${e.kind === 'declined' ? `_${e.text}_` : e.text}`, '');
+        out.push(`- **${e.ref}** ${e.prompt}${tags}: ${e.kind === 'declined' || !e.text ? `_${text}_` : text}`, '');
       }
     }
   }
@@ -1009,7 +1046,7 @@ export function caseFileToMarkdown(file: CaseFile, locale: Locale, library: read
         [m.kind, m.description, m.size, m.hash, m.stripped, m.modified],
         file.evidence.files.map((f) => [
           `${f.kind} (${f.mimeType})`,
-          f.description || m.none,
+          [f.description || m.none, f.pendingTranscript ? m.pending : ''].filter(Boolean).join('; '),
           f.size,
           f.sha256,
           f.metadataStripped ? m.strippedYes : m.strippedNo,

@@ -27,7 +27,8 @@ export function makeCase(
       workUpdatedBy: null,
       hasIdentity: false,
       evidence: [],
-      messages: [],
+      appendsTo: null,
+      additions: [],
     },
     testimony: {
       instrumentId,

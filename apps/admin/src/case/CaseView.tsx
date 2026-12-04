@@ -1,15 +1,17 @@
-import type { Answer, Answers } from '@legalpuente/schema';
+import type { Answer, Answers, EvidenceItem } from '@legalpuente/schema';
 import { Icon } from '@legalpuente/ui/Icon';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { OpenedCase } from '../model';
+import { similarCases } from '../similarity';
 import { useAdmin, useStrings } from '../store';
 import { AnswersPanel } from './Answers';
-import { AuditPanel } from './Audit';
-import { ConsentPanel } from './Consent';
-import { DecisionPanel } from './Decision';
+import { AuditPanel, useAuditLog } from './Audit';
+import { ConsentPanel, RevealDialog, useIdentityReveal } from './Consent';
 import { EvidencePanel } from './Evidence';
 import { appendNote, formatDateTime } from './format';
-import { CaseHeader } from './Header';
+import { confirmLeave, setCaseDirty } from './guard';
+import { CaseHeader, panelId, tabId, type CaseTab } from './Header';
+import { CaseRail } from './Rail';
 import { RelatedPanel } from './Related';
 import { S } from './strings';
 import './case.css';
@@ -19,21 +21,56 @@ interface Draft {
   notes: string;
 }
 
-const NAV = ['decision', 'answers', 'consent', 'evidence', 'related', 'audit'] as const;
+/** The tab stays put while moving between cases, so a triage pass over Pruebas stays on Pruebas. */
+let lastTab: CaseTab = 'answers';
 
 export function CaseView({ item, onSelect, onOpenDraft }: { item: OpenedCase; onSelect(code: string): void; onOpenDraft(): void }) {
-  const { locale, session, saveWork } = useAdmin();
+  const { locale, cases, session, saveWork } = useAdmin();
   const s = useStrings(S);
   const notesId = useId();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [tab, setTabState] = useState<CaseTab>(lastTab);
   const [draft, setDraft] = useState<Draft>(() => ({ staffAnswers: item.work.staffAnswers, notes: item.work.notes }));
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const email = session.state === 'ready' ? session.email : '';
 
-  const dirty =
-    draft.notes !== item.work.notes || JSON.stringify(draft.staffAnswers) !== JSON.stringify(item.work.staffAnswers);
+  const setTab = useCallback((next: CaseTab) => {
+    lastTab = next;
+    setTabState(next);
+  }, []);
+
+  const audit = useAuditLog(item);
+  const showIdentity = () => {
+    setTab('consent');
+    scrollRef.current?.scrollTo({ top: 0 });
+  };
+  const identity = useIdentityReveal(item, () => {
+    showIdentity();
+    audit.reload();
+  });
+  const related = useMemo(() => similarCases(item, cases, 5), [item, cases]);
+  const recordings = useMemo(() => {
+    const byQuestion = new Map<string, EvidenceItem[]>();
+    for (const e of item.testimony.evidence) {
+      if (!e.recording) continue;
+      const list = byQuestion.get(e.recording.questionId) ?? [];
+      list.push(e);
+      byQuestion.set(e.recording.questionId, list);
+    }
+    return byQuestion;
+  }, [item.testimony.evidence]);
+
+  const notesDirty = draft.notes !== item.work.notes;
+  const answersDirty = JSON.stringify(draft.staffAnswers) !== JSON.stringify(item.work.staffAnswers);
+  const dirty = notesDirty || answersDirty;
+  const unsaved = useMemo(
+    () => new Set<CaseTab>([...(answersDirty ? (['answers'] as const) : []), ...(notesDirty ? (['notes'] as const) : [])]),
+    [answersDirty, notesDirty],
+  );
 
   useEffect(() => {
+    setCaseDirty(dirty);
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => {
       e.preventDefault();
@@ -42,6 +79,11 @@ export function CaseView({ item, onSelect, onOpenDraft }: { item: OpenedCase; on
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
+  useEffect(() => () => setCaseDirty(false), []);
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [tab]);
 
   const setStaff = useCallback((id: string, answer: Answer | undefined) => {
     setDraft((d) => {
@@ -53,6 +95,7 @@ export function CaseView({ item, onSelect, onOpenDraft }: { item: OpenedCase; on
   }, []);
 
   const save = async () => {
+    if (!dirty || saving) return;
     setSaving(true);
     setSaveError(false);
     try {
@@ -63,6 +106,25 @@ export function CaseView({ item, onSelect, onOpenDraft }: { item: OpenedCase; on
       setSaving(false);
     }
   };
+  const saveRef = useRef(save);
+  saveRef.current = save;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void saveRef.current();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+
+  const discard = () => {
+    if (!window.confirm(s.discardConfirm)) return;
+    setDraft({ staffAnswers: item.work.staffAnswers, notes: item.work.notes });
+    setSaveError(false);
+  };
 
   const addNote = async (label: string, text: string) => {
     const entry = { at: new Date(), email, label, text };
@@ -71,80 +133,119 @@ export function CaseView({ item, onSelect, onOpenDraft }: { item: OpenedCase; on
   };
 
   const select = (code: string) => {
-    if (code === item.code) return;
-    if (dirty && !window.confirm(s.leaveUnsaved)) return;
+    if (code === item.code || !confirmLeave(locale)) return;
+    setCaseDirty(false);
     onSelect(code);
   };
 
   return (
-    <article className="coupon case" aria-label={item.code}>
-      <nav className="case-nav" aria-label={s.nav}>
-        {NAV.map((k) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => document.getElementById(`case-sec-${k}`)?.scrollIntoView({ block: 'start' })}
-          >
-            {s.navItems[k]}
-          </button>
-        ))}
-      </nav>
-      <div className="case-body">
-        <CaseHeader item={item} onOpenDraft={onOpenDraft} />
-        <div className="perf" />
-        <DecisionPanel item={item} appendNote={addNote} />
-        <div className="perf" />
-        <AnswersPanel
-          instrument={item.instrument}
-          answers={item.testimony.answers}
-          staff={draft.staffAnswers}
-          onStaffChange={setStaff}
+    <div className="case-frame">
+      <article className="case" aria-label={item.code} data-urgent={item.testimony.urgent || undefined}>
+        <CaseHeader
+          item={item}
+          tab={tab}
+          counts={{ evidence: item.testimony.evidence.length, related: related.length }}
+          unsaved={unsaved}
+          onTab={setTab}
+          onOpenDraft={onOpenDraft}
         />
-        <section className="case-block case-notes" aria-labelledby={`${notesId}-h`}>
-          <h2 id={`${notesId}-h`} className="case-h2">
-            <label htmlFor={notesId}>{s.notes}</label>
-          </h2>
-          <p className="help">{s.notesHelp}</p>
-          <textarea
-            id={notesId}
-            className="field field-ruled"
-            maxLength={20_000}
-            value={draft.notes}
-            onChange={(e) => setDraft((d) => ({ ...d, notes: e.target.value }))}
-          />
-        </section>
-        <div className="perf" />
-        <ConsentPanel item={item} />
-        <div className="perf" />
-        <EvidencePanel item={item} />
-        <div className="perf" />
-        <RelatedPanel item={item} onSelect={select} />
-        <div className="perf" />
-        <AuditPanel code={item.code} />
+        <div className="case-tear" aria-hidden="true" />
+        <CaseRail item={item} related={related} identity={identity} audit={audit} appendNote={addNote} onSelect={select} onTab={setTab} onShowIdentity={showIdentity} />
+        <div className="case-scroll" ref={scrollRef} role="tabpanel" id={panelId(tab)} aria-labelledby={tabId(tab)} tabIndex={0}>
+          <div className="case-content">
+            {tab === 'answers' ? (
+              <AnswersPanel
+                instrument={item.instrument}
+                answers={item.testimony.answers}
+                staff={draft.staffAnswers}
+                recordings={recordings}
+                onStaffChange={setStaff}
+              />
+            ) : null}
+            {tab === 'notes' ? (
+              <section className="case-panel" aria-labelledby={`${notesId}-h`}>
+                <h2 id={`${notesId}-h`} className="case-h2">
+                  <label htmlFor={notesId}>{s.notes}</label>
+                </h2>
+                <p className="help case-help">{s.notesHelp}</p>
+                <textarea
+                  id={notesId}
+                  className="field field-ruled case-notes"
+                  maxLength={20_000}
+                  value={draft.notes}
+                  onChange={(e) => setDraft((d) => ({ ...d, notes: e.target.value }))}
+                />
+              </section>
+            ) : null}
+            {tab === 'consent' ? <ConsentPanel item={item} identity={identity} /> : null}
+            {tab === 'evidence' ? <EvidencePanel item={item} /> : null}
+            {tab === 'related' ? <RelatedPanel item={item} related={related} onSelect={select} /> : null}
+            {tab === 'audit' ? <AuditPanel state={audit.state} reload={audit.reload} /> : null}
+          </div>
+        </div>
+        <div className="case-savebar" data-dirty={dirty || saveError || undefined}>
+          <p className="case-save-state" role="status">
+            {saveError ? (
+              <span className="case-error">
+                <Icon name="alert" small />
+                {s.error}
+              </span>
+            ) : dirty ? (
+              <span className="case-dirty">
+                <span className="case-dot" aria-hidden="true" />
+                {s.unsaved}
+              </span>
+            ) : item.record.workUpdatedAt && item.record.workUpdatedBy ? (
+              <span>{s.savedBy(item.record.workUpdatedBy, formatDateTime(item.record.workUpdatedAt, locale))}</span>
+            ) : (
+              <span>{s.neverSaved}</span>
+            )}
+          </p>
+          {dirty ? (
+            <div className="case-save-actions">
+              <button type="button" className="btn btn-quiet case-btn-sm" onClick={discard} disabled={saving}>
+                {s.discard}
+              </button>
+              <button
+                type="button"
+                className="btn case-btn-sm case-btn-strong"
+                onClick={() => void save()}
+                disabled={saving}
+                aria-busy={saving}
+                aria-keyshortcuts="Control+S Meta+S"
+                title={s.saveShortcut}
+              >
+                <Icon name={saving ? 'clock' : 'check'} small />
+                {saving ? s.saving : s.save}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      </article>
+      <RevealDialog identity={identity} />
+    </div>
+  );
+}
+
+/** The desk with no case open: an empty sheet outline, and the keys that move through the list. */
+export function NoCase({ missing }: { missing: boolean }) {
+  const s = useStrings(S);
+  return (
+    <div className="case-frame">
+      <div className="case-none" role="status">
+        <span className="case-none-icon" aria-hidden="true">
+          <Icon name={missing ? 'alert' : 'inbox'} />
+        </span>
+        <h1 className="case-none-title">{missing ? s.missingCase : s.noCase}</h1>
+        <p className="case-none-help">{missing ? s.missingHelp : s.noCaseHelp}</p>
+        {missing ? null : (
+          <p className="case-none-keys" aria-hidden="true">
+            <kbd>J</kbd>
+            <kbd>K</kbd>
+            <kbd>/</kbd>
+          </p>
+        )}
       </div>
-      <div className="case-savebar" data-dirty={dirty || undefined}>
-        <p className="case-save-state" role="status">
-          {saveError ? (
-            <span className="case-error">
-              <Icon name="alert" small />
-              {s.error}
-            </span>
-          ) : dirty ? (
-            <span className="case-dirty">
-              <span className="case-dot" aria-hidden="true" />
-              {s.unsaved}
-            </span>
-          ) : item.record.workUpdatedAt && item.record.workUpdatedBy ? (
-            <span className="ink-2">{s.savedBy(item.record.workUpdatedBy, formatDateTime(item.record.workUpdatedAt, locale))}</span>
-          ) : (
-            <span className="ink-2">{s.neverSaved}</span>
-          )}
-        </p>
-        <button type="button" className="btn btn-line" onClick={save} disabled={!dirty || saving}>
-          <Icon name={saving ? 'clock' : 'check'} small />
-          {saving ? s.saving : s.save}
-        </button>
-      </div>
-    </article>
+    </div>
   );
 }

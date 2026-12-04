@@ -1,23 +1,26 @@
 import { tr } from '@legalpuente/schema';
 import { Icon } from '@legalpuente/ui/Icon';
-import { useId, useMemo, useState } from 'react';
+import { useId, useState } from 'react';
 import type { OpenedCase } from '../model';
-import { similarCases } from '../similarity';
+import type { SimilarCase } from '../similarity';
 import { useAdmin, useStrings } from '../store';
 import { withGroup } from './format';
 import { S, STATUS_LABEL } from './strings';
 
-export function RelatedPanel({ item, onSelect }: { item: OpenedCase; onSelect(code: string): void }) {
-  const { cases } = useAdmin();
+const percent = (score: number) => Math.round(Math.max(0, Math.min(1, score)) * 100);
+
+export function RelatedPanel({ item, related, onSelect }: { item: OpenedCase; related: readonly SimilarCase[]; onSelect(code: string): void }) {
   const s = useStrings(S);
-  const related = useMemo(() => similarCases(item, cases, 5), [item, cases]);
   return (
-    <section className="case-block" aria-labelledby="case-related" id="case-sec-related">
+    <section className="case-panel" aria-labelledby="case-related">
       <h2 id="case-related" className="case-h2">
-        {s.related}
+        {s.related} <span className="num case-h2-count">{related.length}</span>
       </h2>
       {related.length === 0 ? (
-        <p className="case-muted">{s.noRelated}</p>
+        <p className="case-empty-note">
+          <Icon name="link" small />
+          {s.noRelated}
+        </p>
       ) : (
         <ol className="case-related">
           {related.map((r) => (
@@ -26,6 +29,35 @@ export function RelatedPanel({ item, onSelect }: { item: OpenedCase; onSelect(co
         </ol>
       )}
     </section>
+  );
+}
+
+const SUMMARY = 3;
+
+/** The closest few related cases, for the stub rail. */
+export function RelatedSummary({ related, onSelect, onShowAll }: { related: readonly SimilarCase[]; onSelect(code: string): void; onShowAll(): void }) {
+  const { locale } = useAdmin();
+  const s = useStrings(S);
+  if (related.length === 0) return <p className="rail-muted">{s.noRelated}</p>;
+  return (
+    <>
+      <ul className="rail-links">
+        {related.slice(0, SUMMARY).map((r) => (
+          <li key={r.item.code}>
+            <button type="button" className="rail-case" onClick={() => onSelect(r.item.code)}>
+              <span className="rail-case-code num">{r.item.code}</span>
+              <span className="rail-case-label">{tr(r.item.category?.label ?? r.item.instrument.title, locale)}</span>
+              <span className="rail-case-score num" title={s.similarity}>
+                {percent(r.score)}%
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button type="button" className="case-link" onClick={onShowAll}>
+        {s.seeAll} <span className="num">({related.length})</span>
+      </button>
+    </>
   );
 }
 
@@ -51,7 +83,7 @@ function RelatedRow({
   const [done, setDone] = useState<string | null>(null);
   const inputId = useId();
   const listId = useId();
-  const pct = Math.round(Math.max(0, Math.min(1, score)) * 100);
+  const pct = percent(score);
   const suggestions = [...other.work.groups.filter((g) => !item.work.groups.includes(g)), ...item.work.groups.filter((g) => !other.work.groups.includes(g))];
   const shared = item.work.groups.filter((g) => other.work.groups.includes(g));
 
@@ -105,7 +137,7 @@ function RelatedRow({
         {!grouping ? (
           <button
             type="button"
-            className="btn btn-quiet case-rel-group"
+            className="btn btn-quiet case-btn-sm case-rel-group"
             onClick={() => {
               setGrouping(true);
               setName(suggestions[0] ?? '');
@@ -149,10 +181,10 @@ function RelatedRow({
               <option key={g} value={g} />
             ))}
           </datalist>
-          <button type="submit" className="btn btn-line" disabled={busy || !name.trim()}>
+          <button type="submit" className="btn btn-line case-btn-sm" disabled={busy || !name.trim()}>
             {busy ? s.saving : s.groupGo}
           </button>
-          <button type="button" className="btn btn-quiet" onClick={() => setGrouping(false)} disabled={busy}>
+          <button type="button" className="btn btn-quiet case-btn-sm" onClick={() => setGrouping(false)} disabled={busy}>
             {s.cancel}
           </button>
         </form>

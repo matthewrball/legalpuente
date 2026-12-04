@@ -1,10 +1,10 @@
 import type { AuditEntry, CaseStatusValue, ContactChannel, EvidenceItem, QuestionTag } from '@legalpuente/schema';
 
 const es = {
-  nav: 'Secciones del caso',
-  navItems: {
-    decision: 'Decisión',
+  tabs: 'Secciones del caso',
+  tab: {
     answers: 'Relato',
+    notes: 'Notas',
     consent: 'Consentimiento',
     evidence: 'Pruebas',
     related: 'Relacionados',
@@ -13,20 +13,25 @@ const es = {
   copy: 'Copiar código',
   copied: 'Copiado',
   received: 'Recibido',
+  version: (v: string) => `versión ${v}`,
   status: 'Estado',
+  statusSince: (at: string) => `desde ${at}`,
   urgent: 'Urgente: dice que su vida o seguridad corre peligro ahora',
   urgentShort: 'Urgente',
   contact: 'Cómo quiere que le contacten',
   noContact: 'No eligió ningún canal',
   groups: 'Grupos',
-  groupsHelp: 'Agrupe casos relacionados (p. ej. «El Chipote, 2018»).',
-  addGroup: 'Añadir grupo',
+  addGroup: 'Añadir',
   groupPlaceholder: 'Nombre del grupo',
   removeGroup: (g: string) => `Quitar del grupo ${g}`,
   noGroups: 'Sin grupos',
   draft: 'Borrador del expediente',
   saving: 'Guardando…',
   error: 'No se pudo guardar. Revise la conexión e inténtelo de nuevo.',
+
+  rail: 'Ficha del caso',
+  railMore: 'Más datos del caso',
+  railLess: 'Menos datos del caso',
 
   decision: 'Decisión',
   approve: 'Aprobar para informe',
@@ -37,23 +42,23 @@ const es = {
   reasonRequired: 'Escriba el motivo.',
   approvedNote: 'Aprobado para informe',
   rejectedNote: 'Rechazado',
-  statusNote: (label: string) => `Estado cambiado a «${label}»`,
   confirmApprove: 'Confirmar aprobación',
   confirmReject: 'Confirmar rechazo',
   cancel: 'Cancelar',
-  messageOptional: 'Mensaje para la persona (opcional)',
-  messageWarning:
-    'Este mensaje aparecerá en el teléfono de la persona. Nunca incluya nombres, lugares precisos ni otros datos que la identifiquen.',
   changeStatus: 'Cambiar estado',
-  newStatus: 'Nuevo estado',
   apply: 'Aplicar',
-  sameStatus: 'El caso ya tiene ese estado.',
-  sendMessage: 'Enviar mensaje',
-  messages: 'Mensajes enviados',
-  noMessages: 'Todavía no se le ha enviado ningún mensaje.',
+  statusInternal: 'Uso interno del equipo: la persona no ve el estado.',
+  statusError: 'No se pudo cambiar el estado. Revise la conexión e inténtelo de nuevo.',
+
+  additions: 'Información añadida',
+  appendsTo: 'Este envío añade información al caso',
+  addedLater: (n: number) => (n === 1 ? 'Se añadió información en otro envío' : `Se añadió información en ${n} envíos`),
+  additionsHelp: 'Añadido por la persona con su número de confirmación.',
+  openCase: (code: string) => `Abrir el caso ${code}`,
 
   answers: 'Relato',
   onlyAnswered: 'Solo respondidas',
+  jumpTo: 'Ir a la sección',
   answeredOf: (a: number, t: number) => `${a} de ${t} respondidas`,
   staffSection: 'Uso interno del equipo',
   staffQuestion: 'Interno',
@@ -68,20 +73,34 @@ const es = {
   choose: 'Elija…',
   clear: 'Borrar respuesta',
   notes: 'Notas del caso',
-  notesHelp: 'Solo para el equipo. Se guardan cifradas.',
+  notesHelp: 'Solo para el equipo. Se guardan cifradas. Las aprobaciones y los rechazos se anotan aquí con fecha y correo.',
   save: 'Guardar trabajo',
+  saveShortcut: 'Guardar trabajo (Ctrl+S)',
+  discard: 'Descartar',
+  discardConfirm: '¿Descartar los cambios sin guardar de este caso?',
   unsaved: 'Cambios sin guardar',
   savedBy: (email: string, at: string) => `Guardado por ${email}, ${at}`,
   neverSaved: 'Aún no se ha guardado trabajo en este caso.',
   leaveUnsaved: 'Hay cambios sin guardar en este caso. ¿Salir sin guardar?',
+
+  recording: 'Grabación de voz',
+  recordingFor: (ref: string) => `Grabación de voz · respuesta a ${ref}`,
+  listen: 'Escuchar',
+  transcriptPending: 'Transcripción pendiente',
+  transcribedOnDevice: 'Transcrita en el teléfono',
+  noTranscript: 'Todavía no hay texto: escuche la grabación.',
 
   consent: 'Consentimiento e identidad',
   consentItem: 'Autorización',
   granted: 'Sí',
   denied: 'No',
   signature: 'Firma',
-  signedHidden: 'Firmado — nombre oculto',
+  signedHidden: 'Firmado, nombre oculto',
   signedBy: (name: string, at: string) => `Firmado por ${name}, ${at}`,
+  identity: 'Identidad',
+  hasIdentity: 'Dejó una hoja de identidad cifrada.',
+  identityRevealed: 'Identidad revelada en esta pestaña.',
+  seeIdentity: 'Ver identidad',
   reveal: 'Revelar identidad',
   revealNeedsKey:
     'Para revelar la identidad necesita acceso a Identidades. Pida a alguien del equipo que lo tenga que se lo dé (Equipo) y vuelva a desbloquear.',
@@ -115,6 +134,7 @@ const es = {
 
   related: 'Casos relacionados',
   noRelated: 'No hay casos parecidos en la lista.',
+  seeAll: 'Ver todos',
   similarity: 'Similitud',
   group: 'Agrupar',
   groupTitle: (code: string) => `Agrupar con ${code}`,
@@ -123,21 +143,29 @@ const es = {
   grouped: (g: string) => `Agrupados en «${g}»`,
 
   audit: 'Registro de accesos',
+  activity: 'Actividad reciente',
+  fullLog: 'Ver registro completo',
   auditLoading: 'Cargando registro…',
   auditEmpty: 'No hay entradas.',
   auditError: 'No se pudo cargar el registro.',
+  retry: 'Reintentar',
   when: 'Cuándo',
   who: 'Quién',
   what: 'Qué',
+
+  noCase: 'Elija un caso de la lista',
+  noCaseHelp: 'Muévase por la lista con J y K, o con las flechas. Pulse / para buscar.',
+  missingCase: 'Este caso no está en la lista',
+  missingHelp: 'Puede que esté sellado con otra llave o que ya no exista.',
 };
 
 type CaseStrings = typeof es;
 
 const en: CaseStrings = {
-  nav: 'Case sections',
-  navItems: {
-    decision: 'Decision',
+  tabs: 'Case sections',
+  tab: {
     answers: 'Account',
+    notes: 'Notes',
     consent: 'Consent',
     evidence: 'Evidence',
     related: 'Related',
@@ -146,20 +174,25 @@ const en: CaseStrings = {
   copy: 'Copy code',
   copied: 'Copied',
   received: 'Received',
+  version: (v: string) => `version ${v}`,
   status: 'Status',
+  statusSince: (at: string) => `since ${at}`,
   urgent: 'Urgent: says their life or safety is in danger now',
   urgentShort: 'Urgent',
   contact: 'How they want to be contacted',
   noContact: 'No channel chosen',
   groups: 'Groups',
-  groupsHelp: 'Group related cases (e.g. “El Chipote, 2018”).',
-  addGroup: 'Add group',
+  addGroup: 'Add',
   groupPlaceholder: 'Group name',
   removeGroup: (g: string) => `Remove from group ${g}`,
   noGroups: 'No groups',
   draft: 'Draft case file',
   saving: 'Saving…',
   error: 'Could not save. Check the connection and try again.',
+
+  rail: 'Case stub',
+  railMore: 'More case details',
+  railLess: 'Fewer case details',
 
   decision: 'Decision',
   approve: 'Approve for report',
@@ -170,23 +203,23 @@ const en: CaseStrings = {
   reasonRequired: 'Write the reason.',
   approvedNote: 'Approved for report',
   rejectedNote: 'Rejected',
-  statusNote: (label: string) => `Status changed to “${label}”`,
   confirmApprove: 'Confirm approval',
   confirmReject: 'Confirm rejection',
   cancel: 'Cancel',
-  messageOptional: 'Message to the person (optional)',
-  messageWarning:
-    'This message will appear on the person’s phone. Never include names, precise places or other details that identify them.',
   changeStatus: 'Change status',
-  newStatus: 'New status',
   apply: 'Apply',
-  sameStatus: 'The case already has that status.',
-  sendMessage: 'Send message',
-  messages: 'Messages sent',
-  noMessages: 'No message has been sent yet.',
+  statusInternal: 'Team workflow only: the person does not see the status.',
+  statusError: 'Could not change the status. Check the connection and try again.',
+
+  additions: 'Added information',
+  appendsTo: 'This submission adds information to case',
+  addedLater: (n: number) => (n === 1 ? 'Information was added in another submission' : `Information was added in ${n} submissions`),
+  additionsHelp: 'Added by the person with their confirmation number.',
+  openCase: (code: string) => `Open case ${code}`,
 
   answers: 'Account',
   onlyAnswered: 'Answered only',
+  jumpTo: 'Go to section',
   answeredOf: (a: number, t: number) => `${a} of ${t} answered`,
   staffSection: 'Team use only',
   staffQuestion: 'Internal',
@@ -201,20 +234,34 @@ const en: CaseStrings = {
   choose: 'Choose…',
   clear: 'Clear answer',
   notes: 'Case notes',
-  notesHelp: 'Team only. Stored encrypted.',
+  notesHelp: 'Team only. Stored encrypted. Approvals and rejections are noted here with the date and email.',
   save: 'Save work',
+  saveShortcut: 'Save work (Ctrl+S)',
+  discard: 'Discard',
+  discardConfirm: 'Discard the unsaved changes on this case?',
   unsaved: 'Unsaved changes',
   savedBy: (email: string, at: string) => `Saved by ${email}, ${at}`,
   neverSaved: 'No work has been saved on this case yet.',
   leaveUnsaved: 'This case has unsaved changes. Leave without saving?',
+
+  recording: 'Voice recording',
+  recordingFor: (ref: string) => `Voice recording · answer to ${ref}`,
+  listen: 'Listen',
+  transcriptPending: 'Transcript pending',
+  transcribedOnDevice: 'Transcribed on the phone',
+  noTranscript: 'No text yet: listen to the recording.',
 
   consent: 'Consent and identity',
   consentItem: 'Authorization',
   granted: 'Yes',
   denied: 'No',
   signature: 'Signature',
-  signedHidden: 'Signed — name hidden',
+  signedHidden: 'Signed, name hidden',
   signedBy: (name: string, at: string) => `Signed by ${name}, ${at}`,
+  identity: 'Identity',
+  hasIdentity: 'Left an encrypted identity sheet.',
+  identityRevealed: 'Identity revealed in this tab.',
+  seeIdentity: 'View identity',
   reveal: 'Reveal identity',
   revealNeedsKey: 'To reveal the identity you need Identities access. Ask a team member who has it to grant it to you (Team), then unlock again.',
   revealConfirmTitle: 'Reveal this person’s identity?',
@@ -247,6 +294,7 @@ const en: CaseStrings = {
 
   related: 'Related cases',
   noRelated: 'No similar cases in the list.',
+  seeAll: 'See all',
   similarity: 'Similarity',
   group: 'Group',
   groupTitle: (code: string) => `Group with ${code}`,
@@ -255,12 +303,20 @@ const en: CaseStrings = {
   grouped: (g: string) => `Grouped in “${g}”`,
 
   audit: 'Access log',
+  activity: 'Recent activity',
+  fullLog: 'See the full log',
   auditLoading: 'Loading log…',
   auditEmpty: 'No entries.',
   auditError: 'Could not load the log.',
+  retry: 'Try again',
   when: 'When',
   who: 'Who',
   what: 'What',
+
+  noCase: 'Choose a case from the list',
+  noCaseHelp: 'Move through the list with J and K, or the arrow keys. Press / to search.',
+  missingCase: 'This case is not in the list',
+  missingHelp: 'It may be sealed to another key or no longer exist.',
 };
 
 export const S = { es, en };
@@ -287,14 +343,17 @@ export const STATUS_LABEL: Record<'es' | 'en', Record<CaseStatusValue, string>> 
 };
 
 export const CHANNEL_LABEL: Record<'es' | 'en', Record<ContactChannel, string>> = {
-  es: { in_app: 'En la app', push: 'Notificación', email: 'Correo', signal: 'Signal', whatsapp: 'WhatsApp' },
-  en: { in_app: 'In the app', push: 'Notification', email: 'Email', signal: 'Signal', whatsapp: 'WhatsApp' },
+  es: { in_app: 'En la app', push: 'Notificación', email: 'Correo', signal: 'Signal', whatsapp: 'WhatsApp', sms: 'SMS' },
+  en: { in_app: 'In the app', push: 'Notification', email: 'Email', signal: 'Signal', whatsapp: 'WhatsApp', sms: 'SMS' },
 };
 
 export const TAG_LABEL: Record<'es' | 'en', Record<QuestionTag, string>> = {
   es: { legal: 'Jurídica', health: 'Salud', sensitive: 'Sensible' },
   en: { legal: 'Legal', health: 'Health', sensitive: 'Sensitive' },
 };
+
+/** The instrument's own tag letters: [J] jurídica, [F] salud (física), [S] sensible. */
+export const TAG_LETTER: Record<QuestionTag, string> = { legal: 'J', health: 'F', sensitive: 'S' };
 
 export const AUDIT_LABEL: Record<'es' | 'en', Record<AuditEntry['action'], string>> = {
   es: {

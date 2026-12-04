@@ -1,15 +1,32 @@
 import { tr } from '@legalpuente/schema';
 import { Icon } from '@legalpuente/ui/Icon';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { OpenedCase } from '../model';
 import { useAdmin, useStrings } from '../store';
-import { formatDateTime, groupSuggestions, withGroup } from './format';
-import { CHANNEL_LABEL, S, STATUS_LABEL } from './strings';
+import { formatDateTime } from './format';
+import { S } from './strings';
 
-export function CaseHeader({ item, onOpenDraft }: { item: OpenedCase; onOpenDraft(): void }) {
+export const CASE_TABS = ['answers', 'notes', 'consent', 'evidence', 'related', 'audit'] as const;
+export type CaseTab = (typeof CASE_TABS)[number];
+
+export const tabId = (tab: CaseTab) => `case-tab-${tab}`;
+export const panelId = (tab: CaseTab) => `case-panel-${tab}`;
+
+interface Props {
+  item: OpenedCase;
+  tab: CaseTab;
+  counts: Partial<Record<CaseTab, number>>;
+  /** Tabs carrying work that is not saved yet. */
+  unsaved: ReadonlySet<CaseTab>;
+  onTab(tab: CaseTab): void;
+  onOpenDraft(): void;
+}
+
+export function CaseHeader({ item, tab, counts, unsaved, onTab, onOpenDraft }: Props) {
   const { locale } = useAdmin();
   const s = useStrings(S);
   const [copied, setCopied] = useState(false);
+  const tabsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!copied) return;
@@ -18,11 +35,26 @@ export function CaseHeader({ item, onOpenDraft }: { item: OpenedCase; onOpenDraf
   }, [copied]);
 
   const { testimony, record, instrument, category } = item;
+
+  const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const index = CASE_TABS.indexOf(tab);
+    let next: number;
+    if (event.key === 'ArrowRight') next = (index + 1) % CASE_TABS.length;
+    else if (event.key === 'ArrowLeft') next = (index - 1 + CASE_TABS.length) % CASE_TABS.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = CASE_TABS.length - 1;
+    else return;
+    event.preventDefault();
+    const target = CASE_TABS[next]!;
+    onTab(target);
+    tabsRef.current?.querySelector<HTMLButtonElement>(`#${tabId(target)}`)?.focus();
+  };
+
   return (
-    <header className="case-head" id="case-sec-top">
-      <div className="case-head-row">
-        <div className="case-code-wrap">
-          <h1 className="case-code carbon num">{item.code}</h1>
+    <header className="case-head">
+      <div className="case-head-top">
+        <div className="case-id">
+          <h1 className="case-code num">{item.code}</h1>
           <button
             type="button"
             className="case-icon-btn"
@@ -33,124 +65,54 @@ export function CaseHeader({ item, onOpenDraft }: { item: OpenedCase; onOpenDraf
           <span className="sr-only" role="status">
             {copied ? s.copied : ''}
           </span>
+          {testimony.urgent ? (
+            <span className="case-urgent" title={s.urgent}>
+              <Icon name="flag" small />
+              {s.urgentShort}
+              <span className="sr-only">: {s.urgent}</span>
+            </span>
+          ) : null}
         </div>
-        <button type="button" className="btn btn-line" onClick={onOpenDraft}>
-          <Icon name="layers" small />
+        <button type="button" className="btn case-draft" onClick={onOpenDraft}>
+          <Icon name="file" small />
           {s.draft}
         </button>
       </div>
-      <p className="case-title">{category ? tr(category.label, locale) : tr(instrument.title, locale)}</p>
-      <p className="case-instrument ink-2">
-        {tr(instrument.title, locale)} <span className="num">· v{testimony.instrumentVersion}</span>
+      <p className="case-title">{tr(category?.label ?? instrument.title, locale)}</p>
+      <p className="case-meta">
+        <span>
+          {tr(instrument.title, locale)} · <span className="num">{s.version(testimony.instrumentVersion)}</span>
+        </span>
+        <span>
+          {s.received}{' '}
+          <time className="num carbon" dateTime={record.receivedAt}>
+            {formatDateTime(record.receivedAt, locale)}
+          </time>
+        </span>
       </p>
-      {testimony.urgent ? (
-        <p className="case-urgent">
-          <Icon name="alert" small />
-          {s.urgent}
-        </p>
-      ) : null}
-      <dl className="case-facts">
-        <div>
-          <dt className="caps ink-2">{s.received}</dt>
-          <dd className="num carbon">{formatDateTime(record.receivedAt, locale)}</dd>
-        </div>
-        <div>
-          <dt className="caps ink-2">{s.status}</dt>
-          <dd>
-            <span className="case-status" data-status={record.status}>
-              {STATUS_LABEL[locale][record.status]}
-            </span>
-          </dd>
-        </div>
-        <div>
-          <dt className="caps ink-2">{s.contact}</dt>
-          <dd>
-            {testimony.contactChannels.length ? (
-              testimony.contactChannels.map((c) => CHANNEL_LABEL[locale][c]).join(' · ')
-            ) : (
-              <span className="case-muted">{s.noContact}</span>
-            )}
-          </dd>
-        </div>
-      </dl>
-      <GroupsEditor item={item} />
-    </header>
-  );
-}
-
-function GroupsEditor({ item }: { item: OpenedCase }) {
-  const { cases, saveWork } = useAdmin();
-  const s = useStrings(S);
-  const [name, setName] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
-  const listId = useId();
-  const inputId = useId();
-  const groups = item.work.groups;
-  const suggestions = groupSuggestions(cases, groups);
-
-  const save = async (next: string[]) => {
-    setBusy(true);
-    setError(false);
-    try {
-      await saveWork(item.code, { ...item.work, groups: next });
-      setName('');
-    } catch {
-      setError(true);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="case-groups">
-      <span className="caps ink-2">{s.groups}</span>
-      <ul className="case-chips">
-        {groups.length === 0 ? <li className="case-muted">{s.noGroups}</li> : null}
-        {groups.map((g) => (
-          <li key={g} className="chip case-group-chip">
-            {g}
-            <button type="button" disabled={busy} onClick={() => save(groups.filter((x) => x !== g))}>
-              <Icon name="close" small label={s.removeGroup(g)} />
-            </button>
-          </li>
+      <div className="case-tabs" role="tablist" aria-label={s.tabs} ref={tabsRef} onKeyDown={onTabKey}>
+        {CASE_TABS.map((k) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            id={tabId(k)}
+            className="case-tab"
+            aria-selected={tab === k}
+            aria-controls={panelId(k)}
+            tabIndex={tab === k ? 0 : -1}
+            onClick={() => onTab(k)}
+          >
+            {s.tab[k]}
+            {counts[k] !== undefined ? <span className="case-tab-count num">{counts[k]}</span> : null}
+            {unsaved.has(k) ? (
+              <span className="case-tab-dirty" title={s.unsaved}>
+                <span className="sr-only">{s.unsaved}</span>
+              </span>
+            ) : null}
+          </button>
         ))}
-      </ul>
-      <form
-        className="case-group-add"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const next = withGroup(item.work, name).groups;
-          if (next !== groups) void save(next);
-        }}
-      >
-        <label htmlFor={inputId} className="sr-only">
-          {s.groupPlaceholder}
-        </label>
-        <input
-          id={inputId}
-          className="field case-group-input"
-          list={listId}
-          maxLength={120}
-          placeholder={s.groupPlaceholder}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <datalist id={listId}>
-          {suggestions.map((g) => (
-            <option key={g} value={g} />
-          ))}
-        </datalist>
-        <button type="submit" className="btn btn-quiet" disabled={busy || !name.trim()}>
-          <Icon name="plus" small />
-          {busy ? s.saving : s.addGroup}
-        </button>
-      </form>
-      {error ? (
-        <p className="case-error" role="alert">
-          {s.error}
-        </p>
-      ) : null}
-    </div>
+      </div>
+    </header>
   );
 }

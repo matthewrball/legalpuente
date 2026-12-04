@@ -62,7 +62,8 @@ function openedCase(instrumentId: InstrumentId, patch: Partial<TestimonyPayload>
       workUpdatedBy: null,
       hasIdentity: true,
       evidence: [],
-      messages: [],
+      appendsTo: null,
+      additions: [],
     },
     testimony,
     work: EMPTY_WORK,
@@ -203,6 +204,17 @@ describe('buildCaseFile', () => {
     const markdown = caseFileToMarkdown(file, 'es');
     expect(markdown).toContain(`| ${row('iachr').label} | No autorizado |`);
     expect(markdown).toContain('cualquier envío debe ser anónimo');
+  });
+
+  it('keeps an answer whose voice recording awaits transcription, marked pending instead of missing', () => {
+    const file = buildCaseFile(
+      openedCase('detention', { answers: { 'detention.D.1': { kind: 'text', text: '', transcriptPending: true } } }),
+      'es',
+    );
+    const entry = file.account.flatMap((s) => s.entries).find((e) => e.ref === 'D.1');
+    expect(entry).toMatchObject({ kind: 'narrative', text: '', pending: true });
+    expect(file.gaps.map((g) => g.ref)).not.toContain('D.1');
+    expect(caseFileToMarkdown(file, 'es')).toContain('_(transcripción pendiente)_');
   });
 
   it('marks mechanisms no consent row covers instead of guessing', () => {

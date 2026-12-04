@@ -171,3 +171,12 @@ export function withGroup(work: CaseWorkPayload, group: string): CaseWorkPayload
 }
 
 export const shortHash = (hex: string): string => `${hex.slice(0, 8)}…${hex.slice(-4)}`;
+
+/** Recording length as "1:05" (or "1:02:05" past an hour). */
+export function formatDuration(ms: number): string {
+  const total = Math.round(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = String(total % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+}
