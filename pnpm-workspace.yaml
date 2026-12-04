@@ -2,6 +2,7 @@ packages:
   - apps/*
   - packages/*
   - services/*
+  - workers/*
 
 # @huggingface/transformers: skip postinstall downloads. onnxruntime-node ships its CPU binaries (used by
 # services/brain); its install script only fetches GPU providers.

@@ -6,7 +6,8 @@
   "description": "Ingestion API (public) and admin API for Cloudflare Pages Functions, backed by D1 and R2. Stores only sealed boxes.",
   "exports": {
     ".": "./src/index.ts",
-    "./pages": "./src/pages.ts"
+    "./pages": "./src/pages.ts",
+    "./ots": "./src/ots.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p .",
