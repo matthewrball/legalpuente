@@ -1,5 +1,6 @@
 # Cloudflare Pages project for the PWA and its public ingestion API (functions/v1).
 name = "legalpuente"
+account_id = "e73218389ce199781c1676b3721ffaca"
 pages_build_output_dir = "./dist"
 compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
