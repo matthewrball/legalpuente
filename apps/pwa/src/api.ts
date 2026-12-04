@@ -5,12 +5,10 @@ import {
   type Submission,
   type SubmissionReceipt,
 } from '@legalpuente/schema';
-import { createStore, get, set } from 'idb-keyval';
 import { API_URL } from './config';
 
 /** Client for the ingestion API (docs/api/openapi.yaml). */
 export interface IntakeApi {
-  readonly mode: 'http' | 'demo';
   /** Upload already-encrypted evidence bytes; returns the upload id referenced by the submission. */
   uploadEvidence(ciphertext: Uint8Array<ArrayBuffer>): Promise<string>;
   /** A new case, under the confirmation number made for it on this device. */
@@ -34,7 +32,6 @@ export class ApiError extends Error {
 }
 
 class HttpApi implements IntakeApi {
-  readonly mode = 'http';
   constructor(private readonly base: string) {}
 
   private async request(path: string, init: RequestInit): Promise<Response> {
@@ -75,45 +72,4 @@ class HttpApi implements IntakeApi {
   }
 }
 
-/**
- * Demo mode for testing on a phone before the backend exists. Keeps only a hash of each confirmation number
- * and the receipt time on this device; the testimony itself is discarded after submit.
- */
-class DemoApi implements IntakeApi {
-  readonly mode = 'demo';
-  private readonly store = createStore('legalpuente-demo', 'confirmations');
-
-  async uploadEvidence(): Promise<string> {
-    return crypto.randomUUID();
-  }
-
-  async submit(submission: Submission): Promise<SubmissionReceipt> {
-    const receivedAt = new Date().toISOString();
-    await set(await sha256(submission.confirmationNumber), receivedAt, this.store);
-    return { caseCode: newCaseCode(), receivedAt };
-  }
-
-  async addTo(submission: Submission): Promise<SubmissionReceipt> {
-    if (!(await this.checkConfirmation(submission.confirmationNumber))) throw new ApiError(404, 'demo: unknown number');
-    return { caseCode: newCaseCode(), receivedAt: new Date().toISOString() };
-  }
-
-  async checkConfirmation(confirmationNumber: string): Promise<boolean> {
-    return (await get(await sha256(confirmationNumber), this.store)) !== undefined;
-  }
-}
-
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-
-function newCaseCode(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(8));
-  const chars = Array.from(bytes, (b) => CROCKFORD[b & 31]).join('');
-  return `LP-${chars.slice(0, 4)}-${chars.slice(4)}`;
-}
-
-async function sha256(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-export const api: IntakeApi = API_URL === null ? new DemoApi() : new HttpApi(API_URL);
+export const api: IntakeApi = new HttpApi(API_URL);

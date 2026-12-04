@@ -524,24 +524,6 @@
   outline: none;
 }
 
-/* Demo mode: impossible to mistake for a real intake channel. */
-.demo-banner {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  margin: 0 var(--pad) 14px;
-  padding: 12px 14px;
-  border: 1.5px dashed #ffd27a;
-  border-radius: var(--r-sm);
-  color: var(--on-navy);
-  font-size: 0.9375rem;
-  line-height: 1.45;
-}
-.demo-banner .icon {
-  color: #ffd27a;
-  margin-top: 1px;
-}
-
 /* Consent signature */
 .consent-head {
   color: var(--ink);

@@ -5,7 +5,6 @@ import { useApp, useStrings } from '../../store';
 import { ScreenHead } from '../../ui/Frame';
 import { Icon } from '@legalpuente/ui/Icon';
 import { CategoryPicks } from '../Home';
-import { DemoNote } from './common';
 import './end.css';
 
 const S = {
@@ -116,7 +115,7 @@ export function AddScreen() {
     if (looksLikeCaseCode(text)) return fail('caseCode');
     const number = normalizeConfirmationNumber(text);
     if (!number) return fail('malformed');
-    if (!navigator.onLine && api.mode === 'http') return fail('offline');
+    if (!navigator.onLine) return fail('offline');
     setState({ kind: 'checking' });
     try {
       if (await api.checkConfirmation(number)) {
@@ -240,7 +239,6 @@ export function AddScreen() {
             </p>
           ) : null}
         </div>
-        <DemoNote />
       </div>
 
       {state.kind === 'valid' ? (

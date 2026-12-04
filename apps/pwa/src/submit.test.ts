@@ -13,7 +13,6 @@ vi.mock('./config', () => ({
 }));
 vi.mock('./api', () => ({
   api: {
-    mode: 'http',
     async uploadEvidence(bytes: Uint8Array) {
       sent.uploads.push(bytes);
       return `up-${sent.uploads.length}`;

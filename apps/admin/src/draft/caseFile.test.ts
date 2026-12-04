@@ -4,6 +4,8 @@ import {
   VIOLATION_CATEGORIES,
   type Answer,
   type Answers,
+  type CaseWorkPayload,
+  type EvidenceItem,
   type InstrumentId,
   type Question,
   type SealedBox,
@@ -215,6 +217,90 @@ describe('buildCaseFile', () => {
     expect(entry).toMatchObject({ kind: 'narrative', text: '', pending: true });
     expect(file.gaps.map((g) => g.ref)).not.toContain('D.1');
     expect(caseFileToMarkdown(file, 'es')).toContain('_(transcripción pendiente)_');
+  });
+
+  const recording = (uploadId: string, questionId: string, field?: string): EvidenceItem => ({
+    id: crypto.randomUUID(),
+    uploadId,
+    cipher: BOX,
+    kind: 'audio',
+    mimeType: 'audio/webm',
+    size: 250_000,
+    sha256: 'c'.repeat(64),
+    originalSha256: 'c'.repeat(64),
+    metadataStripped: true,
+    recording: { questionId, ...(field ? { field } : {}), durationMs: 64_000, transcription: 'pending' },
+  });
+  const transcript = (text: string): NonNullable<CaseWorkPayload['transcripts']>[string] => ({
+    text,
+    by: 'staff@example.org',
+    at: '2026-12-03T18:00:00.000Z',
+    engine: 'whisper_local',
+  });
+  const withWork = (item: OpenedCase, transcripts: CaseWorkPayload['transcripts']): OpenedCase => ({ ...item, work: { ...EMPTY_WORK, transcripts } });
+
+  it('uses the team’s reviewed transcript for an answer whose recording awaited transcription, labelled as such', () => {
+    const item = withWork(
+      openedCase('detention', {
+        answers: { 'detention.D.1': { kind: 'text', text: '', dictated: true, transcriptPending: true } },
+        evidence: [recording('rec-1', 'detention.D.1'), recording('rec-2', 'detention.D.1')],
+      }),
+      { 'rec-1': transcript('Me sacaron de la universidad.'), 'rec-2': transcript('Me llevaron a El Chipote.') },
+    );
+    const file = buildCaseFile(item, 'es');
+    const entry = file.account.flatMap((s) => s.entries).find((e) => e.ref === 'D.1');
+    expect(entry).toMatchObject({
+      kind: 'narrative',
+      text: 'Me sacaron de la universidad.\n\nMe llevaron a El Chipote.',
+      pending: false,
+      teamTranscript: true,
+    });
+    expect(file.evidence.files.map((f) => [f.pendingTranscript, f.teamTranscript])).toEqual([
+      [false, true],
+      [false, true],
+    ]);
+
+    const markdown = caseFileToMarkdown(file, 'es');
+    expect(markdown).toContain('_(transcrito por el equipo a partir de la grabación de voz)_');
+    expect(markdown).toContain('> Me sacaron de la universidad.\n>\n> Me llevaron a El Chipote.');
+    expect(markdown).not.toContain('transcripción pendiente');
+    // The local model drafts from this markdown, so the transcript reaches it with its label.
+    expect(draftingMessages(markdown, item.code, 'es')[1]!.content).toContain('Me llevaron a El Chipote.');
+    expect(caseFileToMarkdown(buildCaseFile(item, 'en'), 'en')).toContain('_(transcribed by the team from the voice recording)_');
+  });
+
+  it('fills an empty answer that has a recording, keeps typed text, and leaves the rest as the person wrote it', () => {
+    const answers: Answers = {
+      'detention.D.2': { kind: 'date', exact: '2018-07-14' },
+      'detention.B.4': { kind: 'text', text: 'Lo escribí yo.', transcriptPending: true },
+      'detention.B.7': { kind: 'text', text: 'Transcrito en el teléfono.', dictated: true },
+    };
+    const evidence = [
+      recording('rec-d1', 'detention.D.1'),
+      recording('rec-b4', 'detention.B.4'),
+      recording('rec-b7', 'detention.B.7'),
+      recording('rec-cell', 'detention.E.lugares', 'row1.place'),
+    ];
+    const without = buildCaseFile(openedCase('detention', { answers, evidence }), 'es');
+    expect(without.gaps.map((g) => g.ref)).toContain('D.1');
+
+    const file = buildCaseFile(
+      withWork(openedCase('detention', { answers, evidence }), {
+        'rec-d1': transcript('Pasó de noche.'),
+        'rec-b4': transcript('Y lo dije también.'),
+        'rec-b7': transcript('Otra versión.'),
+        'rec-cell': transcript('El Chipote'),
+      }),
+      'es',
+    );
+    const entry = (ref: string) => file.account.flatMap((s) => s.entries).find((e) => e.ref === ref);
+    expect(entry('D.1')).toMatchObject({ text: 'Pasó de noche.', teamTranscript: true });
+    expect(file.gaps.map((g) => g.ref)).not.toContain('D.1');
+    expect(entry('B.4')).toMatchObject({ kind: 'fact', text: 'Lo escribí yo.\n\nY lo dije también.', teamTranscript: true, pending: false });
+    expect(entry('B.7')).toMatchObject({ text: 'Transcrito en el teléfono.', teamTranscript: false });
+    // A table cell's recording does not answer the question's main text.
+    expect(JSON.stringify(file.account)).not.toContain('El Chipote');
+    expect(file.evidence.files.at(-1)).toMatchObject({ pendingTranscript: false, teamTranscript: true });
   });
 
   it('marks mechanisms no consent row covers instead of guessing', () => {

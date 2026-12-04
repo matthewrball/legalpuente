@@ -246,7 +246,9 @@ export function DraftView({ item, onBack }: { item: OpenedCase; onBack(): void }
                 numeric={[2, 3]}
                 rows={file.evidence.files.map((f) => [
                   f.kind,
-                  [f.description || doc.none, f.pendingTranscript ? doc.pending : ''].filter(Boolean).join(' · '),
+                  [f.description || doc.none, f.pendingTranscript ? doc.pending : '', f.teamTranscript ? doc.teamTranscript : '']
+                    .filter(Boolean)
+                    .join(' · '),
                   f.size,
                   f.sha256,
                   f.metadataStripped ? doc.strippedYes : doc.strippedNo,
@@ -414,6 +416,12 @@ function Entry({ entry: e }: { entry: AccountEntry }) {
         <span className="draft-tag draft-tag-pending">
           <Icon name="mic" small />
           {doc.pending}
+        </span>
+      ) : null}
+      {e.teamTranscript ? (
+        <span className="draft-tag">
+          <Icon name="mic" small />
+          {doc.teamTranscript}
         </span>
       ) : null}
     </>

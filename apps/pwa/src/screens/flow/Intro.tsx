@@ -4,7 +4,6 @@ import { instrumentFor, questionCount } from '../../draft';
 import { useApp, useStrings } from '../../store';
 import { Actions, ScreenHead } from '../../ui/Frame';
 import { Icon } from '@legalpuente/ui/Icon';
-import { DemoBanner } from '../../ui/DemoBanner';
 import { ROUTE_CODE } from '../../ui/routes';
 
 const MIN_PIN = 6;
@@ -83,7 +82,6 @@ export function Intro() {
   return (
     <main className="screen">
       <ScreenHead title={s.title} />
-      <DemoBanner />
       <div className="coupons">
         <section className="coupon coupon-body" aria-labelledby="intro-instrument">
           <div className="coupon-head">

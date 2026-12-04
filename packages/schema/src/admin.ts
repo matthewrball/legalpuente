@@ -40,6 +40,20 @@ export const AdminIdentitySchema = z.object({
 });
 
 /**
+ * A voice recording transcribed by staff: Whisper run in the staff member's browser and then reviewed, or typed by
+ * hand while listening. Audio and text never leave that browser except inside the sealed case work.
+ */
+export const STAFF_TRANSCRIPT_ENGINES = ['whisper_local', 'manual'] as const;
+export const StaffTranscriptSchema = z.object({
+  text: z.string().max(100_000),
+  /** Email of the staff member who saved it. */
+  by: z.string(),
+  at: isoDateTime,
+  engine: z.enum(STAFF_TRANSCRIPT_ENGINES),
+});
+export type StaffTranscript = z.infer<typeof StaffTranscriptSchema>;
+
+/**
  * Staff work on a case, sealed in the browser to the testimony key before it is saved, so the server never
  * holds interviewer observations, notes or groupings in the clear.
  */
@@ -50,6 +64,8 @@ export const CaseWorkPayloadSchema = z.object({
   notes: z.string().max(20_000).default(''),
   /** Organization-defined groups (e.g. "El Chipote, 2018"), used to cluster related cases. */
   groups: z.array(z.string().min(1).max(120)).max(30).default([]),
+  /** Reviewed transcripts of the person's voice recordings, by evidence `uploadId`. Absent from work saved before. */
+  transcripts: z.record(z.string(), StaffTranscriptSchema).optional(),
 });
 export type CaseWorkPayload = z.infer<typeof CaseWorkPayloadSchema>;
 

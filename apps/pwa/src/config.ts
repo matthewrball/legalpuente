@@ -1,11 +1,11 @@
 import { OrgKeysSchema, type OrgKeys } from '@legalpuente/schema';
 import bundledKeys from './org-keys.json';
 
-/** Base URL of the ingestion API. Unset = demo mode: nothing leaves the phone. "/" = this site's own origin. */
-export const API_URL: string | null = import.meta.env.VITE_API_URL ? import.meta.env.VITE_API_URL.replace(/\/+$/, '') : null;
-
-/** Test phase: submissions reach the team, but the org keys are not yet held by the right people. Fictional data only. */
-export const TEST_PHASE = import.meta.env.VITE_TEST_PHASE === '1';
+/**
+ * Base URL of the ingestion API, without a trailing slash. Default: this site's own origin (Pages Functions in
+ * functions/v1); in development vite proxies /v1 to a local `wrangler pages dev`.
+ */
+export const API_URL: string = (import.meta.env.VITE_API_URL ?? '/').replace(/\/+$/, '');
 
 /**
  * Organization public keys (testimony + identity), pinned at build time so a compromised server cannot swap

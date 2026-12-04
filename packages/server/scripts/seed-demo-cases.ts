@@ -4,6 +4,7 @@
  *
  *   bun packages/server/scripts/seed-demo-cases.ts --dry-run       validate and seal everything, no network
  *   bun packages/server/scripts/seed-demo-cases.ts --api <base>    POST {base}/v1/submissions for each case
+ *   ... --only <key>,<key>                                         only these cases (keys from the dry-run table)
  *
  * Each case has a fixed clientSubmissionId, so re-running returns the same receipts instead of duplicating.
  * Confirmation numbers are made on the first live run and kept only in .secrets/seeded-cases.json (gitignored),
@@ -1705,20 +1706,22 @@ async function prepare(demo: DemoCase, now: number, confirmationNumber: string):
 // ---------------------------------------------------------------------------------------------------------------
 // CLI.
 
-function parseArgs(argv: string[]): { dryRun: boolean; api: string | null } {
+function parseArgs(argv: string[]): { dryRun: boolean; api: string | null; only: Set<string> | null } {
   let dryRun = false;
   let api: string | null = null;
+  let only: Set<string> | null = null;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (arg === '--dry-run') dryRun = true;
     else if (arg === '--api') api = argv[++i] ?? null;
     else if (arg.startsWith('--api=')) api = arg.slice('--api='.length);
+    else if (arg === '--only') only = new Set((argv[++i] ?? '').split(',').filter(Boolean));
     else throw new Error(`unknown argument: ${arg}`);
   }
   if (!dryRun && !api) {
-    throw new Error('usage: bun packages/server/scripts/seed-demo-cases.ts (--api <base> | --dry-run)');
+    throw new Error('usage: bun packages/server/scripts/seed-demo-cases.ts (--api <base> | --dry-run) [--only <key>,<key>]');
   }
-  return { dryRun, api: api ? api.replace(/\/+$/, '') : null };
+  return { dryRun, api: api ? api.replace(/\/+$/, '') : null, only };
 }
 
 function printTable(headers: string[], rows: string[][]): void {
@@ -1730,16 +1733,18 @@ function printTable(headers: string[], rows: string[][]): void {
 }
 
 async function main(): Promise<void> {
-  const { dryRun, api } = parseArgs(process.argv.slice(2));
+  const { dryRun, api, only } = parseArgs(process.argv.slice(2));
 
   const ids = new Set(CASES.map((c) => c.clientSubmissionId));
   if (ids.size !== CASES.length) throw new Error('duplicate clientSubmissionId');
+  const unknown = [...(only ?? [])].filter((key) => !CASES.some((c) => c.key === key));
+  if (unknown.length) throw new Error(`unknown case key: ${unknown.join(', ')}`);
   const stored = storedNumbers();
 
   // Validate and seal every case before sending any, so a bad answer never leaves a half-seeded database.
   const now = Date.now();
   const prepared: Prepared[] = [];
-  for (const demo of CASES) {
+  for (const demo of CASES.filter((c) => !only || only.has(c.key))) {
     prepared.push(await prepare(demo, now, stored.get(demo.clientSubmissionId) ?? newConfirmationNumber()));
   }
   if (new Set(prepared.map((p) => p.confirmationNumber)).size !== prepared.length) throw new Error('duplicate confirmation number');

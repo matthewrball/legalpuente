@@ -11,12 +11,14 @@ import {
   type Answers,
   type BrainPassage,
   type CaseStatusValue,
+  type CaseWorkPayload,
   type ContactChannel,
   type EvidenceItem,
   type InstrumentId,
   type Locale,
   type Question,
   type Section,
+  type TestimonyPayload,
 } from '@legalpuente/schema';
 import { clip, formatCitation } from '../library/passages';
 import type { OpenedCase } from '../model';
@@ -56,6 +58,8 @@ export interface AccountEntry {
   dictated: boolean;
   /** Answered by a voice recording that still awaits transcription; `text` may be empty. */
   pending: boolean;
+  /** `text` is (or includes) the team's reviewed transcript of the person's voice recording. */
+  teamTranscript: boolean;
 }
 
 export interface AccountSection {
@@ -88,6 +92,8 @@ export interface EvidenceFile {
   metadataStripped: boolean;
   /** Voice recording made in the app whose transcription is still pending. */
   pendingTranscript: boolean;
+  /** Voice recording the team transcribed (the transcript is in the account). */
+  teamTranscript: boolean;
   modifiedAt: string | null;
 }
 
@@ -444,28 +450,68 @@ interface Asked {
   section: Section;
   question: Question;
   answer: Answer | undefined;
+  /** The answer's text is the team's transcript of the person's recording. */
+  team: boolean;
 }
 
 /** Respondent questions the person was actually shown (showIf honoured), in instrument order. */
-function askedQuestions(sections: readonly Section[], answers: Answers): Asked[] {
+function askedQuestions(sections: readonly Section[], answers: Answers, team?: ReadonlySet<string>): Asked[] {
   const asked: Asked[] = [];
   for (const section of sections) {
     if ((section.audience ?? 'respondent') !== 'respondent') continue;
     for (const question of section.questions) {
       if (!isRespondentQuestion(question) || !isVisible(question, answers)) continue;
-      asked.push({ section, question, answer: answers[question.id] });
+      asked.push({ section, question, answer: answers[question.id], team: team?.has(question.id) === true });
     }
   }
   return asked;
 }
 
+/**
+ * The person's answers with the team's reviewed transcripts filled in. A text answer answered by voice whose
+ * recording awaited transcription, or whose text is empty while a recording exists, takes the transcripts of the
+ * question's recordings (in the order they were made). Dictated text is a partial transcript of the same audio and
+ * is replaced; typed text is kept before the transcript. `team` lists the questions that got one.
+ */
+export function withTeamTranscripts(
+  testimony: TestimonyPayload,
+  transcripts: CaseWorkPayload['transcripts'],
+): { answers: Answers; team: Set<string> } {
+  const team = new Set<string>();
+  const byQuestion = new Map<string, string[]>();
+  for (const e of testimony.evidence) {
+    // Recordings of a sub-field (a table cell, an "other" note) do not answer the question's main text.
+    const text = e.recording && !e.recording.field ? transcripts?.[e.uploadId]?.text.trim() : undefined;
+    if (!text) continue;
+    byQuestion.set(e.recording!.questionId, [...(byQuestion.get(e.recording!.questionId) ?? []), text]);
+  }
+  if (!byQuestion.size) return { answers: testimony.answers, team };
+  const answers = { ...testimony.answers };
+  for (const [id, texts] of byQuestion) {
+    const answer = answers[id];
+    if (answer && answer.kind !== 'text') continue;
+    const own = answer?.text.trim() ?? '';
+    if (own && !answer?.transcriptPending) continue;
+    const transcript = texts.join('\n\n');
+    answers[id] = {
+      kind: 'text',
+      text: own && !answer?.dictated ? `${own}\n\n${transcript}` : transcript,
+      ...(answer?.dictated ? { dictated: true } : {}),
+    };
+    team.add(id);
+  }
+  return { answers, team };
+}
+
 const sectionLabel = (section: Section, locale: Locale) => `${section.id}. ${tr(section.title, locale)}`;
 
-function refValue(a: Asked, locale: Locale): RefValue | null {
-  const value = answerText(a.question, a.answer, locale);
-  return value === null
-    ? null
-    : { ref: a.question.ref, section: sectionLabel(a.section, locale), prompt: tr(a.question.prompt, locale), value };
+/** `max`: shorten the answer to this many characters (the team-transcript label is kept). */
+function refValue(a: Asked, locale: Locale, max?: number): RefValue | null {
+  const text = answerText(a.question, a.answer, locale);
+  if (text === null) return null;
+  const short = max ? truncate(text, max) : text;
+  const value = a.team ? `${short} (${CASE_FILE_STRINGS[locale].teamTranscript})` : short;
+  return { ref: a.question.ref, section: sectionLabel(a.section, locale), prompt: tr(a.question.prompt, locale), value };
 }
 
 function truncate(text: string, max: number): string {
@@ -476,8 +522,9 @@ function truncate(text: string, max: number): string {
 export function buildCaseFile(item: OpenedCase, locale: Locale): CaseFile {
   const t = T[locale];
   const { instrument, testimony, record } = item;
-  const answers = testimony.answers;
-  const asked = askedQuestions(instrument.sections, answers);
+  const transcripts = item.work.transcripts;
+  const { answers, team } = withTeamTranscripts(testimony, transcripts);
+  const asked = askedQuestions(instrument.sections, answers, team);
   const byId = new Map(asked.map((a) => [a.question.id, a]));
   const pick = (ids: readonly string[]) =>
     ids.flatMap((id) => {
@@ -564,18 +611,20 @@ export function buildCaseFile(item: OpenedCase, locale: Locale): CaseFile {
     if (!answer || question.input === 'table') continue;
     let entry: AccountEntry | null = null;
     const prompt = tr(question.prompt, locale);
+    const teamTranscript = a.team;
     if (answer.kind === 'declined') {
-      entry = { ref: question.ref, prompt, kind: 'declined', text: t.declined[answer.reason], dictated: false, pending: false };
+      entry = { ref: question.ref, prompt, kind: 'declined', text: t.declined[answer.reason], dictated: false, pending: false, teamTranscript };
     } else if (answer.kind === 'text' && question.input === 'longText') {
       const pending = answer.transcriptPending === true;
       if (answer.text.trim() || pending) {
-        entry = { ref: question.ref, prompt, kind: 'narrative', text: answer.text.trim(), dictated: answer.dictated === true, pending };
+        entry = { ref: question.ref, prompt, kind: 'narrative', text: answer.text.trim(), dictated: answer.dictated === true, pending, teamTranscript };
       }
     } else {
       const pending = answer.kind === 'text' && answer.transcriptPending === true;
       const text = pending && answer.kind === 'text' && !answer.text.trim() ? '' : answerText(question, answer, locale);
       if (text || pending) {
-        entry = { ref: question.ref, prompt, kind: 'fact', text: text ?? '', dictated: answer.kind === 'text' && answer.dictated === true, pending };
+        const dictated = answer.kind === 'text' && answer.dictated === true;
+        entry = { ref: question.ref, prompt, kind: 'fact', text: text ?? '', dictated, pending, teamTranscript };
       }
     }
     if (!entry) continue;
@@ -613,7 +662,8 @@ export function buildCaseFile(item: OpenedCase, locale: Locale): CaseFile {
       e.description?.trim() || (e.recording ? t.recordingFor(refOf.get(e.recording.questionId) ?? e.recording.questionId) : ''),
     sha256: e.sha256.slice(0, 12),
     metadataStripped: e.metadataStripped,
-    pendingTranscript: e.recording?.transcription === 'pending',
+    pendingTranscript: e.recording?.transcription === 'pending' && !transcripts?.[e.uploadId]?.text.trim(),
+    teamTranscript: Boolean(e.recording && transcripts?.[e.uploadId]?.text.trim()),
     modifiedAt: e.fileModifiedAt ? formatDateTime(e.fileModifiedAt, locale) : null,
   }));
   const legal: LegalSectionStatus[] = [];
@@ -664,8 +714,8 @@ export function buildCaseFile(item: OpenedCase, locale: Locale): CaseFile {
   const health = asked
     .filter((a) => a.question.tags?.includes('health') && statusOf(a.question, a.answer, locale) === 'answered')
     .flatMap((a) => {
-      const value = refValue(a, locale);
-      return value ? [{ ...value, value: a.question.input === 'longText' ? truncate(value.value, 320) : value.value }] : [];
+      const value = refValue(a, locale, a.question.input === 'longText' ? 320 : undefined);
+      return value ? [value] : [];
     });
 
   return {
@@ -871,6 +921,7 @@ export const CASE_FILE_STRINGS = {
     dictated: 'dictado',
     pending: 'transcripción pendiente',
     pendingEmpty: 'Respondió con una grabación de voz que todavía no se ha transcrito.',
+    teamTranscript: 'transcrito por el equipo a partir de la grabación de voz',
     noPeople: 'No hay personas ni instituciones registradas.',
     files: 'Archivos adjuntos',
     noFiles: 'No se adjuntaron archivos.',
@@ -932,6 +983,7 @@ export const CASE_FILE_STRINGS = {
     dictated: 'dictated',
     pending: 'transcription pending',
     pendingEmpty: 'Answered with a voice recording that has not been transcribed yet.',
+    teamTranscript: 'transcribed by the team from the voice recording',
     noPeople: 'No people or institutions recorded.',
     files: 'Attached files',
     noFiles: 'No files were attached.',
@@ -1022,7 +1074,10 @@ export function caseFileToMarkdown(file: CaseFile, locale: Locale, library: read
   for (const s of file.account) {
     out.push(`### ${s.id}. ${s.title}`, '');
     for (const e of s.entries) {
-      const tags = [e.dictated ? m.dictated : '', e.pending ? m.pending : ''].filter(Boolean).map((tag) => ` _(${tag})_`).join('');
+      const tags = [e.dictated ? m.dictated : '', e.pending ? m.pending : '', e.teamTranscript ? m.teamTranscript : '']
+        .filter(Boolean)
+        .map((tag) => ` _(${tag})_`)
+        .join('');
       const text = e.text || m.pendingEmpty;
       if (e.kind === 'narrative') {
         out.push(`**${e.ref}** ${e.prompt}${tags}`, '', quote(text), '');
@@ -1046,7 +1101,7 @@ export function caseFileToMarkdown(file: CaseFile, locale: Locale, library: read
         [m.kind, m.description, m.size, m.hash, m.stripped, m.modified],
         file.evidence.files.map((f) => [
           `${f.kind} (${f.mimeType})`,
-          [f.description || m.none, f.pendingTranscript ? m.pending : ''].filter(Boolean).join('; '),
+          [f.description || m.none, f.pendingTranscript ? m.pending : '', f.teamTranscript ? m.teamTranscript : ''].filter(Boolean).join('; '),
           f.size,
           f.sha256,
           f.metadataStripped ? m.strippedYes : m.strippedNo,

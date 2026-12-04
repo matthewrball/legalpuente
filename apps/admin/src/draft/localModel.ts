@@ -45,6 +45,7 @@ Reglas:
 - Use solo la información del expediente. No invente hechos, fechas, lugares, nombres, cargos ni pruebas. Si algo no consta, dígalo.
 - Después de cada afirmación cite entre corchetes la referencia de la pregunta que la respalda, por ejemplo [D.1] o [E.lugares]. No escriba ninguna afirmación sin referencia.
 - Distinga lo que la persona relata («según el relato…») de su calificación jurídica («podría constituir…»).
+- Las respuestas marcadas «transcrito por el equipo a partir de la grabación de voz» son la transcripción revisada de una grabación de la propia persona: trátelas como parte de su relato.
 - Respete las preguntas que la persona prefirió no responder: no especule sobre su contenido.
 - Cite solo estándares que aparezcan en la parte «Estándares aplicables» del expediente.
 - Recomiende solo los mecanismos que la parte «Vías de denuncia y consentimiento» marca como permitidos. Los demás, menciónelos como pendientes de un consentimiento específico. Indique si el envío debe ser anónimo.
@@ -62,6 +63,7 @@ Rules:
 - Use only the information in the case file. Do not invent facts, dates, places, names, ranks or evidence. If something is not on record, say so.
 - After every statement, cite in brackets the reference of the question that supports it, for example [D.1] or [E.lugares]. Write no statement without a reference.
 - Separate what the person recounts ("according to the account…") from your legal characterization ("may constitute…").
+- Answers marked "transcribed by the team from the voice recording" are the reviewed transcript of the person's own recording: treat them as part of their account.
 - Respect the questions the person preferred not to answer: do not speculate about their content.
 - Cite only standards listed in the "Applicable standards" part of the case file.
 - Recommend only the mechanisms that the "Complaint routes and consent" part marks as allowed. Mention the others as pending a specific consent. State whether any submission must be anonymous.

@@ -1,9 +1,8 @@
 import { useState, type MouseEvent } from 'react';
-import { api } from '../../api';
 import { useApp, useStrings } from '../../store';
 import { Actions, ScreenHead } from '../../ui/Frame';
 import { Icon } from '@legalpuente/ui/Icon';
-import { CopyButton, DemoNote, formatDate } from './common';
+import { CopyButton, formatDate } from './common';
 import './end.css';
 
 const S = {
@@ -28,8 +27,6 @@ const S = {
     addTitle: 'Añadimos su información a su caso.',
     addSame: 'Su número de confirmación sigue siendo el mismo. Úselo otra vez si quiere añadir algo más.',
     addUnchanged: 'Lo que envió antes no cambió.',
-    demoTitle: 'Simulación terminada.',
-    demoStatus: 'Simulación: nadie ha recibido este relato ni responderá.',
   },
   en: {
     title: 'We received your account.',
@@ -52,8 +49,6 @@ const S = {
     addTitle: 'We added your information to your case.',
     addSame: 'Your confirmation number stays the same. Use it again if you want to add something else.',
     addUnchanged: 'What you sent before did not change.',
-    demoTitle: 'Simulation finished.',
-    demoStatus: 'Simulation: no one has received this account or will reply.',
   },
 };
 
@@ -98,17 +93,16 @@ export function ReceiptScreen() {
   const [imageFailed, setImageFailed] = useState(false);
   if (screen.name !== 'receipt') return null;
   const { receipt, confirmationNumber, addition } = screen;
-  const demo = api.mode === 'demo';
   const date = formatDate(receipt.receivedAt, locale);
 
   if (addition) {
     return (
       <div className="screen end">
-        <ScreenHead title={demo ? s.demoTitle : s.addTitle} />
+        <ScreenHead title={s.addTitle} />
         <section className="coupon end-receipt" aria-label={s.label}>
           <p className="end-status">
             <span className="end-dot" aria-hidden="true" />
-            <span>{demo ? s.demoStatus : s.status}</span>
+            <span>{s.status}</span>
             <time className="caps ink-2 num end-status-date" dateTime={receipt.receivedAt}>
               {date}
             </time>
@@ -125,9 +119,6 @@ export function ReceiptScreen() {
             </p>
           </div>
         </section>
-        <div className="end-receipt-demo">
-          <DemoNote />
-        </div>
         <Actions onNext={() => show({ name: 'home' })} nextLabel={s.done} />
       </div>
     );
@@ -145,7 +136,7 @@ export function ReceiptScreen() {
 
   return (
     <div className="screen end">
-      <ScreenHead title={demo ? s.demoTitle : s.title} />
+      <ScreenHead title={s.title} />
       <section className="coupon end-receipt" aria-label={s.label}>
         <div className="end-receipt-row end-print">
           <p className="caps ink-2 end-receipt-cap">
@@ -202,12 +193,9 @@ export function ReceiptScreen() {
         <div className="perf" aria-hidden="true" />
         <p className="end-status">
           <span className="end-dot" aria-hidden="true" />
-          {demo ? s.demoStatus : s.status}
+          {s.status}
         </p>
       </section>
-      <div className="end-receipt-demo">
-        <DemoNote />
-      </div>
       <Actions onNext={() => show({ name: 'home' })} nextLabel={s.done} nextDisabled={!saved} />
     </div>
   );

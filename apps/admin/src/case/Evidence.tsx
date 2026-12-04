@@ -7,11 +7,24 @@ import { questionsOf } from '../similarity';
 import { useAdmin, useStrings } from '../store';
 import { extensionFor, formatDateTime, formatDuration, humanSize, previewKind, shortHash } from './format';
 import { KIND_ICON, S } from './strings';
+import { RecordingTranscript, TranscriptStatus } from './Transcript';
 
-type Phase = { phase: 'idle' } | { phase: 'opening' } | { phase: 'open'; url: string; verified: boolean } | { phase: 'error'; message: string };
+type Phase =
+  | { phase: 'idle' }
+  | { phase: 'opening' }
+  | { phase: 'open'; blob: Blob; url: string; verified: boolean; autoPlay: boolean }
+  | { phase: 'error'; message: string };
+
+/** One sealed file, decrypted on demand. */
+export interface EvidenceFile {
+  state: Phase;
+  /** Resolves to the decrypted file (already open: no new download), or null when it could not be opened. */
+  open(autoPlay?: boolean): Promise<Blob | null>;
+  close(): void;
+}
 
 /** Decrypts one sealed file on demand and keeps its object URL until closed or unmounted. Opening is audited. */
-function useEvidenceFile(item: EvidenceItem) {
+function useEvidenceFile(item: EvidenceItem): EvidenceFile {
   const { openEvidence } = useAdmin();
   const s = useStrings(S);
   const [state, setState] = useState<Phase>({ phase: 'idle' });
@@ -24,13 +37,15 @@ function useEvidenceFile(item: EvidenceItem) {
     [],
   );
 
-  const open = async () => {
+  const open = async (autoPlay = true): Promise<Blob | null> => {
+    if (state.phase === 'open') return state.blob;
     setState({ phase: 'opening' });
     try {
       const { blob, verified } = await openEvidence(item);
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       urlRef.current = URL.createObjectURL(blob);
-      setState({ phase: 'open', url: urlRef.current, verified });
+      setState({ phase: 'open', blob, url: urlRef.current, verified, autoPlay });
+      return blob;
     } catch (error) {
       const message =
         error instanceof AdminApiError && (error.status === 503 || error.code === 'evidence_storage_unavailable')
@@ -39,6 +54,7 @@ function useEvidenceFile(item: EvidenceItem) {
             ? s.notFound
             : s.evidenceError;
       setState({ phase: 'error', message });
+      return null;
     }
   };
 
@@ -87,26 +103,11 @@ export function EvidencePanel({ item }: { item: OpenedCase }) {
   );
 }
 
-function TranscriptionChip({ item }: { item: EvidenceItem }) {
-  const s = useStrings(S);
-  if (!item.recording) return null;
-  return item.recording.transcription === 'pending' ? (
-    <span className="chip case-chip-pending">
-      <Icon name="clock" small />
-      {s.transcriptPending}
-    </span>
-  ) : (
-    <span className="chip">
-      <Icon name="check" small />
-      {s.transcribedOnDevice}
-    </span>
-  );
-}
-
 function EvidenceRow({ code, index, item, recordingRef }: { code: string; index: number; item: EvidenceItem; recordingRef?: string }) {
   const { locale } = useAdmin();
   const s = useStrings(S);
-  const { state, open, close } = useEvidenceFile(item);
+  const file = useEvidenceFile(item);
+  const { state, open, close } = file;
   const kind = previewKind(item.mimeType);
   const name = `${code}-${index + 1}.${extensionFor(item.mimeType)}`;
   const title = item.description?.trim() || (recordingRef ? s.recordingFor(recordingRef) : name);
@@ -129,7 +130,7 @@ function EvidenceRow({ code, index, item, recordingRef }: { code: string; index:
             </span>
           </p>
           <p className="case-file-flags">
-            <TranscriptionChip item={item} />
+            <TranscriptStatus item={item} />
             <span className={item.metadataStripped ? 'chip' : 'chip case-chip-warn'}>
               <Icon name={item.metadataStripped ? 'shield' : 'alert'} small />
               {item.metadataStripped ? s.stripped : s.notStripped}
@@ -154,7 +155,7 @@ function EvidenceRow({ code, index, item, recordingRef }: { code: string; index:
               </button>
             </>
           ) : (
-            <button type="button" className="btn btn-line case-btn-sm" onClick={open} disabled={state.phase === 'opening'} aria-busy={state.phase === 'opening'}>
+            <button type="button" className="btn btn-line case-btn-sm" onClick={() => void open()} disabled={state.phase === 'opening'} aria-busy={state.phase === 'opening'}>
               <Icon name={item.recording ? 'mic' : 'eye'} small />
               {state.phase === 'opening' ? s.opening : item.recording ? s.listen : s.open}
             </button>
@@ -171,10 +172,15 @@ function EvidenceRow({ code, index, item, recordingRef }: { code: string; index:
         <div className="case-preview">
           {!state.verified ? <Mismatch /> : null}
           {kind === 'image' ? <img src={state.url} alt={item.description ?? name} /> : null}
-          {kind === 'audio' ? <audio controls src={state.url} autoPlay={Boolean(item.recording)} /> : null}
+          {kind === 'audio' ? <audio controls src={state.url} autoPlay={Boolean(item.recording) && state.autoPlay} /> : null}
           {kind === 'video' ? <video controls src={state.url} /> : null}
           {kind === 'pdf' ? <iframe src={state.url} title={name} /> : null}
           {kind === 'none' ? <p className="case-muted">{s.noPreview}</p> : null}
+        </div>
+      ) : null}
+      {item.recording ? (
+        <div className="case-file-transcript">
+          <RecordingTranscript item={item} file={file} />
         </div>
       ) : null}
     </li>
@@ -191,10 +197,11 @@ function Mismatch() {
   );
 }
 
-/** A voice recording next to the answer it belongs to: decrypt and play in place. */
+/** A voice recording next to the answer it belongs to: decrypt and play in place, and transcribe it. */
 export function RecordingPlayer({ item }: { item: EvidenceItem }) {
   const s = useStrings(S);
-  const { state, open, close } = useEvidenceFile(item);
+  const file = useEvidenceFile(item);
+  const { state, open, close } = file;
   return (
     <div className="case-rec">
       <div className="case-rec-row">
@@ -205,13 +212,13 @@ export function RecordingPlayer({ item }: { item: EvidenceItem }) {
           {s.recording}
           {item.recording ? <span className="num case-rec-time"> · {formatDuration(item.recording.durationMs)}</span> : null}
         </span>
-        <TranscriptionChip item={item} />
+        <TranscriptStatus item={item} />
         {state.phase === 'open' ? (
           <button type="button" className="btn btn-quiet case-btn-sm" onClick={close}>
             {s.close}
           </button>
         ) : (
-          <button type="button" className="btn btn-line case-btn-sm" onClick={open} disabled={state.phase === 'opening'} aria-busy={state.phase === 'opening'}>
+          <button type="button" className="btn btn-line case-btn-sm" onClick={() => void open()} disabled={state.phase === 'opening'} aria-busy={state.phase === 'opening'}>
             {state.phase === 'opening' ? s.opening : s.listen}
           </button>
         )}
@@ -225,9 +232,10 @@ export function RecordingPlayer({ item }: { item: EvidenceItem }) {
       {state.phase === 'open' ? (
         <>
           {!state.verified ? <Mismatch /> : null}
-          <audio className="case-rec-audio" controls autoPlay src={state.url} />
+          <audio className="case-rec-audio" controls autoPlay={state.autoPlay} src={state.url} />
         </>
       ) : null}
+      <RecordingTranscript item={item} file={file} />
     </div>
   );
 }

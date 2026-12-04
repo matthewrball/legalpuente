@@ -12,7 +12,7 @@ The adversary is a state that detains, surveils and confiscates. It may inspect 
 | Encrypted draft | PBKDF2-SHA256 (310k iterations), then AES-256-GCM, in IndexedDB (`src/vault.ts`). Ten wrong PINs erase it. Auto-locks after 2 minutes in the background. | A 6-digit PIN stops casual inspection, not forensic brute force. Without a PIN, nothing is saved. |
 | Sealed on the phone | Everything the person tells us is sealed before it leaves the phone. Testimony (answers, consent answers, urgency, contact preferences, evidence metadata) and evidence files go to the **testimony** key. The typed consent signature and the identity sheet go to the **identity** key. The API sees only an idempotency key, upload ids and the confirmation number (`SubmissionSchema` is `.strict()`). | The server cannot triage by urgency; admin triages after decrypting in the browser. Losing the identity private key exposes every signer, so hold it with as few people as possible. Network metadata (IP address, timing) is still visible to the host. |
 | Evidence | Images are re-encoded to strip EXIF/GPS (`src/evidence.ts`). Every file is hashed before and after stripping, then sealed before upload. Files leave the phone only with an explicit "Sí" to receiving evidence: if consent is changed to "No" after attaching files, the evidence step blocks until they are removed, and `submitDraft` refuses before any network call. Changing any consent answer voids the signature until the person signs again. | Video, audio and documents are not cleaned; the UI warns the person. |
-| Private dictation | Whisper runs in a Web Worker (WebGPU or WASM). Audio stays in memory only. | The model and runtime download from Hugging Face and jsDelivr once, which reveals that the app is in use. Self-host them for production. |
+| Private dictation | Whisper runs in a Web Worker on WebAssembly. Audio stays in memory only. | The model downloads from Hugging Face once, which reveals that the app is in use. The ONNX runtime is served from our own origin. Self-host the model for production. |
 | Wipe after submit | The vault is cleared once the API returns a receipt. The receipt screen shows the confirmation number once, with copy, image and print/PDF options. The image and printout carry only the label, the number and the date: nothing naming the organization or what was reported. | The person must keep the number; we cannot recover it. A saved image or PDF stays on the phone, and the screen says so. |
 | No way back in | Nothing the person sent can be read back from the app, by them or by anyone holding their phone or number. The confirmation number only lets them add information, stored as a new case linked to the original. | The person cannot see how their case is going; they write to the team. |
 | No trackers | No analytics, no CDN fonts. The CSP in the generated `_headers` limits third parties to the model hosts and the API. | |
@@ -37,7 +37,7 @@ Decrypt in TypeScript with `openJson` / `openBytes`. In Python, use `cryptograph
 | testimony (`lp-testimony-…`) | Testimony payloads and evidence files | Reviewers, and the environment where the AI pipeline runs |
 | identity (`lp-identity-…`) | Consent signatures and identity sheets | As few people as possible, for recontact and confidential disclosure to mechanisms |
 
-Share private keys only over Signal or a password manager, never over Slack or email. The keys in the repo today are **demo keys** for fictional data. Rotate them with `--force` before real use.
+Share private keys only over Signal or a password manager, never over Slack or email. The production keys were generated on Dec 4, 2026; the earlier development keys are retired and only open local test data.
 
 ## API requirements
 
@@ -53,7 +53,7 @@ Share private keys only over Signal or a password manager, never over Slack or e
 - A member's own key id and verification code are computed in their browser from the key their passkey opens, and their self-saves are sealed to that key, never to the server's copy. Before granting someone else, the holder checks that member's code with them outside the portal, so a compromised server cannot substitute its own key. Revocation stops future unlocks but cannot take back a key already opened; rotate keys for a real cut-off. As with any web app, whoever controls the served code could change it to copy keys after unlock; the portal's integrity rests on the Cloudflare account.
 - Staff answers, notes and groups are sealed in the browser to the testimony key before saving; the server never holds them in the clear.
 - The identity key is a separate grant, given only to specific people, and every reveal is audited.
-- The page's CSP allows no third-party origin. AI drafting may only call a model on the staff member's own computer (`localhost`).
+- The page's CSP allows no third-party script. AI drafting may only call a model on the staff member's own computer (`localhost`). Staff transcription downloads Whisper's weights from Hugging Face (the only third-party host in `connect-src`); the runtime is same-origin, and audio and transcripts stay in the browser except inside the sealed case work.
 - See [admin.md](admin.md) for setup.
 - Email or messages sent to a person must not contain case details. The app sends none: the person's handles exist only inside the sealed identity sheet, so emailing a confirmation number would need the address in the clear and an email provider, which is an open decision.
 
@@ -63,6 +63,6 @@ Share private keys only over Signal or a password manager, never over Slack or e
 - Self-hosting the dictation model and ONNX runtime, for example on R2, since Cloudflare Pages rejects files over 25 MiB. The default posture says yes.
 - Emailing the confirmation number. It would need the person to send their address in the clear, with their consent, and a third-party email provider; today the number is shown on screen only.
 
-## Before any real case (non-negotiable, from the concept note)
+## Data handling
 
-Independent security assessment, data protection impact assessment, informed-consent review with survivors' representatives, key recovery and revocation, retention and deletion rules, protections for privileged communications, an incident response plan, and documented authorization for cross-border sharing. Confidential victim data must never train commercial models or be written to public or immutable infrastructure.
+Confidential victim data must never train commercial models or be written to public or immutable infrastructure.

@@ -752,6 +752,108 @@
   margin-top: 8px;
 }
 
+/* Staff transcript of a voice recording (beside the answer and in Pruebas) */
+.case-transcript {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.case-file-transcript {
+  max-width: 70ch;
+  margin: 0 0 0 52px;
+}
+.case-transcript-editor {
+  display: grid;
+  gap: 4px;
+}
+.case-transcript-label {
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.case-transcript-editor .help {
+  font-size: 0.8125rem;
+}
+.case-transcript-text {
+  min-height: 132px;
+  margin-top: 2px;
+  padding: 8px 10px;
+  font-size: 0.9375rem;
+}
+/* Whisper's text is system-filled until someone corrects it, like every other machine-made figure. */
+.case-transcript-text[data-engine='whisper_local'] {
+  color: var(--carbon);
+}
+.case-transcript-text[readonly] {
+  border-style: dashed;
+  border-color: var(--carbon);
+  background: var(--carbon-tint);
+}
+.case-transcript-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.case-transcript-note {
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+.case-transcript-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.case-transcript-progress-label {
+  color: var(--carbon);
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.case-progress {
+  flex: 1 1 160px;
+  height: 6px;
+  border: 0;
+  border-radius: 3px;
+  appearance: none;
+  background: var(--carbon-tint);
+  overflow: hidden;
+}
+.case-progress::-webkit-progress-bar {
+  border-radius: 3px;
+  background: var(--carbon-tint);
+}
+.case-progress::-webkit-progress-value {
+  border-radius: 3px;
+  background: var(--carbon);
+  transition: inline-size 400ms var(--ease-out);
+}
+.case-progress::-moz-progress-bar {
+  border-radius: 3px;
+  background: var(--carbon);
+}
+/* No size known yet (decoding, model starting): a band sweeps the track. */
+.case-progress:indeterminate::-webkit-progress-bar {
+  background: linear-gradient(90deg, var(--carbon-tint) 30%, color-mix(in srgb, var(--carbon) 45%, var(--carbon-tint)) 50%, var(--carbon-tint) 70%) 0 0 / 300% 100%;
+}
+.case-progress:indeterminate {
+  background: linear-gradient(90deg, var(--carbon-tint) 30%, color-mix(in srgb, var(--carbon) 45%, var(--carbon-tint)) 50%, var(--carbon-tint) 70%) 0 0 / 300% 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .case-progress:indeterminate,
+  .case-progress:indeterminate::-webkit-progress-bar {
+    animation: case-progress-sweep 1.4s linear infinite;
+  }
+}
+@keyframes case-progress-sweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
 /* Notes */
 .case-notes {
   min-height: 360px;

@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import { useApp, useStrings } from '../store';
 import { ScreenHead } from '../ui/Frame';
 import { Icon } from '@legalpuente/ui/Icon';
-import { DemoBanner } from '../ui/DemoBanner';
 import { ROUTE_CODE } from '../ui/routes';
 import { hasVault } from '../vault';
 
@@ -95,7 +94,6 @@ export function Home() {
   return (
     <main className="screen">
       <ScreenHead title={s.title} lede={s.lede} />
-      <DemoBanner />
 
       {saved ? (
         <div className="coupons resume">

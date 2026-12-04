@@ -89,6 +89,34 @@ const es = {
   transcriptPending: 'Transcripción pendiente',
   transcribedOnDevice: 'Transcrita en el teléfono',
   noTranscript: 'Todavía no hay texto: escuche la grabación.',
+  transcript: 'Transcripción de la grabación',
+  transcribe: 'Transcribir en esta computadora',
+  transcribeAgain: 'Volver a transcribir',
+  typeTranscript: 'Escribirla a mano',
+  transcriptLanguage: 'Idioma de la grabación',
+  languageSpanish: 'Español',
+  languageDetect: 'Detectar idioma',
+  transcriptMachineHelp:
+    'Transcrita con Whisper en esta computadora; el audio no salió de ella. Escuche la grabación y corrija el texto antes de guardar.',
+  transcriptManualHelp: 'Escriba lo que dice la grabación mientras la escucha. Se guarda cifrada con el trabajo del caso.',
+  transcriptRunningHelp: 'El texto aparece por partes. Podrá corregirlo al terminar.',
+  transcribeDecoding: 'Preparando el audio…',
+  transcribeLoading: (fraction: number | null) =>
+    fraction === null || fraction >= 1
+      ? 'Cargando el modelo de voz…'
+      : `Descargando el modelo de voz, solo la primera vez (${Math.round(fraction * 100)} %)…`,
+  transcribeParts: (done: number, total: number) => `Transcribiendo: ${done} de ${total} ${total === 1 ? 'parte lista' : 'partes listas'}`,
+  replaceTranscript: '¿Reemplazar el texto de la transcripción por una nueva transcripción automática?',
+  otherTranscribing: 'Espere: se está transcribiendo otra grabación.',
+  detectedLanguage: (language: string) => `Idioma detectado: ${language}.`,
+  noSpeech: 'No se oyó voz en la grabación.',
+  transcribeError: 'No se pudo transcribir en esta computadora. Puede escribir la transcripción a mano mientras escucha.',
+  transcriptUnsaved: 'Transcripción sin guardar',
+  transcribedBy: (email: string, at: string) => `Transcrita por ${email}, ${at}`,
+  transcriptsRail: 'Grabaciones de voz',
+  recordingsSummary: (total: number, pending: number) =>
+    `${total === 1 ? '1 grabación' : `${total} grabaciones`}: ${pending === 0 ? 'todas transcritas' : pending === 1 ? '1 sin transcribir' : `${pending} sin transcribir`}.`,
+  showRecordings: 'Ver en Pruebas',
 
   consent: 'Consentimiento e identidad',
   consentItem: 'Autorización',
@@ -250,6 +278,34 @@ const en: CaseStrings = {
   transcriptPending: 'Transcript pending',
   transcribedOnDevice: 'Transcribed on the phone',
   noTranscript: 'No text yet: listen to the recording.',
+  transcript: 'Transcript of the recording',
+  transcribe: 'Transcribe on this computer',
+  transcribeAgain: 'Transcribe again',
+  typeTranscript: 'Type it by hand',
+  transcriptLanguage: 'Language of the recording',
+  languageSpanish: 'Spanish',
+  languageDetect: 'Detect language',
+  transcriptMachineHelp:
+    'Transcribed with Whisper on this computer; the audio never left it. Listen to the recording and correct the text before saving.',
+  transcriptManualHelp: 'Type what the recording says while you listen. It is saved encrypted with the case work.',
+  transcriptRunningHelp: 'The text comes in part by part. You can correct it when it is done.',
+  transcribeDecoding: 'Preparing the audio…',
+  transcribeLoading: (fraction: number | null) =>
+    fraction === null || fraction >= 1
+      ? 'Loading the speech model…'
+      : `Downloading the speech model, first time only (${Math.round(fraction * 100)}%)…`,
+  transcribeParts: (done: number, total: number) => `Transcribing: ${done} of ${total} ${total === 1 ? 'part' : 'parts'} done`,
+  replaceTranscript: 'Replace the transcript text with a new automatic transcript?',
+  otherTranscribing: 'Wait: another recording is being transcribed.',
+  detectedLanguage: (language: string) => `Detected language: ${language}.`,
+  noSpeech: 'No speech was heard in the recording.',
+  transcribeError: 'Could not transcribe on this computer. You can type the transcript by hand while you listen.',
+  transcriptUnsaved: 'Transcript not saved',
+  transcribedBy: (email: string, at: string) => `Transcribed by ${email}, ${at}`,
+  transcriptsRail: 'Voice recordings',
+  recordingsSummary: (total: number, pending: number) =>
+    `${total === 1 ? '1 recording' : `${total} recordings`}: ${pending === 0 ? 'all transcribed' : `${pending} not transcribed`}.`,
+  showRecordings: 'See in Evidence',
 
   consent: 'Consent and identity',
   consentItem: 'Authorization',

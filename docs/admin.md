@@ -46,7 +46,7 @@ flowchart LR
 - **First setup:** a key admin imports the key files once and saves them to their passkey (one passkey prompt confirms the key is theirs). After that the files can go back to offline storage.
 - **Revoking:** removing someone's access stops their future unlocks. They may already have copied the key, so a real cut-off means rotating the keys.
 - **Browsers:** current Chrome or Safari, with a passkey stored in iCloud Keychain or Google Password Manager. Some password managers and security keys cannot derive keys (no PRF support); the portal says so.
-- The keys in `.secrets/` today were generated on a developer laptop. Before any real testimony, the key holders generate new keys on their own machines (`pnpm keys:generate --force`), keep the identity key with as few people as possible, and the PWA is rebuilt with the new public keys. Until then the PWA shows a test-phase notice (`VITE_TEST_PHASE=1` in `apps/pwa/.env.production`).
+- Production keys were generated on Dec 4, 2026 (`lp-testimony-20261204-3f687de4`, `lp-identity-20261204-c17aef64`). After a key admin imports them once into their passkey, keep the private key files offline (password manager or encrypted drive), not on a laptop. The earlier development keys are retired to `.secrets/dev-keys/` and only open local test data.
 
 ## Cloudflare account and access
 
@@ -75,7 +75,11 @@ pnpm --filter @legalpuente/admin api    # admin API + built portal on :8789, loc
 pnpm --filter @legalpuente/admin dev    # portal with hot reload on :5174, proxies /api to :8789
 ```
 
-Fictional cases for the portal: `pnpm --filter @legalpuente/server seed -- --api <PWA origin>` seals and submits them with the public keys in `apps/pwa/src/org-keys.json`, and writes the case codes and confirmation numbers to `.secrets/seeded-cases.json`.
+Example cases for the portal (fictional): `pnpm --filter @legalpuente/server seed -- --api <PWA origin> [--only <key>,<key>]` seals and submits them with the public keys in `apps/pwa/src/org-keys.json`, and writes the case codes and confirmation numbers to `.secrets/seeded-cases.json`.
+
+## Transcribing voice recordings
+
+When the phone could not transcribe a dictated answer, the account shows *Transcript pending*. Beside the answer (and in *Evidence*), *Transcribe on this computer* decrypts the recording as playback does, decodes it to 16 kHz mono and runs multilingual Whisper small (8-bit, `onnx-community/whisper-small`, about 250 MB downloaded once from Hugging Face) in a Web Worker, 28-second windows at a time, with progress and cancel. Spanish is the default; *Detect language* picks it from the first words. The text lands in an editable box to check against the recording; *Type it by hand* opens the same box while the recording plays. *Save work* seals the transcript with the case work (`CaseWorkPayload.transcripts`, by evidence upload id, with who saved it and when). The draft case file then uses it for the answer, labelled as transcribed by the team from the voice recording. On a recent Mac a one-minute recording takes about 30 seconds once the model is cached.
 
 ## Drafting with a local model
 

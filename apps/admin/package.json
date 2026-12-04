@@ -12,6 +12,7 @@
     "deploy": "pnpm build && npx -y wrangler@4 pages deploy dist --project-name legalpuente-admin --branch main"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
     "@legalpuente/schema": "workspace:*",
     "@legalpuente/ui": "workspace:*",
     "react": "^19.3.1",

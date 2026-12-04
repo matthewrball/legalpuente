@@ -10,6 +10,7 @@ import { groupSuggestions, withGroup } from './format';
 import type { CaseTab } from './Header';
 import { RelatedSummary } from './Related';
 import { CHANNEL_LABEL, S } from './strings';
+import { useTranscripts } from './Transcript';
 
 interface Props {
   item: OpenedCase;
@@ -84,6 +85,7 @@ export function CaseRail({ item, related, identity, audit, appendNote, onSelect,
             <p className="rail-muted">{s.noContact}</p>
           )}
         </RailSection>
+        <RecordingsSection item={item} onShow={() => onTab('evidence')} />
         <RailSection title={s.groups}>
           <GroupsEditor item={item} />
         </RailSection>
@@ -120,6 +122,28 @@ function CaseLink({ code, onSelect }: { code: string; onSelect(code: string): vo
       {code}
       <Icon name="arrow" small />
     </button>
+  );
+}
+
+/** How many of the person's voice recordings still have no text, on the phone or from staff. */
+function RecordingsSection({ item, onShow }: { item: OpenedCase; onShow(): void }) {
+  const s = useStrings(S);
+  const { saved } = useTranscripts();
+  const recordings = item.testimony.evidence.filter((e) => e.recording);
+  if (!recordings.length) return null;
+  const pending = recordings.filter((e) => e.recording?.transcription === 'pending' && !saved[e.uploadId]?.text.trim()).length;
+  return (
+    <RailSection title={s.transcriptsRail}>
+      <div className="rail-stack">
+        <p className={pending ? 'rail-hint' : 'rail-muted'}>
+          {pending ? <Icon name="clock" small /> : null}
+          {s.recordingsSummary(recordings.length, pending)}
+        </p>
+        <button type="button" className="case-link" onClick={onShow}>
+          {s.showRecordings}
+        </button>
+      </div>
+    </RailSection>
   );
 }
 

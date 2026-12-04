@@ -4,7 +4,7 @@ A progressive web app for documenting serious human rights violations by the Nic
 
 It is part of a wider accountability system: an admin backend reviews and approves cases, and AI agents grounded in a public documentary library (≈352 documents, 2018–2026) help lawyers draft case files for international mechanisms.
 
-> **Hackathon status (AI Hack for Freedom IV, Dec 2026):** use fictional cases only. Never enter real testimony, names or evidence until the security review in [docs/security.md](docs/security.md) is done.
+> **Status (Dec 4, 2026):** live and accepting submissions. Production keys were generated on Dec 4; private keys stay with the key holders, never in the repo.
 
 ## What's in the repo
 
@@ -34,11 +34,11 @@ pnpm typecheck
 pnpm build
 ```
 
-**Live:** https://legalpuente.pages.dev (PWA, test phase: submissions reach the team, fictional data only) and https://legalpuente-admin.pages.dev (staff portal, behind Cloudflare Access). Install the PWA from the browser menu with "Add to Home Screen".
+**Live:** https://legalpuente.pages.dev (PWA) and https://legalpuente-admin.pages.dev (staff portal, behind Cloudflare Access). Install the PWA from the browser menu with "Add to Home Screen".
 
-**Testing on a phone:** service workers and the microphone need HTTPS, so a LAN IP only gives you a partial test. Use the live demo, or run a tunnel such as `cloudflared tunnel --url http://localhost:5173`. To deploy, run `pnpm --filter @legalpuente/pwa run deploy`, which needs access to the Cloudflare account. Per-PR preview URLs require connecting this repo under Cloudflare Pages → legalpuente → Settings → Builds.
+**Testing on a phone:** service workers and the microphone need HTTPS, so a LAN IP only gives you a partial test. Use the live site, or run a tunnel such as `cloudflared tunnel --url http://localhost:5173`. To deploy, run `pnpm --filter @legalpuente/pwa run deploy`, which needs access to the Cloudflare account. Per-PR preview URLs require connecting this repo under Cloudflare Pages → legalpuente → Settings → Builds.
 
-**Demo mode:** with no `VITE_API_URL` set (as in `pnpm dev`), the PWA runs in demo mode. Submissions stay on the phone: only a hash of each confirmation number is kept, so additions can be tried, and the screen says so. Production builds use `apps/pwa/.env.production`: `VITE_API_URL=/` (the API on the same origin) and `VITE_TEST_PHASE=1`.
+**Local API:** `pnpm dev` proxies `/v1` to a local API on port 8788 (`LP_API_PORT` to change): `cd apps/pwa && pnpm build && npx -y wrangler@4 pages dev dist --port 8788 --persist-to ../../.wrangler/state`. To keep local test data readable with the development keys, start the dev server with `VITE_ORG_KEYS="$(cat .secrets/dev-keys/org-keys.dev.json)"`. Production builds use `apps/pwa/.env.production` (`VITE_API_URL=/`).
 
 ## The flow
 
@@ -55,7 +55,7 @@ flowchart LR
 
 ## Ground rules
 
-- Fictional data only until the security review is done.
+- Use fictional data in local development and tests; never copy production keys into test tooling.
 - `packages/schema` is the contract. Never rename a question id or choice value once shipped, because they are stored in submissions. Bump the instrument `version` on any change.
 - Never commit `.secrets/` or any private key.
 - Spanish is the source language. Every string ships in ES and EN.

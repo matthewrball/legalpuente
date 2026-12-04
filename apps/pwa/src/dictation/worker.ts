@@ -1,12 +1,15 @@
 // On-device speech-to-text with Whisper (transformers.js, ONNX Runtime on WebAssembly). Audio arrives as 16 kHz
 // mono PCM windows of at most ~25 s, so memory stays bounded however long the person talks. Text goes back to
-// the page; nothing is stored or sent. The only network traffic is the one-time model/runtime download (README).
+// the page; nothing is stored or sent. The only network traffic is the one-time model download (README); the
+// runtime is served from our own origin.
 import {
   env,
   pipeline,
   type AutomaticSpeechRecognitionPipeline,
   type ProgressInfo,
 } from '@huggingface/transformers';
+import ortFactoryUrl from 'onnxruntime-web-dist/ort-wasm-simd-threaded.mjs?url';
+import ortWasmUrl from 'onnxruntime-web-dist/ort-wasm-simd-threaded.wasm?url';
 
 export type DictationLanguage = 'es' | 'en';
 export type WhisperModel = 'tiny' | 'base';
@@ -23,6 +26,8 @@ export type WorkerResponse =
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;
+// The plain WebAssembly build, bundled by Vite (vite.config.ts), instead of transformers.js' jsDelivr default.
+env.backends.onnx.wasm!.wasmPaths = { mjs: new URL(ortFactoryUrl, self.location.href).href, wasm: new URL(ortWasmUrl, self.location.href).href };
 
 const WHISPER_LANGUAGE: Record<DictationLanguage, string> = { es: 'spanish', en: 'english' };
 

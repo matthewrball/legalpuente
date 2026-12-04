@@ -355,17 +355,6 @@
   font-size: 0.875rem;
 }
 
-.end-demo {
-  align-self: flex-start;
-  border: 1px dashed var(--on-navy-2);
-  color: var(--on-navy-2);
-  border-radius: 4px;
-  padding: 3px 8px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-}
-
 /* ---------- Receipt: the stub the person keeps, torn along its top edge ---------- */
 .end-receipt {
   margin: 0 var(--pad);
@@ -439,11 +428,6 @@
   border-radius: 50%;
   border: 2px solid var(--carbon);
 }
-.end-receipt-demo {
-  display: flex;
-  padding: 14px var(--pad) 0;
-}
-
 /* ---------- Add to a case ---------- */
 .end-code-input {
   font-stretch: 92%;

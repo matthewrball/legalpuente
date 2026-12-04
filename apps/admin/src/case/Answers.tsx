@@ -14,6 +14,7 @@ import {
   tallySection,
 } from './format';
 import { S, TAG_LABEL, TAG_LETTER } from './strings';
+import { useTranscripts } from './Transcript';
 
 interface Props {
   instrument: Instrument;
@@ -29,6 +30,7 @@ const NO_RECORDINGS: readonly EvidenceItem[] = [];
 export function AnswersPanel({ instrument, answers, staff, recordings, onStaffChange }: Props) {
   const { locale } = useAdmin();
   const s = useStrings(S);
+  const { saved } = useTranscripts();
   const [onlyAnswered, setOnlyAnswered] = useState(false);
   const jumpId = useId();
   const all = mergedAnswers(answers, staff);
@@ -106,7 +108,12 @@ export function AnswersPanel({ instrument, answers, staff, recordings, onStaffCh
                   ) : skipped && !onlyAnswered && !recordings.has(q.id) ? null : (
                     <li key={q.id} className="case-q">
                       <QuestionHead question={q} locale={locale} />
-                      <AnswerView question={q} answer={answers[q.id]} locale={locale} />
+                      <AnswerView
+                        question={q}
+                        answer={answers[q.id]}
+                        locale={locale}
+                        teamTranscribed={(recordings.get(q.id) ?? NO_RECORDINGS).some((r) => saved[r.uploadId]?.text.trim())}
+                      />
                       {(recordings.get(q.id) ?? NO_RECORDINGS).map((r) => (
                         <RecordingPlayer key={r.id} item={r} />
                       ))}
@@ -158,7 +165,18 @@ function QuestionHead({ question, locale, htmlFor, staff }: { question: Question
   );
 }
 
-export function AnswerView({ question, answer, locale }: { question: Question; answer: Answer | undefined; locale: Locale }) {
+/** `teamTranscribed`: staff saved a transcript of the answer's recording, shown with the recording instead of "pending". */
+export function AnswerView({
+  question,
+  answer,
+  locale,
+  teamTranscribed = false,
+}: {
+  question: Question;
+  answer: Answer | undefined;
+  locale: Locale;
+  teamTranscribed?: boolean;
+}) {
   const s = useStrings(S);
   if (!answer) return <p className="case-answer case-muted">{s.noAnswer}</p>;
   switch (answer.kind) {
@@ -168,10 +186,11 @@ export function AnswerView({ question, answer, locale }: { question: Question; a
           <span className="stamp">{DECLINED_LABEL[locale][answer.reason]}</span>
         </p>
       );
-    case 'text':
+    case 'text': {
+      const pending = answer.transcriptPending === true && !teamTranscribed;
       return (
         <div className="case-answer">
-          {answer.dictated || answer.transcriptPending ? (
+          {answer.dictated || pending ? (
             <p className="case-answer-flags">
               {answer.dictated ? (
                 <span className="case-dictated caps">
@@ -179,7 +198,7 @@ export function AnswerView({ question, answer, locale }: { question: Question; a
                   {s.dictated}
                 </span>
               ) : null}
-              {answer.transcriptPending ? (
+              {pending ? (
                 <span className="chip case-chip-pending">
                   <Icon name="clock" small />
                   {s.transcriptPending}
@@ -189,11 +208,12 @@ export function AnswerView({ question, answer, locale }: { question: Question; a
           ) : null}
           {answer.text.trim() ? (
             <p className="case-text">{answer.text}</p>
-          ) : answer.transcriptPending ? (
+          ) : pending ? (
             <p className="case-muted">{s.noTranscript}</p>
           ) : null}
         </div>
       );
+    }
     case 'choice':
       return (
         <ul className="case-answer case-choices">

@@ -15,7 +15,6 @@ import {
 } from '../../submit';
 import { Actions, ScreenHead } from '../../ui/Frame';
 import { Icon, type IconName } from '@legalpuente/ui/Icon';
-import { DemoNote } from './common';
 import './end.css';
 
 const point = (icon: IconName, text: string): [IconName, string] => [icon, text];
@@ -301,7 +300,6 @@ export function FinishScreen() {
             </div>
           ) : null}
         </div>
-        <DemoNote />
       </div>
       <Actions
         onBack={busy ? undefined : () => show({ name: 'flow' })}
