@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeCase, text } from '../similarity.fixtures';
 import { askMessages } from './ask';
-import { caseOverview, casePassages, searchCases } from './caseSources';
+import { caseOverview, casePassages, OVERVIEW_CASES, searchCases } from './caseSources';
 
 const ARREST = makeCase(
   'LP-AAAA-0001',
@@ -47,6 +47,22 @@ describe('open cases as Ask sources', () => {
     expect(overview).toContain('urgente');
     expect(overview).toContain('grupos: Detenciones 2018');
     expect(overview.split('\n')).toHaveLength(2);
+  });
+
+  it('past its limit, lists urgent cases first, then the newest, and says how many it leaves out', () => {
+    const day = (i: number) => `2026-0${1 + Math.floor(i / 28)}-${String(1 + (i % 28)).padStart(2, '0')}T10:00:00.000Z`;
+    const many = Array.from({ length: OVERVIEW_CASES + 5 }, (_, i) =>
+      // The two urgent cases are the oldest: a plain cut by date would drop them.
+      makeCase(`LP-TEST-${String(i).padStart(4, '0')}`, 'detention', {}, { urgent: i < 2, receivedAt: day(i) }),
+    );
+    const lines = caseOverview(many, 'en').split('\n');
+    expect(lines[0]).toContain('LP-TEST-0001');
+    expect(lines[1]).toContain('LP-TEST-0000');
+    expect(lines[2]).toContain(`LP-TEST-${String(OVERVIEW_CASES + 4).padStart(4, '0')}`);
+    expect(lines.join('\n')).not.toContain('LP-TEST-0002');
+    expect(lines.at(-1)).toBe(
+      `INCOMPLETE LIST: ${OVERVIEW_CASES} of ${OVERVIEW_CASES + 5} open cases are listed (urgent first, then newest); 5 are not. Any answer about the whole list must say so.`,
+    );
   });
 
   it('numbers case passages and library passages in one list for the model', () => {

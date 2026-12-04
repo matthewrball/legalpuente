@@ -29,8 +29,8 @@ export type AskSource = { kind: 'case'; passage: CasePassage } | { kind: 'librar
 /** Case passages sent with a question, and at most this many from one case. */
 export const CASE_PASSAGES = 6;
 const PER_CASE = 3;
-/** Cases listed by name in the overview. */
-const OVERVIEW_CASES = 80;
+/** Cases listed in the overview: urgent ones first, then the newest. */
+export const OVERVIEW_CASES = 80;
 
 export const CASE_CODE = /\bLP-[0-9A-Z]{4}-[0-9A-Z]{4}\b/g;
 
@@ -41,7 +41,8 @@ const T = {
     urgent: 'urgente',
     groups: (g: string) => `grupos: ${g}`,
     addition: (code: string) => `información añadida a ${code}`,
-    more: (n: number) => `(y ${n} casos más)`,
+    more: (listed: number, total: number, urgent: number) =>
+      `LISTA INCOMPLETA: aparecen ${listed} de ${total} casos abiertos (primero los urgentes, luego los más recientes); ${total - listed} no aparecen${urgent > listed ? `, entre ellos ${urgent - listed} urgentes` : ''}. Toda respuesta sobre la lista completa debe decirlo.`,
   },
   en: {
     notes: 'Team notes',
@@ -49,7 +50,8 @@ const T = {
     urgent: 'urgent',
     groups: (g: string) => `groups: ${g}`,
     addition: (code: string) => `information added to ${code}`,
-    more: (n: number) => `(and ${n} more cases)`,
+    more: (listed: number, total: number, urgent: number) =>
+      `INCOMPLETE LIST: ${listed} of ${total} open cases are listed (urgent first, then newest); ${total - listed} are not${urgent > listed ? `, ${urgent - listed} of them urgent` : ''}. Any answer about the whole list must say so.`,
   },
 };
 
@@ -167,11 +169,17 @@ export function searchCases(cases: readonly OpenedCase[], query: string, locale:
   return out;
 }
 
-/** One line per open case (code, type, received, status, urgency, groups), for questions about the whole list. */
+/**
+ * One line per open case (code, type, received, status, urgency, groups), for questions about the whole list.
+ * Past `OVERVIEW_CASES`, urgent cases come first, then the newest, and the overview says plainly what it leaves out.
+ */
 export function caseOverview(cases: readonly OpenedCase[], locale: Locale): string {
   const t = T[locale];
   const day = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
-  const lines = cases.slice(0, OVERVIEW_CASES).map((c) => {
+  const ordered = [...cases].sort(
+    (a, b) => Number(b.testimony.urgent) - Number(a.testimony.urgent) || b.record.receivedAt.localeCompare(a.record.receivedAt),
+  );
+  const lines = ordered.slice(0, OVERVIEW_CASES).map((c) => {
     const parts = [
       c.code,
       c.category ? tr(c.category.label, locale) : c.testimony.categoryId,
@@ -183,6 +191,9 @@ export function caseOverview(cases: readonly OpenedCase[], locale: Locale): stri
     ];
     return `- ${parts.filter(Boolean).join(' · ')}`;
   });
-  if (cases.length > OVERVIEW_CASES) lines.push(t.more(cases.length - OVERVIEW_CASES));
+  if (cases.length > OVERVIEW_CASES) {
+    const urgent = cases.filter((c) => c.testimony.urgent).length;
+    lines.push(t.more(OVERVIEW_CASES, cases.length, urgent));
+  }
   return lines.join('\n');
 }
