@@ -7,7 +7,7 @@ compatibility_flags = ["nodejs_compat"]
 [[d1_databases]]
 binding = "DB"
 database_name = "legalpuente"
-database_id = "dc7c73c5-aa26-4f71-a964-91f0aac17c73"
+database_id = "0e9fd248-073a-4607-a75a-06db96139944"
 migrations_dir = "../../packages/server/migrations"
 
 [[r2_buckets]]
