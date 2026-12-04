@@ -25,7 +25,13 @@ export async function recoverRecordings(open: readonly OpenRecording[], io: Reco
   try {
     for (const entry of open) {
       if (activeRecordings.has(entry.id)) continue;
-      const item = await finalizeRecording({ ...entry, transcription: 'pending' }, io);
+      let item;
+      try {
+        item = await finalizeRecording({ ...entry, transcription: 'pending' }, io);
+      } catch {
+        // A read failed (storage or decryption): nothing was changed. The entry stays for the next attempt.
+        continue;
+      }
       if (item) recoveredRecordings.add(item.id);
       io.updateDraft((d) => {
         const recordings = (d.recordings ?? []).filter((r) => r.id !== entry.id);

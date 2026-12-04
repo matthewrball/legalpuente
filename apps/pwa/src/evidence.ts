@@ -2,6 +2,26 @@ import { COMMON_CONSENT, EVIDENCE_KINDS, sha256Hex, type EvidenceItem } from '@l
 
 export type EvidenceKind = (typeof EVIDENCE_KINDS)[number];
 
+/**
+ * Nothing is stored under this id. Any other read error (IndexedDB, decryption) is a failure, not an absence:
+ * code that cleans up must stop and leave the bytes for a retry.
+ */
+export class MissingEvidenceError extends Error {
+  constructor(id: string) {
+    super(`missing evidence ${id}`);
+  }
+}
+
+/** Reads `id`, or null when nothing is stored there; rethrows real read failures. */
+async function readIfStored(read: (id: string) => Promise<Uint8Array<ArrayBuffer>>, id: string): Promise<Uint8Array<ArrayBuffer> | null> {
+  try {
+    return await read(id);
+  } catch (error) {
+    if (error instanceof MissingEvidenceError) return null;
+    throw error;
+  }
+}
+
 /** How a voice recording made in the app relates to the answers. Sent with the evidence item. */
 export type RecordingInfo = NonNullable<EvidenceItem['recording']>;
 
@@ -62,11 +82,13 @@ export async function finalizeRecording(
     remove: (id: string) => Promise<void>;
   },
 ): Promise<DraftEvidence | null> {
-  let bytes = await io.read(open.id).catch(() => null);
+  // A failed read (not a missing blob) throws before anything is written or deleted, so the chunks and the
+  // draft entry stay as they are and the next attempt starts again from the same bytes.
+  let bytes = await readIfStored(io.read, open.id);
   if (!bytes || bytes.byteLength === 0) {
     const parts: Uint8Array<ArrayBuffer>[] = [];
     for (let i = 0; i < open.chunks; i++) {
-      const part = await io.read(chunkId(open.id, i)).catch(() => null);
+      const part = await readIfStored(io.read, chunkId(open.id, i));
       if (part) parts.push(part);
     }
     bytes = null;

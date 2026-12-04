@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { QUICK_EXIT_URL } from './config';
 import { newDraft, stepIndexOf, stepKey, stepsFor, type Draft, type Step } from './draft';
 import { newConfirmationNumber } from './secret';
+import { MissingEvidenceError } from './evidence';
 import * as vault from './vault';
 
 export type Screen =
@@ -177,7 +178,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     async readEvidence(id) {
       if (key) return vault.loadBlob(key, id);
       const bytes = memoryBlobs.current.get(id);
-      if (!bytes) throw new Error(`missing evidence ${id}`);
+      if (!bytes) throw new MissingEvidenceError(id);
       return bytes;
     },
     async removeEvidence(id) {

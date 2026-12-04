@@ -4,6 +4,7 @@
  * attacker with time (see docs/security.md). Ten wrong PINs erase the draft.
  */
 import { clear, createStore, del, get, set } from 'idb-keyval';
+import { MissingEvidenceError } from './evidence';
 
 const store = createStore('legalpuente', 'vault');
 const ITERATIONS = 310_000;
@@ -96,7 +97,7 @@ export async function saveBlob(key: CryptoKey, id: string, bytes: Uint8Array<Arr
 
 export async function loadBlob(key: CryptoKey, id: string): Promise<Uint8Array<ArrayBuffer>> {
   const sealed = await get<Sealed>(`blob:${id}`, store);
-  if (!sealed) throw new Error(`missing evidence ${id}`);
+  if (!sealed) throw new MissingEvidenceError(id);
   return new Uint8Array(await decrypt(key, sealed));
 }
 
