@@ -1,13 +1,14 @@
 /*
  * Library on the desk, search first: a prominent search field with its filters in a popover and the active ones
- * as chips, the passages as one white sheet of ruled rows numbered in carbon, and "ask the library" in a column
- * that stays beside them. The draft case file reuses the passage rows for its library part.
+ * as chips, the passages as one white sheet of ruled rows numbered in carbon. Asking questions is its own view
+ * (ask.css); a bridge above the results and a link on every passage lead there. The draft case file reuses the
+ * passage rows for its library part.
  */
 .library {
   container: library / inline-size;
 }
 .library-inner {
-  width: min(1360px, 100%);
+  width: min(1080px, 100%);
   margin: 0 auto;
   padding: 24px 28px 72px;
 }
@@ -29,13 +30,29 @@
 .lib-title:focus {
   outline: none;
 }
+.lib-lede-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-top: 6px;
+}
 .lib-lede {
   max-width: 78ch;
-  margin-top: 6px;
   color: var(--ink-2);
   font-size: 0.9375rem;
   line-height: 1.5;
   text-wrap: pretty;
+}
+.lib-ask-link {
+  flex: none;
+  min-height: 40px;
+  gap: 8px;
+  font-size: 0.9375rem;
+  text-decoration: none;
+}
+.lib-ask-link .icon {
+  color: var(--carbon);
 }
 .lib-conn {
   margin-left: auto;
@@ -155,24 +172,58 @@
 }
 
 /* ---------- Layout ---------- */
-.library-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 384px);
-  align-items: start;
-  gap: 24px;
-  margin-top: 20px;
-}
 .library-main {
   min-width: 0;
+  margin-top: 20px;
 }
-.library-side {
-  position: sticky;
-  top: 20px;
-  max-height: calc(100dvh - 40px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
+
+/* The same words as a question: a quiet strip above the passages that leads to Ask. */
+.lib-bridge {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 10px 10px 10px 16px;
+  border: 1px solid var(--carbon-tint);
   border-radius: var(--r);
-  box-shadow: var(--sheet-shadow);
+  background: color-mix(in srgb, var(--carbon-tint) 45%, var(--sheet));
+  color: var(--ink);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+.lib-bridge > .icon {
+  flex: none;
+  color: var(--carbon);
+}
+.lib-bridge p {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lib-bridge-go {
+  flex: none;
+  min-height: 40px;
+  gap: 6px;
+  padding: 0 16px;
+  border-radius: var(--r-sm);
+  background: var(--navy);
+  color: var(--on-navy);
+  font-size: 0.9375rem;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .lib-bridge-go:hover {
+    background: var(--navy-raised);
+  }
+}
+.lib-hit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.lib-hit-actions > .lib-action {
+  margin-top: 8px;
 }
 
 /* ---------- Search ---------- */
@@ -584,18 +635,30 @@
 }
 
 /* ---------- Passage pieces (results and the draft's library part) ---------- */
+/*
+ * The separator hangs in the gap before each piece. At the start of a wrapped line it falls outside the box,
+ * which clips it, so no line starts with a stray "·"; long pieces wrap inside themselves untouched.
+ */
 .lib-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 0;
+  gap: 2px 15px;
   margin-top: 4px;
+  overflow: hidden;
   color: var(--ink-2);
   font-size: 0.8125rem;
   line-height: 1.45;
 }
+.lib-meta > span {
+  position: relative;
+  min-width: 0;
+}
 .lib-meta > span + span::before {
   content: '·';
-  margin: 0 7px;
+  position: absolute;
+  left: -11px;
+  width: 7px;
+  text-align: center;
   color: var(--perf);
 }
 .lib-meta-org {
@@ -644,29 +707,7 @@
   text-decoration: none;
 }
 
-/* ---------- Ask panel ---------- */
-.lib-ask {
-  --pad: 20px;
-  --notch: var(--desk);
-  background: var(--sheet);
-}
-.lib-question {
-  min-height: 84px;
-  resize: vertical;
-  padding: 8px 10px;
-  font-size: 0.9375rem;
-  line-height: 1.45;
-}
-.lib-ask-settings {
-  margin-top: 12px;
-}
-.lib-ask .assist-go {
-  margin-top: 12px;
-}
-.lib-ask-empty {
-  color: var(--ink-2);
-  font-size: 0.875rem;
-}
+/* ---------- Citation markers in the draft's assisted analysis ---------- */
 .lib-ref {
   display: inline;
   padding: 0 1px;
@@ -729,16 +770,6 @@
 }
 
 /* ---------- Narrower desks ---------- */
-@container library (max-width: 980px) {
-  .library-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .library-side {
-    position: static;
-    max-height: none;
-    overflow: visible;
-  }
-}
 @container library (max-width: 640px) {
   .library-inner {
     padding: 18px 14px 48px;
@@ -746,8 +777,12 @@
   .lib-conn {
     margin-left: 0;
   }
+  .lib-lede-row,
   .lib-search-row {
     flex-direction: column;
+  }
+  .lib-bridge {
+    flex-wrap: wrap;
   }
   .lib-filters-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

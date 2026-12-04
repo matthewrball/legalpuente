@@ -1,6 +1,6 @@
 import type { BrainPassage } from '@legalpuente/schema';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { libraryMessages } from './ask';
+import { libraryMessages, retrievalQuery } from './ask';
 import { brainEndpoint, brainHealth, brainSearch } from './brainClient';
 import {
   citedParts,
@@ -127,6 +127,28 @@ describe('merging case queries', () => {
     expect(system!.content).toContain('[1]');
     expect(user!.content).toContain('[1] Organismo de Ejemplo, Informe de prueba sobre detenciones (X/TEST/1), 2023, p. 12\nTexto del pasaje.');
     expect(user!.content).toContain('[2] ');
+  });
+
+  it('sends a follow-up with the last answers as context, without their old citation numbers', () => {
+    const history = [
+      { question: 'Primera', answer: 'Uno [1].' },
+      { question: '¿Qué otorgó la CIDH?', answer: 'Medidas cautelares [2, 3] a 40 personas [5].' },
+      { question: 'Tercera', answer: 'Tres [1-2].' },
+    ];
+    const messages = libraryMessages('¿Y en 2023?', [passage()], 'es', history);
+    // System, the two latest exchanges, then the question with this turn's passages.
+    expect(messages.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user', 'assistant', 'user']);
+    expect(messages[2]!.content).toBe('Medidas cautelares a 40 personas.');
+    expect(messages[4]!.content).toBe('Tres.');
+    expect(messages[5]!.content).toContain('Pregunta: ¿Y en 2023?');
+    expect(messages[5]!.content).toContain('[1] Organismo de Ejemplo');
+  });
+
+  it('searches a short follow-up together with the question before it', () => {
+    expect(retrievalQuery('¿y en 2023?', 'medidas cautelares de la CIDH')).toBe('medidas cautelares de la CIDH ¿y en 2023?');
+    const full = '¿Qué dijo la ONU sobre la privación de la nacionalidad en 2023?';
+    expect(retrievalQuery(full, 'medidas cautelares de la CIDH')).toBe(full);
+    expect(retrievalQuery('  presos políticos ')).toBe('presos políticos');
   });
 });
 

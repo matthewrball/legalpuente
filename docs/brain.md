@@ -13,8 +13,8 @@ flowchart LR
 
 ## What it does in the portal
 
-- **Biblioteca:** search with filters by section, organization, language and year. Each result shows the document, page and an excerpt, links to the source (opening the PDF at that page), and can be copied as a citation.
-- **Preguntar a la biblioteca:** the local model answers only from the passages found and cites each statement as [n]. It says so when the passages don't answer the question.
+- **Preguntar (Ask):** the main way into the library. A conversation in which the local model answers only from the passages found for each question and cites every statement with a numbered pill; the selected answer's sources sit beside the thread, each with its page, a link to the source and "Show in library". Follow-up questions keep the last two answers as context. The conversation lives only in the open tab and is cleared on reload or when the portal locks.
+- **Biblioteca (Library):** search with filters by section, organization, language and year. Each result shows the document, page and an excerpt, links to the source (opening the PDF at that page), can be copied as a citation, and offers "Ask about this document". Above the results, the same words can be sent to Ask as a question.
 - **Draft case file, part 11:** searches built from the case (type of violation, places, period, institutions) collect up to 10 sources [B1]…, which the drafting model may cite for standards and precedents. The searches leave out the identity sheet, the profile sections, narratives and sensitive questions, but place and institution answers are copied as typed and can identify a person or an address. They go only to the brain on the same computer. Case facts are cited only with question references.
 
 ## How search works

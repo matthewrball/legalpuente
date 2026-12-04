@@ -30,6 +30,7 @@ const S = {
     cases: 'Casos',
     caseViews: 'Vistas de casos',
     openCases: 'Abrir los casos',
+    ask: 'Preguntar',
     library: 'Biblioteca',
     view: { all: 'Todos', urgent: 'Urgentes' } as Record<string, string>,
   },
@@ -55,6 +56,7 @@ const S = {
     cases: 'Cases',
     caseViews: 'Case views',
     openCases: 'Open the cases',
+    ask: 'Ask',
     library: 'Library',
     view: { all: 'All', urgent: 'Urgent' } as Record<string, string>,
   },
@@ -90,7 +92,8 @@ function Sidebar() {
   const [route, navigate] = useRoute();
   const view = useCaseView();
   const unlocked = Boolean(keys.testimony);
-  const section = route.view === 'library' ? 'library' : route.view === 'team' ? 'team' : 'cases';
+  const section =
+    route.view === 'ask' ? 'ask' : route.view === 'library' ? 'library' : route.view === 'team' ? 'team' : 'cases';
   const counts = viewCounts(cases);
 
   const openView = (next: CaseView) => {
@@ -131,6 +134,9 @@ function Sidebar() {
               ))}
             </ul>
           ) : null}
+        </li>
+        <li>
+          <NavLink href={format({ view: 'ask' })} icon="chat" current={section === 'ask'} label={s.ask} />
         </li>
         <li>
           <NavLink href={format({ view: 'library' })} icon="book" current={section === 'library'} label={s.library} />

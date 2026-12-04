@@ -6,10 +6,11 @@ import {
   type Locale,
   type PrivateKeyFile,
 } from '@legalpuente/schema';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { AdminApiError, adminApi } from './api';
 import type { SessionKeys } from './keys';
 import type { OpenedCase, UnreadableCase } from './model';
+import { clearAskThread } from './library/askThread';
 import { CaseSession, SessionLockedError, type OpenedEvidence, type RevealedIdentity } from './session';
 
 /** Keys and decrypted cases are dropped after this long without any input. */
@@ -77,6 +78,12 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const unlocked = Boolean(state.keys.testimony || state.keys.identity);
+  // Locking (button or idle) also forgets the Ask conversation: questions may carry case details.
+  const wasUnlocked = useRef(unlocked);
+  useEffect(() => {
+    if (wasUnlocked.current && !unlocked) clearAskThread();
+    wasUnlocked.current = unlocked;
+  }, [unlocked]);
   useEffect(() => {
     if (!unlocked) return;
     const lock = () => cases.lock();

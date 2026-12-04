@@ -91,8 +91,8 @@ function Sheet({ stamp, body, stub }: { stamp?: ReactNode; body: ReactNode; stub
           <Icon name="clock" small />
           <span>{s.memoryNote}</span>
         </p>
-        <a className="unlock-library" href={format({ view: 'library' })}>
-          <Icon name="book" small />
+        <a className="unlock-library" href={format({ view: 'ask' })}>
+          <Icon name="chat" small />
           {s.library}
         </a>
       </div>

@@ -1,5 +1,6 @@
 import { CaseView, NoCase } from './case/CaseView';
 import { DraftView } from './draft/DraftView';
+import { AskView } from './library/AskView';
 import { BrainProvider } from './library/brainContext';
 import { LibraryView } from './library/LibraryView';
 import { Queue } from './queue/Queue';
@@ -26,8 +27,9 @@ function Views() {
   const { keys, cases } = useAdmin();
   const [route, navigate] = useRoute();
 
-  // Public documents only: needs the team session, not a key or a case.
-  if (route.view === 'library') return <LibraryView />;
+  // Public documents only: need the team session, not a key or a case.
+  if (route.view === 'ask') return <AskView intent={route} />;
+  if (route.view === 'library') return <LibraryView intent={route} />;
   if (!keys.testimony) return <UnlockScreen recovery={route.view === 'recovery'} />;
   if (route.view === 'team') return <TeamView />;
 
