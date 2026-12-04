@@ -2,13 +2,14 @@
 //
 //   node scripts/make-recovery-kit.mjs .secrets/lp-testimony-….private.jwk.json .secrets/lp-identity-….private.jwk.json
 //
-// Writes .secrets/legalpuente-recovery-kit-<date>.lpkit and, separately, a random passphrase to
-// .secrets/legalpuente-recovery-passphrase-<date>.txt (mode 600; never printed, so it stays out of terminal logs).
-// Store both in the organization's password manager, then delete both files and the key files from this computer.
+// Creates a new directory .secrets/recovery-kit-<date>-<random>/ (mode 700) holding the kit
+// (legalpuente-recovery-kit.lpkit) and, separately, a random passphrase (passphrase.txt, mode 600; never printed,
+// so it stays out of terminal logs). Every run gets its own directory and never overwrites an earlier kit.
+// Store both in the organization's password manager, then delete the directory and the key files from this computer.
 // The staff portal opens the kit at #/recovery (passphrase + file) only when no key holder can unlock with their
 // passkey.
 // Format: AES-256-GCM under PBKDF2-SHA256(passphrase), AAD "legalpuente-recovery-kit/v1".
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const files = process.argv.slice(2);
@@ -42,8 +43,11 @@ const ct = await crypto.subtle.encrypt(
 
 const kit = { format: 'legalpuente-recovery-kit', v: 1, kdf: { name: 'PBKDF2-SHA256', iterations, salt: b64url(salt) }, iv: b64url(iv), ct: b64url(new Uint8Array(ct)) };
 const date = new Date().toISOString().slice(0, 10).replaceAll('-', '');
-const kitPath = join(process.cwd(), '.secrets', `legalpuente-recovery-kit-${date}.lpkit`);
-const passPath = join(process.cwd(), '.secrets', `legalpuente-recovery-passphrase-${date}.txt`);
-writeFileSync(kitPath, JSON.stringify(kit, null, 2) + '\n', { mode: 0o600 });
-writeFileSync(passPath, passphrase + '\n', { mode: 0o600 });
+const secrets = join(process.cwd(), '.secrets');
+mkdirSync(secrets, { recursive: true, mode: 0o700 });
+const dir = mkdtempSync(join(secrets, `recovery-kit-${date}-`));
+const kitPath = join(dir, 'legalpuente-recovery-kit.lpkit');
+const passPath = join(dir, 'passphrase.txt');
+writeFileSync(kitPath, JSON.stringify(kit, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
+writeFileSync(passPath, passphrase + '\n', { mode: 0o600, flag: 'wx' });
 console.log(`kit: ${kitPath}\npassphrase: ${passPath}\nkeys: ${keys.map((k) => k.kid).join(', ')}`);
