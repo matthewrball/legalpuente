@@ -49,6 +49,10 @@ export function recordingsAllowed(consent: Record<string, boolean>): boolean {
 /**
  * Join a recording's chunks into one evidence file and delete the chunks. Chunks that cannot be read (a write cut
  * short by a crash) are skipped, so whatever was saved survives.
+ *
+ * Crash-safe: the joined file is written in one storage transaction, so if it exists it is complete. An earlier
+ * attempt got that far and was cut off while deleting chunks; it is used as is and never rebuilt from the chunks
+ * that are left, which would drop the ones already deleted.
  */
 export async function finalizeRecording(
   open: OpenRecording,
@@ -58,23 +62,23 @@ export async function finalizeRecording(
     remove: (id: string) => Promise<void>;
   },
 ): Promise<DraftEvidence | null> {
-  const parts: Uint8Array<ArrayBuffer>[] = [];
-  for (let i = 0; i < open.chunks; i++) {
-    const part = await io.read(chunkId(open.id, i)).catch(() => null);
-    if (part) parts.push(part);
-  }
-  let bytes: Uint8Array<ArrayBuffer> | null = null;
-  if (parts.length > 0) {
-    bytes = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
-    let offset = 0;
-    for (const part of parts) {
-      bytes.set(part, offset);
-      offset += part.byteLength;
+  let bytes = await io.read(open.id).catch(() => null);
+  if (!bytes || bytes.byteLength === 0) {
+    const parts: Uint8Array<ArrayBuffer>[] = [];
+    for (let i = 0; i < open.chunks; i++) {
+      const part = await io.read(chunkId(open.id, i)).catch(() => null);
+      if (part) parts.push(part);
     }
-    await io.put(open.id, bytes);
-  } else {
-    // Joined before, but the draft was locked before it could record that: the file is already there.
-    bytes = await io.read(open.id).catch(() => null);
+    bytes = null;
+    if (parts.length > 0) {
+      bytes = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
+      let offset = 0;
+      for (const part of parts) {
+        bytes.set(part, offset);
+        offset += part.byteLength;
+      }
+      await io.put(open.id, bytes);
+    }
   }
   const size = bytes?.byteLength ?? 0;
   let item: DraftEvidence | null = null;
