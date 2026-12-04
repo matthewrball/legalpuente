@@ -7,13 +7,6 @@ import { AnswerSchema, CASE_STATUSES, SealedBoxSchema } from './contract';
 
 const isoDateTime = z.iso.datetime();
 
-export const AdminMessageSchema = z.object({
-  at: isoDateTime,
-  body: z.string(),
-  /** Staff email that sent it. */
-  author: z.string(),
-});
-
 /** One case as listed to staff. Identity material is fetched separately (and audited). */
 export const AdminCaseSchema = z.object({
   caseCode: z.string(),
@@ -28,7 +21,13 @@ export const AdminCaseSchema = z.object({
   workUpdatedBy: z.string().nullable(),
   hasIdentity: z.boolean(),
   evidence: z.array(z.object({ uploadId: z.string(), size: z.number().int().nonnegative() })),
-  messages: z.array(AdminMessageSchema),
+  /**
+   * Case code of the case this one adds to, when the person sent it later with that case's confirmation number;
+   * null for an original case.
+   */
+  appendsTo: z.string().nullable(),
+  /** Case codes of the additions the person sent to this case, oldest first. Empty for an addition itself. */
+  additions: z.array(z.string()),
 });
 export type AdminCase = z.infer<typeof AdminCaseSchema>;
 
@@ -56,11 +55,8 @@ export type CaseWorkPayload = z.infer<typeof CaseWorkPayloadSchema>;
 
 export const SaveWorkRequestSchema = z.object({ work: SealedBoxSchema });
 
-export const SetStatusRequestSchema = z.object({
-  status: z.enum(CASE_STATUSES),
-  /** Shown to the person on their phone. Never include identifying details. */
-  message: z.string().trim().max(2_000).optional(),
-});
+/** Status is staff bookkeeping only: nothing reaches the person since the in-app status check was removed. */
+export const SetStatusRequestSchema = z.object({ status: z.enum(CASE_STATUSES) });
 
 export const AUDIT_ACTIONS = [
   'list_cases',

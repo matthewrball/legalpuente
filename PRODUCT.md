@@ -29,8 +29,8 @@ The questions are the partner organization's own documentation instruments, buil
 ## Operating Context
 
 - Entry: the person picks what happened in plain language. That choice selects one of 8 instruments (general, detention and torture, persecution, forced displacement, gender-based violence, confiscation, environmental rights, DESCA).
-- Flow: informed consent (per-instrument forwarding options) → instrument sections one question at a time → optional reserved identity sheet → evidence upload → review → submit → case code + secret phrase.
-- Feedback loop: the person checks status with case code + secret phrase. Opt-in push, email and Signal/WhatsApp contact are carried to the backend.
+- Flow: informed consent (per-instrument forwarding options) → instrument sections one question at a time → optional reserved identity sheet → evidence upload → review → submit → confirmation number, shown once.
+- After sending: nothing can be read back from the app. With the confirmation number the person can add information to their case (append-only: never see, change or delete what was sent). To ask about the case they write to the team; email, Signal, WhatsApp and SMS handles travel sealed in the identity sheet.
 - Organization side: review, approval, staff-only fields, report generation, and agentic legal research over the public library (≈352 catalogued documents, 2018–2026).
 - Hackathon phase (AI Hack for Freedom IV, San Francisco, December 2026): fictional cases and public documents only.
 

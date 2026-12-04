@@ -12,8 +12,8 @@ Submissions arrive sealed. The server stores them as received and cannot read th
 
 ```mermaid
 flowchart LR
-  Phone["PWA on the phone<br/>seals testimony + evidence"] -->|"POST /v1/submissions<br/>POST /v1/evidence"| Pub["Public API<br/>legalpuente.pages.dev"]
-  Pub --> D1[("D1: sealed boxes,<br/>status, messages, audit")]
+  Phone["PWA on the phone<br/>seals testimony + evidence"] -->|"POST /v1/submissions, /v1/additions<br/>POST /v1/evidence"| Pub["Public API<br/>legalpuente.pages.dev"]
+  Pub --> D1[("D1: sealed boxes,<br/>status, audit")]
   Pub --> R2[("R2: sealed evidence")]
   Staff["Staff browser<br/>keys in memory only"] -->|"Cloudflare Access"| Adm["Admin API<br/>legalpuente-admin.pages.dev"]
   Adm --> D1
@@ -23,9 +23,10 @@ flowchart LR
 
 ## What the server can and cannot see
 
-- **Sees:** case code, when it arrived, status, staff messages to the person, upload sizes, the push endpoint, a hash of the status phrase, the audit log (who did what, when).
+- **Sees:** case code, when it arrived, status, which case an addition belongs to, upload sizes, a SHA-256 of the confirmation number, the audit log (who did what, when).
 - **Cannot see:** answers, urgency, violation type, consent answers, signature, identity sheet, evidence, staff notes, staff answers, groups. Staff work is sealed in the browser to the testimony key before it is saved.
-- **Never stores:** IP addresses. Status checks are rate limited per case code (10 wrong phrases per hour locks that code for the hour).
+- **Never stores:** IP addresses, or the numbers people tried. Wrong confirmation numbers are rate limited for everyone at once (100 per hour, then additions pause until the hour passes; new cases are never affected), because a per-person limit would need IP addresses.
+- **Gives nothing back to the person:** there is no status check. A confirmation number only lets the person add information, stored as a new case linked to the original (`appendsTo` / `additions` in the case list). Status is for staff only; to reach the person, use the contact handles in the identity sheet.
 
 ## Keys
 
@@ -74,7 +75,7 @@ pnpm --filter @legalpuente/admin api    # admin API + built portal on :8789, loc
 pnpm --filter @legalpuente/admin dev    # portal with hot reload on :5174, proxies /api to :8789
 ```
 
-Fictional cases for the portal: `pnpm --filter @legalpuente/server seed -- --api <PWA origin>` seals and submits them with the public keys in `apps/pwa/src/org-keys.json`, and writes the case codes and status phrases to `.secrets/seeded-cases.json`.
+Fictional cases for the portal: `pnpm --filter @legalpuente/server seed -- --api <PWA origin>` seals and submits them with the public keys in `apps/pwa/src/org-keys.json`, and writes the case codes and confirmation numbers to `.secrets/seeded-cases.json`.
 
 ## Drafting with a local model
 

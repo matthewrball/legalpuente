@@ -14,7 +14,6 @@
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
     "@legalpuente/schema": "workspace:*",
-    "@scure/bip39": "^2.4.0",
     "idb-keyval": "^6.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

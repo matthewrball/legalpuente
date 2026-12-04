@@ -6,9 +6,10 @@
  *   bun packages/server/scripts/seed-demo-cases.ts --api <base>    POST {base}/v1/submissions for each case
  *
  * Each case has a fixed clientSubmissionId, so re-running returns the same receipts instead of duplicating.
- * Status phrases are 5 random BIP39 words generated on the first live run and kept only in
- * .secrets/seeded-cases.json (gitignored), keyed by clientSubmissionId, together with the case codes; later runs
- * reuse them. The server stores only a hash, so a lost file means the phrases of already-seeded cases are gone.
+ * Confirmation numbers are made on the first live run and kept only in .secrets/seeded-cases.json (gitignored),
+ * keyed by clientSubmissionId, together with the case codes; later runs reuse them. The server stores only a hash,
+ * so a lost file means additions can no longer be sent to already-seeded cases. Cases seeded before confirmation
+ * numbers existed have none; the API answers 409 for them and they are reported as such.
  *
  * Clusters built on purpose for the similar-case finder:
  *   chipote-2018     three detentions in Managua, July 2018: DOEP + armed civilians in a white Hilux without
@@ -22,9 +23,9 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { wordlist as spanish } from '@scure/bip39/wordlists/spanish.js';
 import {
   AnswerSchema,
+  CONFIRMATION_NUMBER,
   ConsentSignaturePayloadSchema,
   IDENTITY_SHEET,
   IdentityPayloadSchema,
@@ -56,7 +57,8 @@ import {
 //   declined(reason)   explicit non-answer
 
 type Row = Record<string, string>;
-type DeclineReason = 'dont_know' | 'dont_remember' | 'prefer_not';
+/** The PWA offers one opt-out, «Prefiero no responder»; older reasons are no longer produced. */
+type DeclineReason = 'prefer_not';
 interface Declined {
   declined: DeclineReason;
 }
@@ -131,15 +133,17 @@ const CASES: DemoCase[] = [
     categoryId: 'detention_torture',
     cluster: 'chipote-2018',
     started: { daysAgo: 20, hour: 15, minutes: 95 },
-    contactChannels: ['in_app', 'signal'],
+    contactChannels: ['signal'],
     signer: 'Persona Ficticia Uno',
     answers: {
       'A.testimonio_previo': pick('yes', {
         yes: 'Di mi testimonio a una organización de derechos humanos en Costa Rica en 2019.',
       }),
-      'B.1': 'Tengo 29 años. Cuando me detuvieron tenía 21.',
-      'B.2': 'Hombre.',
-      'B.3': 'No. Hablo español.',
+      'B.1a': 29,
+      'B.1b': 21,
+      'B.2a': 'male',
+      'B.3a': ['no'],
+      'B.3c': 'Español',
       'B.4': 'Era estudiante de tercer año de Ingeniería en la UNAN-Managua.',
       'B.5': ['student', 'political_activist'],
       'B.7': 'No tenía ninguna enfermedad. Estaba sano.',
@@ -291,7 +295,8 @@ const CASES: DemoCase[] = [
       answers: {
         full_name: 'Persona Ficticia Uno',
         alias: 'Uno',
-        secure_contact: 'Por Signal, de lunes a viernes después de las 6 de la tarde (hora de Costa Rica).',
+        secure_contact: pick('signal', { signal: 'ficticio_uno.01' }),
+        secure_contact_hours: 'De lunes a viernes después de las 6 de la tarde (hora de Costa Rica)',
         witnesses: [{ name: 'Mi mamá', contact: 'Por medio de mí' }],
       },
       contact: { signal: 'ficticio_uno.01' },
@@ -303,14 +308,15 @@ const CASES: DemoCase[] = [
     categoryId: 'detention_torture',
     cluster: 'chipote-2018',
     started: { daysAgo: 17, hour: 23, minutes: 70 },
-    contactChannels: ['in_app'],
+    contactChannels: [],
     signer: 'Persona Ficticia Dos',
     consentDenied: ['record_audio', 'reveal_name_confidentially'],
     answers: {
       'A.testimonio_previo': 'no',
-      'B.1': 'Tengo 42 años. Tenía 34 cuando me detuvieron.',
-      'B.2': 'Hombre.',
-      'B.3': 'No.',
+      'B.1a': 42,
+      'B.1b': 34,
+      'B.2a': 'male',
+      'B.3a': ['no'],
       'B.4': 'Era taxista. Estudié hasta cuarto año de secundaria.',
       'B.5': ['none'],
       'B.7': 'Tengo presión alta desde antes. Tomaba pastillas todos los días.',
@@ -358,7 +364,6 @@ const CASES: DemoCase[] = [
       'F.2.defensa': 'public_defender',
       'F.3': 'Sí, como tres semanas sin saber nada de mi familia.',
       'F.4': 'yes',
-      'F.5': declined('dont_know'),
       'F.6': pick(['common_crimes', 'other'], { other: 'Terrorismo y financiamiento al terrorismo' }),
       'F.7': 'La audiencia fue en los juzgados de Managua y fue muy rápida. No dejaron entrar a mi esposa.',
       'F.8': 'Me hicieron firmar una declaración que no me dejaron leer.',
@@ -425,7 +430,6 @@ const CASES: DemoCase[] = [
           source: 'saw',
         },
       ],
-      'L.1': declined('dont_know'),
       'M.1': 'Un compañero taxista vio cuando me detuvieron.',
       'M.2': ['none'],
       'N.1': 'No, por miedo.',
@@ -444,13 +448,14 @@ const CASES: DemoCase[] = [
     categoryId: 'detention_torture',
     cluster: 'chipote-2018',
     started: { daysAgo: 12, hour: 16, minutes: 140 },
-    contactChannels: ['in_app', 'whatsapp'],
+    contactChannels: ['whatsapp'],
     signer: 'Persona Ficticia Tres',
     answers: {
       'A.testimonio_previo': pick('yes', { yes: 'Hablé con un periodista en 2019, sin dar mi nombre.' }),
-      'B.1': 'Tengo 53 años. Tenía 45 cuando me detuvieron.',
-      'B.2': 'Mujer.',
-      'B.3': 'No.',
+      'B.1a': 53,
+      'B.1b': 45,
+      'B.2a': 'female',
+      'B.3a': ['no'],
       'B.4': 'Vendía verduras en el Mercado Oriental. Terminé la primaria.',
       'B.5': pick('other', { other: 'Madre de un estudiante que protestaba; les llevaba comida' }),
       'B.6': 'Católica.',
@@ -501,7 +506,6 @@ const CASES: DemoCase[] = [
       'F.5': 'El abogado presentó un recurso de exhibición personal. Nunca respondieron.',
       'F.6': pick(['organized_crime', 'other'], { other: 'Terrorismo' }),
       'F.7': 'Las audiencias fueron a puerta cerrada. Los testigos eran policías que yo nunca había visto.',
-      'F.8': declined('dont_remember'),
       'F.9': 'Me condenaron, pero salí con la amnistía en junio de 2019.',
       'F.10': 'yes',
       'G.1': 'En El Chipote estaba en una celda pequeña con otras dos mujeres. Dormíamos en el piso, sin colchón.',
@@ -564,8 +568,9 @@ const CASES: DemoCase[] = [
       answers: {
         full_name: 'Persona Ficticia Tres',
         alias: 'Doña Tres',
-        id_document: declined('prefer_not'),
-        secure_contact: 'Por WhatsApp, en la mañana.',
+        id_document_type: declined('prefer_not'),
+        secure_contact: pick('whatsapp', { whatsapp: '+1 000 000 0003' }),
+        secure_contact_hours: 'En la mañana',
       },
       contact: { whatsapp: '+1 000 000 0003' },
     },
@@ -577,13 +582,14 @@ const CASES: DemoCase[] = [
     clientSubmissionId: 'af7ac577-aeb6-47d1-95da-22754be1f9bb',
     categoryId: 'detention_torture',
     started: { daysAgo: 9, hour: 2, minutes: 2_880 },
-    contactChannels: ['in_app'],
+    contactChannels: [],
     signer: 'Persona Ficticia Cuatro',
     answers: {
       'A.testimonio_previo': 'no',
-      'B.1': 'Tengo 38 años. Tenía 36 cuando me detuvieron.',
-      'B.2': 'Mujer.',
-      'B.3': 'No.',
+      'B.1a': 38,
+      'B.1b': 36,
+      'B.2a': 'female',
+      'B.3a': ['no'],
       'B.4': 'Era maestra de primaria y catequista en mi parroquia. Tengo licenciatura en Ciencias de la Educación.',
       'B.5': ['faith_member', 'community_leader'],
       'B.6': 'Católica.',
@@ -632,7 +638,6 @@ const CASES: DemoCase[] = [
       'F.2.defensa': 'none',
       'F.3': 'Sí, todo el tiempo en Matagalpa y el primer mes en La Esperanza.',
       'F.4': 'yes',
-      'F.5': declined('dont_know'),
       'F.6': ['false_news', 'national_integrity_treason'],
       'F.7': 'Nunca tuve juicio. Solo me llevaron una vez ante una jueza, dentro del penal.',
       'F.8': 'Me pidieron firmar un acta de mis pertenencias. Esa sí la pude leer.',
@@ -698,13 +703,15 @@ const CASES: DemoCase[] = [
     categoryId: 'detention_torture',
     started: { daysAgo: 2, hour: 1, minutes: 55 },
     urgent: true,
-    contactChannels: ['in_app', 'signal'],
+    contactChannels: ['signal'],
     signer: 'Persona Ficticia Cinco',
     answers: {
       'A.testimonio_previo': 'no',
-      'B.1': 'Tengo 31 años, los mismos que cuando me detuvieron.',
-      'B.2': 'Hombre. Pronombre él.',
-      'B.3': 'No.',
+      'B.1a': 31,
+      'B.1b': 31,
+      'B.2a': 'male',
+      'B.2c': 'Él',
+      'B.3a': ['no'],
       'B.4': 'Periodista en una radio comunitaria de Carazo. Soy licenciado en Comunicación.',
       'B.5': ['journalist'],
       'B.7': 'Tengo asma.',
@@ -793,7 +800,8 @@ const CASES: DemoCase[] = [
     identity: {
       answers: {
         full_name: 'Persona Ficticia Cinco',
-        secure_contact: 'Por Signal, a cualquier hora. Por favor no llamar por teléfono normal.',
+        secure_contact: pick('signal', { signal: 'ficticio_cinco.05' }),
+        secure_contact_hours: 'A cualquier hora. Por favor no llamar por teléfono normal.',
         lawyer: 'Sí, una abogada de Carazo (Abogada Ficticia Cinco).',
       },
       contact: { signal: 'ficticio_cinco.05' },
@@ -806,12 +814,13 @@ const CASES: DemoCase[] = [
     clientSubmissionId: '2685e54f-1c05-4179-8178-86a2346fc1bd',
     categoryId: 'persecution',
     started: { daysAgo: 19, hour: 10, minutes: 60 },
-    contactChannels: ['in_app', 'email'],
+    contactChannels: ['email'],
     signer: 'Persona Ficticia Seis',
     answers: {
       'A.relacion': 'directly_affected',
       'A.testimonio_previo': pick('yes', { yes: 'Ante la Comisión Interamericana, en 2024.' }),
-      'B.1': '58 años, hombre.',
+      'B.1a': 58,
+      'B.1b': 'male',
       'B.3': 'Soy de León y vivía en León.',
       'B.4': 'Profesor universitario de Historia, con doctorado.',
       'B.5': pick('other', { other: 'Profesor universitario y columnista de opinión' }),
@@ -888,8 +897,10 @@ const CASES: DemoCase[] = [
       answers: {
         full_name: 'Persona Ficticia Seis',
         alias: 'Profesor Seis',
-        id_document: 'Pasaporte ficticio X0000006',
-        secure_contact: 'Por correo electrónico, cualquier día.',
+        id_document_type: 'passport',
+        id_document: 'X0000006 (ficticio)',
+        secure_contact: pick('email', { email: 'persona.ficticia.seis@example.org' }),
+        secure_contact_hours: 'Cualquier día',
       },
       contact: { email: 'persona.ficticia.seis@example.org' },
     },
@@ -900,17 +911,18 @@ const CASES: DemoCase[] = [
     categoryId: 'persecution',
     started: { daysAgo: 1, hour: 3, minutes: 40 },
     urgent: true,
-    contactChannels: ['in_app'],
+    contactChannels: [],
     signer: 'Persona Ficticia Siete',
     answers: {
       'A.relacion': 'directly_affected',
       'A.testimonio_previo': 'no',
-      'B.1': '44 años, mujer.',
-      'B.2': 'No.',
+      'B.1a': 44,
+      'B.1b': 'female',
+      'B.2a': ['no'],
       'B.3': 'Estelí.',
       'B.4': 'Defensora de derechos humanos y costurera. Bachiller.',
       'B.5': ['hr_defender', 'relative_of_detainee_or_exile'],
-      'B.6': 'Tengo problemas de presión.',
+      'B.6': pick('yes', { yes: 'Tengo problemas de presión.' }),
       'C.1': 'Acompañaba a familias de presos políticos para que pudieran visitarlos y conseguir abogados. También cosía para mantener a mis hijos.',
       'C.3': 'Empezó en 2023, cuando detuvieron a mi hermano. Desde que empecé a buscarlo, la policía empezó a llegar a mi casa.',
       'D.cronologia': [
@@ -957,7 +969,6 @@ const CASES: DemoCase[] = [
           source: 'direct',
         },
       ],
-      'I.1': declined('dont_know'),
       'J.1': ['photos_videos', 'messages', 'witnesses'],
       'J.2': 'Los vecinos ven las patrullas todos los días.',
       'J.3': 'No, porque la misma policía es la que me vigila.',
@@ -978,13 +989,14 @@ const CASES: DemoCase[] = [
     categoryId: 'displacement',
     cluster: 'los-ficticios',
     started: { daysAgo: 16, hour: 1, minutes: 80 },
-    contactChannels: ['in_app', 'whatsapp'],
+    contactChannels: ['whatsapp'],
     signer: 'Persona Ficticia Ocho',
     answers: {
       'A.relacion': 'directly_affected',
       'A.testimonio_previo': 'no',
-      'B.1': '47 años, mujer.',
-      'B.2': 'No.',
+      'B.1a': 47,
+      'B.1b': 'female',
+      'B.2a': ['no'],
       'B.3': 'Soy de Jinotega. Vivía en la comarca Los Ficticios, en San Rafael del Norte.',
       'B.4': 'Agricultora; cultivaba café y granos básicos. Estudié hasta sexto grado.',
       'B.5': ['community_leader'],
@@ -1000,7 +1012,6 @@ const CASES: DemoCase[] = [
       'D.4': 'Salí con mis dos hijos menores. Mi hijo mayor y mi mamá se quedaron en la comarca.',
       'E.1': 'irregular',
       'E.3': 'Pagamos a un guía y en el camino nos pidió más dinero. No sufrimos violencia.',
-      'F.3': 'unknown',
       'F.4': 'yes',
       'G.1': 'Solicité refugio en noviembre de 2022. Todavía no tengo respuesta.',
       'G.2': 'Llevo cuatro años esperando. Tengo permiso de trabajo, pero el carné vence seguido.',
@@ -1041,7 +1052,8 @@ const CASES: DemoCase[] = [
       answers: {
         full_name: 'Persona Ficticia Ocho',
         alias: 'Doña Ocho',
-        secure_contact: 'Por WhatsApp, en la noche.',
+        secure_contact: pick('whatsapp', { whatsapp: '+506 0000 0008' }),
+        secure_contact_hours: 'En la noche',
         witnesses: [{ name: 'Una socia de la cooperativa', contact: 'Por medio de mí' }],
       },
       contact: { whatsapp: '+506 0000 0008' },
@@ -1053,12 +1065,13 @@ const CASES: DemoCase[] = [
     categoryId: 'displacement',
     cluster: 'los-ficticios',
     started: { daysAgo: 6, hour: 4, minutes: 45 },
-    contactChannels: ['in_app'],
+    contactChannels: [],
     signer: 'Persona Ficticia Nueve',
     answers: {
       'A.relacion': 'directly_affected',
       'A.testimonio_previo': 'no',
-      'B.1': '24 años, hombre.',
+      'B.1a': 24,
+      'B.1b': 'male',
       'B.3': 'Jinotega, comarca Los Ficticios, en San Rafael del Norte.',
       'B.4': 'Trabajaba en la finca de mi familia. Terminé la secundaria.',
       'B.5': ['none'],
@@ -1073,7 +1086,6 @@ const CASES: DemoCase[] = [
       'D.4': 'Salí solo. Mis papás y mis hermanas siguen en la comarca.',
       'E.1': 'irregular',
       'E.3': 'En el camino me robaron el dinero y el teléfono.',
-      'F.3': 'unknown',
       'F.4': 'yes',
       'G.1': 'Pedí refugio en abril de 2023. Me lo negaron en primera instancia y apelé.',
       'G.3': 'Trabajo en construcción, sin contrato.',
@@ -1116,12 +1128,13 @@ const CASES: DemoCase[] = [
     categoryId: 'confiscation',
     cluster: 'masaya-pgr-2023',
     started: { daysAgo: 14, hour: 19, minutes: 65 },
-    contactChannels: ['in_app', 'email', 'signal'],
+    contactChannels: ['email', 'signal'],
     signer: 'Persona Ficticia Diez',
     answers: {
       'A.relacion': 'directly_affected',
       'A.testimonio_previo': 'no',
-      'B.1': '61 años, hombre.',
+      'B.1a': 61,
+      'B.1b': 'male',
       'B.3': 'Nací en Masaya y vivía en el barrio Monimbó.',
       'B.4': 'Artesano, dueño de un taller de hamacas. Estudié hasta tercer año de secundaria.',
       'B.5': ['business_owner', 'political_activist'],
@@ -1175,7 +1188,8 @@ const CASES: DemoCase[] = [
     identity: {
       answers: {
         full_name: 'Persona Ficticia Diez',
-        id_document: 'Cédula ficticia 000-000000-0010X',
+        id_document_type: pick('other', { other: 'Cédula de identidad' }),
+        id_document: '000-000000-0010X (ficticia)',
         lawyer: 'Una abogada en Costa Rica me orienta, pero no lleva el caso.',
       },
       contact: { email: 'persona.ficticia.diez@example.org', signal: 'ficticio_diez.10' },
@@ -1187,13 +1201,14 @@ const CASES: DemoCase[] = [
     categoryId: 'confiscation',
     cluster: 'masaya-pgr-2023',
     started: { daysAgo: 8, hour: 17, minutes: 75 },
-    contactChannels: ['in_app'],
+    contactChannels: [],
     signer: 'Persona Ficticia Once',
     consentDenied: ['receive_evidence'],
     answers: {
       'A.relacion': 'directly_affected',
       'A.testimonio_previo': pick('yes', { yes: 'Ante un relator de la ONU, junto con otras organizaciones, en 2024.' }),
-      'B.1': '52 años, mujer.',
+      'B.1a': 52,
+      'B.1b': 'female',
       'B.3': 'Nací en Masaya y vivo en Masaya.',
       'B.4': 'Administradora de empresas. Era la presidenta de la asociación.',
       'B.5': ['institution_representative'],
@@ -1203,7 +1218,6 @@ const CASES: DemoCase[] = [
       'C.ubicacion': 'Masaya, municipio de Masaya',
       'C.descripcion':
         'El local de la Asociación Ficticia de Artesanos de Masaya: una casa grande con salón de capacitación, oficina y bodega. También teníamos una camioneta.',
-      'C.valor': declined('dont_know'),
       'C.documentos': ['deed', 'registry_entry', 'invoices'],
       'C.documentos_ubicacion': 'Se quedaron dentro del local cuando lo ocuparon.',
       'D.1':
@@ -1259,13 +1273,14 @@ const CASES: DemoCase[] = [
     clientSubmissionId: 'bedc424f-a8d5-4334-bc78-ed6bf186633f',
     categoryId: 'gender',
     started: { daysAgo: 11, hour: 3, minutes: 110 },
-    contactChannels: ['in_app'],
+    contactChannels: [],
     signer: 'Persona Ficticia Doce',
     consentDenied: ['anonymous_public', 'reveal_name_confidentially', 'record_audio'],
     answers: {
       'A.relacion': 'directly_affected',
       'A.testimonio_previo': 'no',
-      'B.1': '39 años, mujer.',
+      'B.1a': 39,
+      'B.1b': 'female',
       'B.3': 'Soy de Granada y vivía en Granada.',
       'B.4': 'Comerciante. Bachiller.',
       'B.5': ['relative_of_victim', 'women_rights_defender'],
@@ -1338,13 +1353,16 @@ const CASES: DemoCase[] = [
     clientSubmissionId: '62163481-ca54-4ec6-8c40-148ed101156f',
     categoryId: 'environmental',
     started: { daysAgo: 5, hour: 21, minutes: 90 },
-    contactChannels: ['in_app', 'whatsapp'],
+    contactChannels: ['whatsapp'],
     signer: 'Persona Ficticia Trece',
     answers: {
       'A.relacion': 'community_member',
       'A.testimonio_previo': 'no',
-      'B.1': '36 años, hombre.',
-      'B.2': 'Sí, soy mayangna. Hablo mayangna y español.',
+      'B.1a': 36,
+      'B.1b': 'male',
+      'B.2a': ['indigenous'],
+      'B.2b': 'Mayangna',
+      'B.2c': 'Mayangna y español',
       'B.3': 'Región Autónoma de la Costa Caribe Norte, municipio de Bonanza.',
       'B.4': 'Agricultor y guardabosque comunitario. Terminé la primaria.',
       'B.5': ['environmental_defender', 'producer_fisher'],
@@ -1410,7 +1428,8 @@ const CASES: DemoCase[] = [
       answers: {
         full_name: 'Persona Ficticia Trece',
         alias: 'Trece',
-        secure_contact: 'Por WhatsApp, los sábados cuando bajo al pueblo. En la comunidad no hay señal.',
+        secure_contact: pick('whatsapp', { whatsapp: '+505 0000 0013' }),
+        secure_contact_hours: 'Los sábados cuando bajo al pueblo. En la comunidad no hay señal.',
       },
       contact: { whatsapp: '+505 0000 0013' },
     },
@@ -1422,17 +1441,18 @@ const CASES: DemoCase[] = [
     clientSubmissionId: '339f2435-526b-4b35-a254-a55769531e75',
     categoryId: 'desca',
     started: { daysAgo: 3, hour: 18, minutes: 50 },
-    contactChannels: ['in_app'],
+    contactChannels: [],
     signer: 'Persona Ficticia Catorce',
     answers: {
       'A.relacion': 'directly_affected',
       'A.testimonio_previo': 'no',
-      'B.1': '45 años, mujer.',
-      'B.2': 'No.',
+      'B.1a': 45,
+      'B.1b': 'female',
+      'B.2a': ['no'],
       'B.3': 'Soy de Chinandega y vivo en Chinandega.',
       'B.4': 'Maestra de secundaria. Licenciada en Matemáticas.',
       'B.5': ['teacher_health_worker', 'public_sector_worker'],
-      'B.6': 'Tengo hipertensión.',
+      'B.6': pick('yes', { yes: 'Tengo hipertensión.' }),
       'C.1': 'Fui maestra en un instituto público durante 18 años. Desde que me despidieron en 2024 vendo comida en mi casa y doy clases particulares.',
       'C.2':
         'En marzo de 2024 me despidieron después de que no fui a una marcha del partido. La directora me dijo que la orden "venía de arriba". No me dieron carta de despido ni me pagaron la liquidación completa.',
@@ -1581,35 +1601,36 @@ interface Prepared {
   demo: DemoCase;
   instrumentId: string;
   coverage: number;
-  statusPhrase: string;
+  confirmationNumber: string;
   submission: Submission;
 }
 
-/** Status phrases from an earlier live run, by clientSubmissionId. */
-function storedPhrases(): Map<string, string> {
-  const phrases = new Map<string, string>();
-  if (!existsSync(SEEDED_FILE)) return phrases;
+/** Confirmation numbers from an earlier live run, by clientSubmissionId. */
+function storedNumbers(): Map<string, string> {
+  const numbers = new Map<string, string>();
+  if (!existsSync(SEEDED_FILE)) return numbers;
   const file = JSON.parse(readFileSync(SEEDED_FILE, 'utf8')) as { cases?: unknown };
   if (!Array.isArray(file.cases)) throw new Error(`${SEEDED_FILE}: expected a "cases" array`);
   for (const entry of file.cases as Record<string, unknown>[]) {
-    const { clientSubmissionId, statusPhrase } = entry;
-    if (typeof clientSubmissionId !== 'string' || typeof statusPhrase !== 'string' || statusPhrase.length < 16) {
-      throw new Error(`${SEEDED_FILE}: malformed case entry ${JSON.stringify(entry)}`);
+    const { clientSubmissionId, confirmationNumber } = entry;
+    if (typeof clientSubmissionId !== 'string') throw new Error(`${SEEDED_FILE}: malformed case entry ${JSON.stringify(entry)}`);
+    // Entries written before confirmation numbers carry a status phrase instead; those cases get a new number.
+    if (typeof confirmationNumber === 'string' && CONFIRMATION_NUMBER.test(confirmationNumber)) {
+      numbers.set(clientSubmissionId, confirmationNumber);
     }
-    phrases.set(clientSubmissionId, statusPhrase);
   }
-  return phrases;
+  return numbers;
 }
 
-/** 5 random words from the Spanish BIP39 list, in the PWA's canonical form (lowercase, no accents). */
-function newPhrase(): string {
-  return Array.from(crypto.getRandomValues(new Uint16Array(5)), (n) => spanish[n & 2047]!)
-    .join(' ')
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '');
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+/** Same form as the PWA makes: 16 Crockford base-32 characters from the CSPRNG, in groups of four. */
+function newConfirmationNumber(): string {
+  const chars = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => CROCKFORD[b & 31]).join('');
+  return chars.match(/.{4}/g)!.join('-');
 }
 
-async function prepare(demo: DemoCase, now: number, statusPhrase: string): Promise<Prepared> {
+async function prepare(demo: DemoCase, now: number, confirmationNumber: string): Promise<Prepared> {
   const where = demo.key;
   const category = VIOLATION_CATEGORIES.find((c) => c.id === demo.categoryId);
   if (!category) throw new Error(`${where}: unknown category ${demo.categoryId}`);
@@ -1676,9 +1697,9 @@ async function prepare(demo: DemoCase, now: number, statusPhrase: string): Promi
     consentSignature: await sealJson(orgKeys.identity, consentSignature),
     identity: identity ? await sealJson(orgKeys.identity, identity) : null,
     evidenceUploadIds: [],
-    statusSecret: statusPhrase,
+    confirmationNumber,
   });
-  return { demo, instrumentId: instrument.id, coverage, statusPhrase, submission };
+  return { demo, instrumentId: instrument.id, coverage, confirmationNumber, submission };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1713,20 +1734,20 @@ async function main(): Promise<void> {
 
   const ids = new Set(CASES.map((c) => c.clientSubmissionId));
   if (ids.size !== CASES.length) throw new Error('duplicate clientSubmissionId');
-  const stored = storedPhrases();
+  const stored = storedNumbers();
 
   // Validate and seal every case before sending any, so a bad answer never leaves a half-seeded database.
   const now = Date.now();
   const prepared: Prepared[] = [];
   for (const demo of CASES) {
-    prepared.push(await prepare(demo, now, stored.get(demo.clientSubmissionId) ?? newPhrase()));
+    prepared.push(await prepare(demo, now, stored.get(demo.clientSubmissionId) ?? newConfirmationNumber()));
   }
-  if (new Set(prepared.map((p) => p.statusPhrase)).size !== prepared.length) throw new Error('duplicate status phrase');
+  if (new Set(prepared.map((p) => p.confirmationNumber)).size !== prepared.length) throw new Error('duplicate confirmation number');
 
   if (dryRun) {
     console.log(`Dry run: ${prepared.length} cases validated and sealed. Nothing was sent or written.\n`);
     printTable(
-      ['key', 'instrument', 'cluster', 'urgent', 'answered', 'identity', 'status phrase'],
+      ['key', 'instrument', 'cluster', 'urgent', 'answered', 'identity', 'confirmation number'],
       prepared.map((p) => [
         p.demo.key,
         p.instrumentId,
@@ -1745,7 +1766,7 @@ async function main(): Promise<void> {
   const seeded = prepared.map((p) => ({
     key: p.demo.key,
     clientSubmissionId: p.demo.clientSubmissionId,
-    statusPhrase: p.statusPhrase,
+    confirmationNumber: p.confirmationNumber as string | null,
     caseCode: null as string | null,
     receivedAt: null as string | null,
     created: null as boolean | null,
@@ -1754,7 +1775,7 @@ async function main(): Promise<void> {
     cluster: p.demo.cluster ?? null,
     urgent: p.demo.urgent === true,
   }));
-  // Saved before and after every request: a phrase the server has accepted must never be lost.
+  // Saved before and after every request: a number the server has accepted must never be lost.
   const save = () => {
     mkdirSync(`${repoRoot}.secrets`, { recursive: true });
     writeFileSync(SEEDED_FILE, `${JSON.stringify({ api, seededAt: new Date().toISOString(), cases: seeded }, null, 2)}\n`);
@@ -1768,6 +1789,12 @@ async function main(): Promise<void> {
       body: JSON.stringify(p.submission),
     });
     const body = await res.text();
+    if (res.status === 409) {
+      // Seeded before confirmation numbers: the case exists, under no number.
+      Object.assign(seeded[i]!, { confirmationNumber: null, created: false });
+      save();
+      continue;
+    }
     if (res.status !== 201 && res.status !== 200) {
       throw new Error(`${p.demo.key}: POST /v1/submissions answered ${res.status}: ${body}`);
     }
@@ -1777,14 +1804,14 @@ async function main(): Promise<void> {
   }
 
   printTable(
-    ['case code', 'instrument', 'cluster', 'urgent', 'new', 'status phrase'],
+    ['case code', 'instrument', 'cluster', 'urgent', 'new', 'confirmation number'],
     seeded.map((s) => [
       s.caseCode ?? '',
       s.instrument,
       s.cluster ?? '-',
       s.urgent ? 'yes' : '',
       s.created ? 'yes' : 'existing',
-      s.statusPhrase,
+      s.confirmationNumber ?? 'none (seeded before confirmation numbers)',
     ]),
   );
   console.log(`\nWrote ${SEEDED_FILE}`);

@@ -10,4 +10,5 @@ export const ROUTE_CODE: Record<InstrumentId, string> = {
   confiscation: 'CNF',
   environmental: 'AMB',
   desca: 'DSC',
+  religion: 'REL',
 };

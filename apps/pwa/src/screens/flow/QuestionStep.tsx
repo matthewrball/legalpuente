@@ -1,41 +1,31 @@
-import { tr, type Answer, type Question, type QuestionTag, type Section } from '@legalpuente/schema';
-import { questionCount } from '../../draft';
+import { VIOLATION_CATEGORIES, respondentSections, tr, type Question, type QuestionTag, type Section } from '@legalpuente/schema';
+import { instrumentFor, questionCount } from '../../draft';
 import { QuestionInput } from '../../inputs/QuestionInput';
 import { useApp, useStrings } from '../../store';
 import { Actions } from '../../ui/Frame';
 import { Wallet } from './Wallet';
 
-type DeclineReason = Extract<Answer, { kind: 'declined' }>['reason'];
-
 const S = {
   es: {
     tags: { legal: 'Relevancia jurídica', health: 'Salud', sensitive: 'Tema delicado' } satisfies Record<QuestionTag, string>,
-    declines: { dont_know: 'No sé', dont_remember: 'No recuerdo', prefer_not: 'Prefiero no responder' } satisfies Record<
-      DeclineReason,
-      string
-    >,
-    declineGroup: 'Otras respuestas',
+    preferNot: 'Prefiero no responder',
+    documenting: 'Está documentando:',
     position: 'Pregunta',
     of: 'de',
     skip: 'Saltar',
   },
   en: {
     tags: { legal: 'Legally relevant', health: 'Health', sensitive: 'Sensitive topic' } satisfies Record<QuestionTag, string>,
-    declines: { dont_know: 'I don’t know', dont_remember: 'I don’t remember', prefer_not: 'I prefer not to answer' } satisfies Record<
-      DeclineReason,
-      string
-    >,
-    declineGroup: 'Other answers',
+    preferNot: 'I prefer not to answer',
+    documenting: 'You are documenting:',
     position: 'Question',
     of: 'of',
     skip: 'Skip',
   },
 };
 
-const REASONS: DeclineReason[] = ['dont_know', 'dont_remember', 'prefer_not'];
-
-/** Source numbering ("D.1", "B.5") is shown; descriptive refs for unnumbered grid rows are not. */
-const isNumberedRef = (ref: string) => /^[A-Z]+\.\d+$/.test(ref);
+/** Source numbering ("D.1", "B.5", split items "B.1a") is shown; descriptive refs for unnumbered grid rows are not. */
+const isNumberedRef = (ref: string) => /^[A-Z]+\.\d+[a-z]?$/.test(ref);
 
 export function QuestionStep({
   section,
@@ -52,11 +42,19 @@ export function QuestionStep({
   const s = useStrings(S);
   if (!draft) return null;
   const value = draft.answers[question.id];
-  const declined = value?.kind === 'declined' ? value.reason : null;
+  const declined = value?.kind === 'declined';
   const total = questionCount(steps);
+  // Orientation once the account starts: which kind of complaint the person chose on the first screen.
+  const firstSection = respondentSections(instrumentFor(draft))[0]?.id === section.id;
+  const category = firstSection ? VIOLATION_CATEGORIES.find((c) => c.id === draft.categoryId) : undefined;
 
   return (
     <main className="screen">
+      {category ? (
+        <p className="flow-orient">
+          <span className="on-navy-2">{s.documenting}</span> <b>{tr(category.label, locale)}</b>
+        </p>
+      ) : null}
       <Wallet current={section.id}>
         <article className="coupon coupon-body enter" key={question.id} aria-labelledby={`${question.id}-prompt`}>
           <div className="coupon-head">
@@ -89,19 +87,18 @@ export function QuestionStep({
           <div className="q-input">
             <QuestionInput question={question} value={value} onChange={(a) => setAnswer(question.id, a)} />
           </div>
-          <div className="declines" role="group" aria-label={s.declineGroup}>
-            {REASONS.map((reason) => (
+          {question.declinable !== false ? (
+            <div className="declines">
               <button
-                key={reason}
                 type="button"
                 className="btn btn-quiet"
-                aria-pressed={declined === reason}
-                onClick={() => setAnswer(question.id, declined === reason ? undefined : { kind: 'declined', reason })}
+                aria-pressed={declined}
+                onClick={() => setAnswer(question.id, declined ? undefined : { kind: 'declined', reason: 'prefer_not' })}
               >
-                {s.declines[reason]}
+                {s.preferNot}
               </button>
-            ))}
-          </div>
+            </div>
+          ) : null}
         </article>
       </Wallet>
       <Actions onBack={back} onNext={next} nextLabel={value ? undefined : s.skip} />

@@ -7,6 +7,7 @@ import { environmentalInstrument } from './environmental';
 import { genderInstrument } from './gender';
 import { generalInstrument } from './general';
 import { persecutionInstrument } from './persecution';
+import { religionInstrument } from './religion';
 
 export const INSTRUMENTS: Readonly<Record<InstrumentId, Instrument>> = {
   general: generalInstrument,
@@ -17,6 +18,7 @@ export const INSTRUMENTS: Readonly<Record<InstrumentId, Instrument>> = {
   confiscation: confiscationInstrument,
   environmental: environmentalInstrument,
   desca: descaInstrument,
+  religion: religionInstrument,
 };
 
-export { COMMON_CONSENT, IDENTITY_SHEET, YES_NO, YES_NO_UNKNOWN } from './common';
+export { COMMON_CONSENT, IDENTITY_SHEET, YES_NO } from './common';

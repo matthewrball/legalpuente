@@ -1,5 +1,5 @@
 import type { Choice, Instrument } from '../instrument';
-import { COMMON_CONSENT, YES_NO_UNKNOWN } from './common';
+import { COMMON_CONSENT, YES_NO, YES_WHICH_NO, ageSexGenderQuestions, indigenousQuestions } from './common';
 
 const ch = (value: string, es: string, en: string, extra?: { specify?: true; exclusive?: true }): Choice => ({
   value,
@@ -14,7 +14,7 @@ const specializedHelp = (es: string, en: string) => ({
 
 export const generalInstrument = {
   id: 'general',
-  version: '2026-12-03',
+  version: '2026-12-03.2',
   title: {
     es: 'Registro general de violaciones a derechos humanos',
     en: 'General record of human rights violations',
@@ -115,6 +115,7 @@ export const generalInstrument = {
           id: 'general.A.relacion',
           ref: 'A.relacion',
           input: 'single',
+          declinable: false,
           prompt: {
             es: '¿Cuál es su relación con los hechos que va a contar?',
             en: 'What is your relationship to the events you are going to describe?',
@@ -152,26 +153,8 @@ export const generalInstrument = {
         en: 'Do not write your name or contact details here; those are stored separately.',
       },
       questions: [
-        {
-          id: 'general.B.1',
-          ref: 'B.1',
-          input: 'shortText',
-          tags: ['sensitive'],
-          prompt: {
-            es: '¿Cuál es su edad, su sexo y, si desea indicarlo, su identidad de género?',
-            en: 'What is your age, your sex and, if you wish to say, your gender identity?',
-          },
-        },
-        {
-          id: 'general.B.2',
-          ref: 'B.2',
-          input: 'shortText',
-          tags: ['legal'],
-          prompt: {
-            es: '¿Se identifica como parte de un pueblo indígena o afrodescendiente? ¿Cuál? ¿Qué idioma habla en casa?',
-            en: 'Do you identify as part of an Indigenous or Afro-descendant people? Which one? What language do you speak at home?',
-          },
-        },
+        ...ageSexGenderQuestions('general', 'B.1', ['sensitive']),
+        ...indigenousQuestions('general', 'B.2', ['legal']),
         {
           id: 'general.B.3',
           ref: 'B.3',
@@ -195,6 +178,7 @@ export const generalInstrument = {
           id: 'general.B.5',
           ref: 'B.5',
           input: 'multi',
+          declinable: false,
           tags: ['legal'],
           prompt: { es: '¿Cumplía alguno de estos roles?', en: 'Did you have any of these roles?' },
           choices: [
@@ -215,7 +199,8 @@ export const generalInstrument = {
         {
           id: 'general.B.6',
           ref: 'B.6',
-          input: 'longText',
+          input: 'single',
+          choices: YES_WHICH_NO,
           tags: ['sensitive'],
           prompt: {
             es: '¿Tiene alguna discapacidad, enfermedad o condición que debamos tener en cuenta?',
@@ -310,7 +295,7 @@ export const generalInstrument = {
           ref: 'D.continua',
           input: 'single',
           prompt: { es: '¿El hecho continúa?', en: 'Is it still happening?' },
-          choices: [...YES_NO_UNKNOWN],
+          choices: [...YES_NO],
         },
       ],
     },
@@ -567,6 +552,7 @@ export const generalInstrument = {
             ch('confiscation', 'Confiscaciones', 'Confiscations'),
             ch('environmental', 'Derechos ambientales', 'Environmental rights'),
             ch('desca', 'DESCA', 'Economic, social, cultural and environmental rights'),
+            ch('religion', 'Libertad religiosa', 'Freedom of religion'),
             ch('none', 'Ninguno', 'None'),
           ],
         },

@@ -4,7 +4,7 @@ import { newDraft, type Draft } from './draft';
 import { EvidenceConsentError, submitDraft } from './submit';
 
 const keys = vi.hoisted(() => ({ public: null as OrgKeys | null }));
-const sent = vi.hoisted(() => ({ submissions: [] as Submission[], uploads: [] as Uint8Array[] }));
+const sent = vi.hoisted(() => ({ submissions: [] as Submission[], additions: [] as Submission[], uploads: [] as Uint8Array[] }));
 
 vi.mock('./config', () => ({
   get ORG_KEYS() {
@@ -21,6 +21,10 @@ vi.mock('./api', () => ({
     async submit(submission: Submission) {
       sent.submissions.push(submission);
       return { caseCode: 'LP-0000-0000', receivedAt: new Date().toISOString() };
+    },
+    async addTo(submission: Submission) {
+      sent.additions.push(submission);
+      return { caseCode: 'LP-0000-0001', receivedAt: new Date().toISOString() };
     },
   },
 }));
@@ -49,6 +53,7 @@ beforeAll(async () => {
 beforeEach(() => {
   sent.submissions.length = 0;
   sent.uploads.length = 0;
+  sent.additions.length = 0;
 });
 
 function signedDraft(): Draft {
@@ -81,14 +86,14 @@ const fileBytes = () => Promise.resolve(new TextEncoder().encode(MARK.file));
 
 describe('submitDraft', () => {
   it('sends nothing the person said or who they are in the clear', async () => {
-    await submitDraft(signedDraft(), 'uno dos tres cuatro cinco', undefined, fileBytes, () => {});
+    await submitDraft(signedDraft(), fileBytes, () => {});
     const wire = JSON.stringify(sent.submissions[0]);
     for (const mark of Object.values(MARK)) expect(wire).not.toContain(mark);
     expect(new TextDecoder().decode(sent.uploads[0])).not.toContain(MARK.file);
   });
 
   it('keeps testimony and identity readable only with their own keys', async () => {
-    await submitDraft(signedDraft(), 'uno dos tres cuatro cinco', undefined, fileBytes, () => {});
+    await submitDraft(signedDraft(), fileBytes, () => {});
     const submission = sent.submissions[0]!;
 
     const testimony = await openJson<TestimonyPayload>(privateKeys.testimony, submission.testimony);
@@ -108,7 +113,7 @@ describe('submitDraft', () => {
 
   it('refuses to send a testimony whose consent was never signed', async () => {
     const draft = { ...signedDraft(), consentSignature: { name: MARK.signer, signedAt: null } };
-    await expect(submitDraft(draft, 'uno dos tres cuatro cinco', undefined, fileBytes, () => {})).rejects.toThrow(/consent/);
+    await expect(submitDraft(draft, fileBytes, () => {})).rejects.toThrow(/consent/);
     expect(sent.submissions).toHaveLength(0);
     expect(sent.uploads).toHaveLength(0);
   });
@@ -116,12 +121,12 @@ describe('submitDraft', () => {
   it('uploads nothing when consent to receive evidence was revoked after files were attached', async () => {
     const revoked = signedDraft();
     revoked.consent = { ...revoked.consent, receive_evidence: false };
-    await expect(submitDraft(revoked, 'uno dos tres cuatro cinco', undefined, fileBytes, () => {})).rejects.toBeInstanceOf(
+    await expect(submitDraft(revoked, fileBytes, () => {})).rejects.toBeInstanceOf(
       EvidenceConsentError,
     );
     const unanswered = signedDraft();
     unanswered.consent = { internal_use: true };
-    await expect(submitDraft(unanswered, 'uno dos tres cuatro cinco', undefined, fileBytes, () => {})).rejects.toBeInstanceOf(
+    await expect(submitDraft(unanswered, fileBytes, () => {})).rejects.toBeInstanceOf(
       EvidenceConsentError,
     );
     expect(sent.uploads).toHaveLength(0);
@@ -130,8 +135,20 @@ describe('submitDraft', () => {
 
   it('still sends a testimony without files when evidence consent is No', async () => {
     const draft = { ...signedDraft(), evidence: [], consent: { internal_use: true, receive_evidence: false } };
-    await submitDraft(draft, 'uno dos tres cuatro cinco', undefined, fileBytes, () => {});
+    await submitDraft(draft, fileBytes, () => {});
     expect(sent.uploads).toHaveLength(0);
     expect(sent.submissions).toHaveLength(1);
+  });
+
+  it('sends a new case under the number made for it, and an addition under the original case’s number', async () => {
+    const draft = signedDraft();
+    await submitDraft(draft, fileBytes, () => {});
+    expect(sent.submissions[0]!.confirmationNumber).toBe(draft.confirmationNumber);
+
+    const addition = { ...signedDraft(), confirmationNumber: draft.confirmationNumber, addition: true as const };
+    await submitDraft(addition, fileBytes, () => {});
+    expect(sent.submissions).toHaveLength(1);
+    expect(sent.additions).toHaveLength(1);
+    expect(sent.additions[0]!.confirmationNumber).toBe(draft.confirmationNumber);
   });
 });

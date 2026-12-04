@@ -31,6 +31,7 @@ interface CaseRow {
   work_updated_at: string | null;
   work_updated_by: string | null;
   has_identity: number;
+  appends_to: string | null;
 }
 
 const sealed = (json: string): SealedBox => SealedBoxSchema.parse(JSON.parse(json));
@@ -60,14 +61,13 @@ export function createAdminApp() {
 
   app.get('/api/cases', async (c) => {
     const db = c.env.DB;
-    const [cases, evidence, messages] = await db.batch([
+    const [cases, evidence] = await db.batch([
       db.prepare(
         `SELECT case_code, received_at, status, status_updated_at, testimony, work, work_updated_at, work_updated_by,
-           identity IS NOT NULL AS has_identity
-         FROM cases ORDER BY received_at DESC`,
+           identity IS NOT NULL AS has_identity, appends_to
+         FROM cases ORDER BY received_at DESC, rowid DESC`,
       ),
       db.prepare('SELECT upload_id, case_code, size FROM evidence WHERE case_code IS NOT NULL ORDER BY uploaded_at'),
-      db.prepare('SELECT case_code, at, body, author FROM messages ORDER BY id'),
     ]);
     const evidenceByCase = groupBy(
       (evidence!.results as { upload_id: string; case_code: string; size: number }[]).map((e) => ({
@@ -75,13 +75,15 @@ export function createAdminApp() {
         item: { uploadId: e.upload_id, size: e.size },
       })),
     );
-    const messagesByCase = groupBy(
-      (messages!.results as { case_code: string; at: string; body: string; author: string }[]).map((m) => ({
-        code: m.case_code,
-        item: { at: m.at, body: m.body, author: m.author },
-      })),
+    const rows = cases!.results as unknown as CaseRow[];
+    // Rows are newest first; additions are listed oldest first.
+    const additionsByCase = groupBy(
+      rows
+        .filter((row) => row.appends_to !== null)
+        .reverse()
+        .map((row) => ({ code: row.appends_to!, item: row.case_code })),
     );
-    const list: AdminCase[] = (cases!.results as unknown as CaseRow[]).map((row) => ({
+    const list: AdminCase[] = rows.map((row) => ({
       caseCode: row.case_code,
       receivedAt: row.received_at,
       status: row.status,
@@ -92,7 +94,8 @@ export function createAdminApp() {
       workUpdatedBy: row.work_updated_by,
       hasIdentity: row.has_identity === 1,
       evidence: evidenceByCase.get(row.case_code) ?? [],
-      messages: messagesByCase.get(row.case_code) ?? [],
+      appendsTo: row.appends_to,
+      additions: additionsByCase.get(row.case_code) ?? [],
     }));
     await audit(c, 'list_cases', null);
     return c.json({ cases: list });
@@ -145,15 +148,9 @@ export function createAdminApp() {
     const parsed = SetStatusRequestSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'invalid_status' }, 400);
     if (!(await caseExists(c, code))) return c.json({ error: 'not_found' }, 404);
-    const db = c.env.DB;
     const at = now();
-    const { status, message } = parsed.data;
-    await db.batch([
-      db.prepare('UPDATE cases SET status = ?, status_updated_at = ? WHERE case_code = ?').bind(status, at, code),
-      ...(message
-        ? [db.prepare('INSERT INTO messages (case_code, at, body, author) VALUES (?, ?, ?, ?)').bind(code, at, message, c.get('actor'))]
-        : []),
-    ]);
+    const { status } = parsed.data;
+    await c.env.DB.prepare('UPDATE cases SET status = ?, status_updated_at = ? WHERE case_code = ?').bind(status, at, code).run();
     await audit(c, 'set_status', code);
     return c.json({ status, statusUpdatedAt: at });
   });

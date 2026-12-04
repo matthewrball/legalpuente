@@ -14,7 +14,7 @@ const S = {
     title: 'Antes de empezar',
     count: (n: number) => `${n} preguntas`,
     points: [
-      'Todas las preguntas se pueden saltar. «No sé», «No recuerdo» y «Prefiero no responder» siempre valen.',
+      'Todas las preguntas se pueden saltar, y en casi todas puede marcar «Prefiero no responder».',
       'Puede detenerse cuando quiera y volver después.',
       'El botón rojo «Salir» cierra esta pantalla al instante.',
       'Distinga lo que vivió o vio usted de lo que le contaron otras personas.',
@@ -30,13 +30,13 @@ const S = {
     saving: 'Guardando…',
     saved: 'Su avance se guarda cifrado en este teléfono.',
     noSave: 'No guardar',
-    noSaveHelp: 'Si cierra la aplicación, se perderá lo que escribió.',
+    noSaveHelp: 'Si cierra la aplicación, se perderá lo que escribió o grabó.',
   },
   en: {
     title: 'Before you start',
     count: (n: number) => `${n} questions`,
     points: [
-      'Every question can be skipped. "I don’t know", "I don’t remember" and "I prefer not to answer" are always valid.',
+      'Every question can be skipped, and almost all of them let you choose "I prefer not to answer".',
       'You can stop at any time and come back later.',
       'The red "Exit" button closes this screen immediately.',
       'Separate what you lived or saw yourself from what other people told you.',
@@ -52,7 +52,7 @@ const S = {
     saving: 'Saving…',
     saved: 'Your progress is saved encrypted on this phone.',
     noSave: 'Don’t save',
-    noSaveHelp: 'If you close the app, what you wrote will be lost.',
+    noSaveHelp: 'If you close the app, what you wrote or recorded will be lost.',
   },
 };
 

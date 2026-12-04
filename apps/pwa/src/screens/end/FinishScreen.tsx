@@ -1,31 +1,41 @@
 import { useState } from 'react';
 import { ApiError } from '../../api';
-import { newSecretPhrase, normalizeSecret } from '../../secret';
 import { useApp, useStrings } from '../../store';
 import { EvidenceConsentError, evidenceAllowed, submitDraft, type SubmitProgress } from '../../submit';
 import { Actions, ScreenHead } from '../../ui/Frame';
-import { Icon } from '@legalpuente/ui/Icon';
-import { CopyButton, DemoNote, subscribePush } from './common';
+import { Icon, type IconName } from '@legalpuente/ui/Icon';
+import { DemoNote } from './common';
 import './end.css';
+
+const point = (icon: IconName, text: string): [IconName, string] => [icon, text];
 
 const S = {
   es: {
-    title: 'Guarde su frase secreta',
-    lede: 'Con esta frase y el código de caso que recibirá al enviar podrá ver cómo va su caso. Solo usted la tendrá.',
-    phraseLabel: 'Frase secreta',
-    copyWhat: 'frase secreta',
-    howTo:
-      'Escriba las 5 palabras en papel, en este orden, y guárdelo en un lugar seguro. Si la copia, péguela donde nadie más pueda verla.',
-    lost: 'Si pierde la frase, no podremos recuperarla.',
-    saved: 'Ya guardé mi frase',
+    title: 'Enviar su relato',
+    lede: 'Después de enviarlo no podrá verlo ni cambiarlo desde este teléfono.',
+    points: [
+      point('key', 'Al enviar recibirá un número de confirmación. Es la única forma de añadir información a su caso más adelante.'),
+      point('pencil', 'Tenga papel y lápiz a mano para anotarlo. Se muestra una sola vez y no podremos recuperarlo.'),
+      point('lock', 'En cuanto llegue, este teléfono borrará su relato y sus archivos.'),
+    ],
+    addTitle: 'Enviar lo que añadió',
+    addLede: 'Se sumará a su caso. Después de enviarlo no podrá verlo, cambiarlo ni borrarlo.',
+    addPoints: [
+      point('shield', 'Lo que envió antes no cambia. Nadie puede verlo desde este teléfono.'),
+      point('key', 'Su número de confirmación sigue siendo el mismo.'),
+      point('lock', 'En cuanto llegue, este teléfono borrará lo que escribió y sus archivos.'),
+    ],
     send: 'Enviar mi relato',
+    addSend: 'Enviar',
     retry: 'Intentar de nuevo',
-    subscribing: 'Preparando avisos…',
     uploading: (done: number, total: number) => `Subiendo pruebas: ${done} de ${total}…`,
     encrypting: 'Cifrando sus datos…',
-    sending: 'Enviando su relato…',
-    offline: 'Sin conexión. Su relato sigue guardado. Inténtelo de nuevo.',
-    failed: 'No pudimos enviar su relato. Su relato sigue guardado. Inténtelo de nuevo en unos minutos.',
+    sending: 'Enviando…',
+    offline: 'Sin conexión. Lo que escribió sigue guardado. Inténtelo de nuevo.',
+    failed: 'No pudimos enviarlo. Lo que escribió sigue guardado. Inténtelo de nuevo en unos minutos.',
+    notFound:
+      'Ya no podemos añadir información con ese número de confirmación. No se envió nada. Escriba al equipo por el medio que conozca.',
+    tooMany: 'Hubo demasiados intentos con números equivocados. No se envió nada. Inténtelo de nuevo en una hora.',
     evidenceBlocked:
       'Hay archivos añadidos, pero usted no autorizó que recibamos pruebas. No se envió nada. Quite los archivos o cambie su consentimiento.',
     toEvidence: 'Ir a mis archivos',
@@ -33,22 +43,31 @@ const S = {
     toConsent: 'Firmar mi consentimiento',
   },
   en: {
-    title: 'Keep your secret phrase',
-    lede: 'With this phrase and the case code you will get after sending, you can check on your case. Only you will have it.',
-    phraseLabel: 'Secret phrase',
-    copyWhat: 'secret phrase',
-    howTo:
-      'Write the 5 words on paper, in this order, and keep it somewhere safe. If you copy it, paste it where no one else can see it.',
-    lost: 'If you lose the phrase, we cannot recover it.',
-    saved: 'I have saved my phrase',
+    title: 'Send your account',
+    lede: 'Once it is sent, you cannot see or change it from this phone.',
+    points: [
+      point('key', 'When you send it you will get a confirmation number. It is the only way to add information to your case later.'),
+      point('pencil', 'Have paper and a pen ready to write it down. It is shown only once and we cannot recover it.'),
+      point('lock', 'As soon as it arrives, this phone erases your account and your files.'),
+    ],
+    addTitle: 'Send what you added',
+    addLede: 'It will join your case. Once it is sent, you cannot see, change or delete it.',
+    addPoints: [
+      point('shield', 'What you sent before does not change. No one can see it from this phone.'),
+      point('key', 'Your confirmation number stays the same.'),
+      point('lock', 'As soon as it arrives, this phone erases what you wrote and your files.'),
+    ],
     send: 'Send my account',
+    addSend: 'Send',
     retry: 'Try again',
-    subscribing: 'Setting up notifications…',
     uploading: (done: number, total: number) => `Uploading evidence: ${done} of ${total}…`,
     encrypting: 'Encrypting your details…',
-    sending: 'Sending your account…',
-    offline: 'No connection. Your account is still saved. Please try again.',
-    failed: 'We could not send your account. It is still saved. Please try again in a few minutes.',
+    sending: 'Sending…',
+    offline: 'No connection. What you wrote is still saved. Please try again.',
+    failed: 'We could not send it. What you wrote is still saved. Please try again in a few minutes.',
+    notFound:
+      'We can no longer add information with that confirmation number. Nothing was sent. Contact the team through a channel you know.',
+    tooMany: 'There were too many attempts with wrong numbers. Nothing was sent. Please try again in an hour.',
     evidenceBlocked:
       'Files are attached, but you did not authorize us to receive evidence. Nothing was sent. Remove the files or change your consent.',
     toEvidence: 'Go to my files',
@@ -57,27 +76,32 @@ const S = {
   },
 };
 
-type Phase =
-  | { kind: 'idle' }
-  | { kind: 'push' }
-  | { kind: 'progress'; progress: SubmitProgress }
-  | { kind: 'error'; reason: 'offline' | 'failed' | 'evidence' | 'unsigned' };
+type ErrorReason = 'offline' | 'failed' | 'notFound' | 'tooMany' | 'evidence' | 'unsigned';
+type Phase = { kind: 'idle' } | { kind: 'progress'; progress: SubmitProgress } | { kind: 'error'; reason: ErrorReason };
+
+function reasonFor(error: unknown): ErrorReason {
+  if (error instanceof EvidenceConsentError) return 'evidence';
+  if (error instanceof ApiError) {
+    if (error.status === 404) return 'notFound';
+    if (error.status === 429) return 'tooMany';
+    return error.status >= 500 ? 'offline' : 'failed';
+  }
+  return !navigator.onLine || error instanceof TypeError ? 'offline' : 'failed';
+}
 
 export function FinishScreen() {
   const app = useApp();
-  const { draft, locale, show, readEvidence, goTo } = app;
+  const { draft, show, readEvidence, goTo } = app;
   const s = useStrings(S);
-  // Generated once per visit; switching language does not change it.
-  const [words] = useState(() => newSecretPhrase(locale));
-  const [saved, setSaved] = useState(false);
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   if (!draft) return null;
 
-  const busy = phase.kind === 'push' || phase.kind === 'progress';
+  const addition = draft.addition === true;
+  const busy = phase.kind === 'progress';
 
   async function send() {
     if (!draft || busy) return;
-    // Checked before push subscription or any upload: nothing leaves without a current signature and consent.
+    // Checked before any upload: nothing leaves without a current signature and consent.
     if (!draft.consentSignature?.signedAt) {
       setPhase({ kind: 'error', reason: 'unsigned' });
       return;
@@ -92,61 +116,39 @@ export function FinishScreen() {
     }
     let receipt;
     try {
-      let push: PushSubscriptionJSON | undefined;
-      if (draft.contactChannels.includes('push')) {
-        setPhase({ kind: 'push' });
-        push = await subscribePush();
-      }
-      receipt = await submitDraft(draft, normalizeSecret(words.join(' ')), push, readEvidence, (progress) =>
-        setPhase({ kind: 'progress', progress }),
-      );
+      receipt = await submitDraft(draft, readEvidence, (progress) => setPhase({ kind: 'progress', progress }));
     } catch (error) {
-      const offline = !navigator.onLine || error instanceof TypeError || (error instanceof ApiError && error.status >= 500);
-      setPhase({ kind: 'error', reason: error instanceof EvidenceConsentError ? 'evidence' : offline ? 'offline' : 'failed' });
+      setPhase({ kind: 'error', reason: reasonFor(error) });
       return;
     }
-    // wipe() returns to home, so the receipt is shown after it.
+    const { confirmationNumber } = draft;
+    // wipe() returns to home, so the receipt is shown after it. The number lives only in memory from here on.
     await app.wipe();
-    show({ name: 'receipt', receipt, phrase: words });
+    show({ name: 'receipt', receipt, confirmationNumber, addition });
   }
 
   let status = '';
-  if (phase.kind === 'push') status = s.subscribing;
-  else if (phase.kind === 'progress') {
+  if (phase.kind === 'progress') {
     const { phase: step, done, total } = phase.progress;
     status = step === 'uploading' ? s.uploading(done + 1, total) : step === 'encrypting' ? s.encrypting : s.sending;
   }
+  const points = addition ? s.addPoints : s.points;
+  const retryable = phase.kind === 'error' && (phase.reason === 'offline' || phase.reason === 'failed');
 
   return (
     <div className="screen end">
-      <ScreenHead title={s.title} lede={s.lede} small />
+      <ScreenHead title={addition ? s.addTitle : s.title} lede={addition ? s.addLede : s.lede} small />
       <div className="coupons">
-        <section className="coupon" aria-labelledby="finish-phrase">
+        <section className="coupon">
           <div className="coupon-body">
-            <h2 id="finish-phrase" className="caps ink-2">
-              {s.phraseLabel}
-            </h2>
-            <ol className="end-words" lang={locale}>
-              {words.map((word, i) => (
-                <li key={i}>
-                  <span className="end-word-n num" aria-hidden="true">
-                    {i + 1}
-                  </span>
-                  <span className="end-word carbon">{word}</span>
+            <ul className="points end-points">
+              {points.map(([icon, text]) => (
+                <li key={text}>
+                  <Icon name={icon} small />
+                  <span>{text}</span>
                 </li>
               ))}
-            </ol>
-            <CopyButton text={words.join(' ')} what={s.copyWhat} />
-            <div className="perf" aria-hidden="true" />
-            <p className="help">{s.howTo}</p>
-            <p className="end-assure">
-              <Icon name="alert" small />
-              <span>{s.lost}</span>
-            </p>
-            <label className="option end-confirm" data-checked={saved}>
-              <input type="checkbox" checked={saved} disabled={busy} onChange={(e) => setSaved(e.target.checked)} />
-              <span className="end-opt-title">{s.saved}</span>
-            </label>
+            </ul>
           </div>
         </section>
 
@@ -162,15 +164,7 @@ export function FinishScreen() {
           {phase.kind === 'error' ? (
             <div className="end-alert">
               <Icon name="alert" small />
-              <span>
-                {phase.reason === 'evidence'
-                  ? s.evidenceBlocked
-                  : phase.reason === 'unsigned'
-                    ? s.unsigned
-                    : phase.reason === 'offline'
-                      ? s.offline
-                      : s.failed}
-              </span>
+              <span>{phase.reason === 'evidence' ? s.evidenceBlocked : phase.reason === 'unsigned' ? s.unsigned : s[phase.reason]}</span>
               {phase.reason === 'evidence' || phase.reason === 'unsigned' ? (
                 <button
                   type="button"
@@ -191,8 +185,7 @@ export function FinishScreen() {
       <Actions
         onBack={busy ? undefined : () => show({ name: 'flow' })}
         onNext={send}
-        nextLabel={phase.kind === 'error' && (phase.reason === 'offline' || phase.reason === 'failed') ? s.retry : s.send}
-        nextDisabled={!saved}
+        nextLabel={retryable ? s.retry : addition ? s.addSend : s.send}
         busy={busy}
       />
     </div>

@@ -1,5 +1,6 @@
-import { IDENTITY_SHEET, tr, type Answer, type Question } from '@legalpuente/schema';
+import { IDENTITY_SHEET, isVisible, tr, type Answer, type Answers, type Question } from '@legalpuente/schema';
 import { useId, useState } from 'react';
+import { QuestionInput } from '../../inputs/QuestionInput';
 import { useApp, useStrings } from '../../store';
 import { Actions, ScreenHead } from '../../ui/Frame';
 import { Icon } from '@legalpuente/ui/Icon';
@@ -100,7 +101,7 @@ export function IdentityStep() {
               <h2 id={`${name}-data`} className="caps ink-2">
                 {s.dataTitle}
               </h2>
-              {IDENTITY_SHEET.map((q) => (
+              {IDENTITY_SHEET.filter((q) => isVisible(q, draft.identity.answers)).map((q) => (
                 <IdentityField key={q.id} question={q} />
               ))}
             </div>
@@ -123,7 +124,7 @@ function IdentityField({ question }: { question: Question }) {
       const answers = { ...d.identity.answers };
       if (next === undefined) delete answers[question.id];
       else answers[question.id] = next;
-      return { ...d, identity: { ...d.identity, answers } };
+      return { ...d, identity: { ...d.identity, answers: dropHidden(answers) } };
     });
   }
 
@@ -187,6 +188,23 @@ function IdentityField({ question }: { question: Question }) {
     );
   }
 
+  if (question.input === 'single' || question.input === 'multi') {
+    return (
+      <div className="end-field">
+        <p className="label" id={`${question.id}-prompt`}>
+          {label}
+        </p>
+        {help ? (
+          <p id={helpId} className="help end-help">
+            {help}
+          </p>
+        ) : null}
+        {/* No dictation here: a voice recording would carry identity into the testimony's key. */}
+        <QuestionInput question={question} value={answer} onChange={save} dictation={false} />
+      </div>
+    );
+  }
+
   const text = answer?.kind === 'text' ? answer.text : '';
   const onChange = (value: string) => save(value ? { kind: 'text', text: value } : undefined);
   return (
@@ -221,4 +239,14 @@ function IdentityField({ question }: { question: Question }) {
       )}
     </div>
   );
+}
+
+/** Answers to questions that are no longer shown (the document number once no type is chosen) are never sent. */
+function dropHidden(answers: Answers): Answers {
+  const kept: Answers = {};
+  for (const q of IDENTITY_SHEET) {
+    const answer = answers[q.id];
+    if (answer && isVisible(q, answers)) kept[q.id] = answer;
+  }
+  return kept;
 }

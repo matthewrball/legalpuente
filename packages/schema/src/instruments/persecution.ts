@@ -1,9 +1,9 @@
 import type { Instrument } from '../instrument';
-import { COMMON_CONSENT, YES_NO_UNKNOWN } from './common';
+import { COMMON_CONSENT, YES_NO, YES_WHICH_NO, ageSexGenderQuestions, indigenousQuestions } from './common';
 
 export const persecutionInstrument = {
   id: 'persecution',
-  version: '2026-12-03',
+  version: '2026-12-03.2',
   title: {
     es: 'Persecución política por parte del Estado de Nicaragua',
     en: 'Political persecution by the State of Nicaragua',
@@ -113,6 +113,7 @@ export const persecutionInstrument = {
           id: 'persecution.A.relacion',
           ref: 'A.relacion',
           input: 'single',
+          declinable: false,
           prompt: {
             es: '¿Cuál es su relación con los hechos?',
             en: 'What is your relationship to the events?',
@@ -149,26 +150,8 @@ export const persecutionInstrument = {
         en: 'Do not write your name or contact details here; those are stored separately.',
       },
       questions: [
-        {
-          id: 'persecution.B.1',
-          ref: 'B.1',
-          input: 'shortText',
-          tags: ['sensitive'],
-          prompt: {
-            es: '¿Cuál es su edad, su sexo y, si desea indicarlo, su identidad de género?',
-            en: 'What is your age, your sex and, if you wish to say, your gender identity?',
-          },
-        },
-        {
-          id: 'persecution.B.2',
-          ref: 'B.2',
-          input: 'shortText',
-          tags: ['legal'],
-          prompt: {
-            es: '¿Se identifica como parte de un pueblo indígena o afrodescendiente? ¿Cuál? ¿Qué idioma habla en casa?',
-            en: 'Do you identify as part of an Indigenous or Afro-descendant people? Which one? What language do you speak at home?',
-          },
-        },
+        ...ageSexGenderQuestions('persecution', 'B.1', ['sensitive']),
+        ...indigenousQuestions('persecution', 'B.2', ['legal']),
         {
           id: 'persecution.B.3',
           ref: 'B.3',
@@ -192,6 +175,7 @@ export const persecutionInstrument = {
           id: 'persecution.B.5',
           ref: 'B.5',
           input: 'multi',
+          declinable: false,
           tags: ['legal'],
           prompt: { es: '¿Cumplía alguno de estos roles?', en: 'Did you have any of these roles?' },
           choices: [
@@ -211,7 +195,8 @@ export const persecutionInstrument = {
         {
           id: 'persecution.B.6',
           ref: 'B.6',
-          input: 'longText',
+          input: 'single',
+          choices: YES_WHICH_NO,
           tags: ['sensitive'],
           prompt: {
             es: '¿Tiene alguna discapacidad, enfermedad o condición que deba considerarse?',
@@ -283,7 +268,7 @@ export const persecutionInstrument = {
             { id: 'type', label: { es: 'Tipo de hecho', en: 'Type of event' }, input: 'text' },
             { id: 'responsible', label: { es: 'Autoridad o grupo responsable', en: 'Responsible authority or group' }, input: 'text' },
             { id: 'description', label: { es: 'Descripción breve', en: 'Brief description' }, input: 'text' },
-            { id: 'evidence', label: { es: '¿Hay prueba?', en: 'Is there evidence?' }, input: 'choice', choices: YES_NO_UNKNOWN },
+            { id: 'evidence', label: { es: '¿Hay prueba?', en: 'Is there evidence?' }, input: 'choice', choices: YES_NO },
           ],
         },
         {
@@ -403,7 +388,7 @@ export const persecutionInstrument = {
             es: '¿Tiene copia de alguna resolución, acusación, sentencia o notificación?',
             en: 'Do you have a copy of any resolution, indictment, judgment or notice?',
           },
-          choices: YES_NO_UNKNOWN,
+          choices: YES_NO,
         },
       ],
     },

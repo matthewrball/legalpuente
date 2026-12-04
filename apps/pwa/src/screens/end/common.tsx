@@ -62,20 +62,23 @@ export function DemoNote() {
   return TEST_PHASE ? <p className="end-demo">{s.testPhase}</p> : null;
 }
 
+/** `in_app` and `push` are no longer offered; their labels remain for drafts saved before they were retired. */
 export const CHANNEL_LABELS: Strings<Record<ContactChannel, string>> = {
   es: {
-    in_app: 'Consultar aquí con su código y frase',
+    in_app: 'En la aplicación',
     push: 'Aviso en este teléfono',
     email: 'Correo electrónico',
     signal: 'Signal',
     whatsapp: 'WhatsApp',
+    sms: 'Mensaje de texto (SMS)',
   },
   en: {
-    in_app: 'Check here with your code and phrase',
+    in_app: 'In the app',
     push: 'Notification on this phone',
     email: 'Email',
     signal: 'Signal',
     whatsapp: 'WhatsApp',
+    sms: 'Text message (SMS)',
   },
 };
 
@@ -96,40 +99,4 @@ export function formatDate(iso: string, locale: Locale, withTime = false): strin
     dateStyle: 'medium',
     timeStyle: withTime ? 'short' : undefined,
   }).format(new Date(iso));
-}
-
-const VAPID_KEY: string | undefined = import.meta.env.VITE_VAPID_PUBLIC_KEY || undefined;
-
-/** Push is offered only when the deployment has a VAPID key and the browser supports it. */
-export const pushAvailable: boolean =
-  Boolean(VAPID_KEY) && typeof window !== 'undefined' && 'PushManager' in window && 'serviceWorker' in navigator;
-
-/**
- * Subscribe this browser to push. Resolves undefined when the person refuses notifications or the service
- * worker is not ready: the in-app status check still works without push.
- */
-export async function subscribePush(): Promise<PushSubscriptionJSON | undefined> {
-  if (!pushAvailable || !VAPID_KEY) return undefined;
-  try {
-    const timeout = Promise.withResolvers<never>();
-    const timer = setTimeout(() => timeout.reject(new Error('service worker not ready')), 5000);
-    const registration = await Promise.race([navigator.serviceWorker.ready, timeout.promise]).finally(() =>
-      clearTimeout(timer),
-    );
-    const existing = await registration.pushManager.getSubscription();
-    const subscription =
-      existing ??
-      (await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: base64UrlToBytes(VAPID_KEY),
-      }));
-    return subscription.toJSON();
-  } catch {
-    return undefined;
-  }
-}
-
-function base64UrlToBytes(text: string): Uint8Array<ArrayBuffer> {
-  const base64 = text.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(text.length / 4) * 4, '=');
-  return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 }

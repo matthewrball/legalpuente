@@ -2,6 +2,7 @@ import { DEFAULT_LOCALE, type Answer, type Locale, type SubmissionReceipt } from
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { QUICK_EXIT_URL } from './config';
 import { newDraft, stepIndexOf, stepKey, stepsFor, type Draft, type Step } from './draft';
+import { newConfirmationNumber } from './secret';
 import * as vault from './vault';
 
 export type Screen =
@@ -10,10 +11,12 @@ export type Screen =
   | { name: 'unlock' }
   /** Inside the instrument; the current step is `draft.at`. */
   | { name: 'flow' }
-  /** Secret phrase, then submit. */
+  /** Last check, then send. */
   | { name: 'finish' }
-  | { name: 'receipt'; receipt: SubmissionReceipt; phrase: string[] }
-  | { name: 'status' };
+  /** After sending. `addition`: the draft added to a case already sent, under that case's number. */
+  | { name: 'receipt'; receipt: SubmissionReceipt; confirmationNumber: string; addition: boolean }
+  /** Enter a confirmation number to add information to a case already sent. */
+  | { name: 'add' };
 
 interface AppApi {
   locale: Locale;
@@ -27,7 +30,8 @@ interface AppApi {
   stepIndex: number;
   /** True when the draft is saved encrypted on the device (a PIN was set). */
   persisted: boolean;
-  startDraft(categoryId: string): void;
+  /** `addTo`: confirmation number (already checked) of the case this draft adds to. */
+  startDraft(categoryId: string, addTo?: string): void;
   /** Protect the current draft with a PIN and start saving it. */
   protectDraft(pin: string): Promise<void>;
   /** Reopen the saved draft. Throws vault.WrongPinError. */
@@ -120,10 +124,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     steps,
     stepIndex,
     persisted: key !== null,
-    startDraft(categoryId) {
+    startDraft(categoryId, addTo) {
       memoryBlobs.current.clear();
       setKey(null);
-      setDraft(newDraft(categoryId, locale));
+      setDraft(newDraft(categoryId, locale, addTo));
       setScreen({ name: 'flow' });
     },
     async protectDraft(pin) {
@@ -138,7 +142,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const saved = await vault.loadJson<Draft>(k, 'draft');
       setKey(k);
       if (saved) {
-        setDraft(saved);
+        // Drafts saved before confirmation numbers existed get theirs now.
+        setDraft({ ...saved, confirmationNumber: saved.confirmationNumber ?? newConfirmationNumber() });
         setLocale(saved.locale);
         setScreen({ name: 'flow' });
       } else {

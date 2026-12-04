@@ -1,9 +1,9 @@
 import type { Instrument } from '../instrument';
-import { COMMON_CONSENT, YES_NO_UNKNOWN } from './common';
+import { COMMON_CONSENT, YES_NO, YES_WHICH_NO, ageSexGenderQuestions, indigenousQuestions } from './common';
 
 export const environmentalInstrument = {
   id: 'environmental',
-  version: '2026-12-03',
+  version: '2026-12-03.2',
   title: {
     es: 'Afectaciones a derechos ambientales y a personas defensoras del ambiente',
     en: 'Harm to environmental rights and to environmental defenders',
@@ -114,6 +114,7 @@ export const environmentalInstrument = {
           id: 'environmental.A.relacion',
           ref: 'A.relacion',
           input: 'single',
+          declinable: false,
           prompt: {
             es: '¿Cuál es su relación con los hechos?',
             en: 'What is your relationship to the events?',
@@ -150,26 +151,8 @@ export const environmentalInstrument = {
         en: 'Do not write your name or contact details here; they are requested and stored separately.',
       },
       questions: [
-        {
-          id: 'environmental.B.1',
-          ref: 'B.1',
-          input: 'shortText',
-          tags: ['sensitive'],
-          prompt: {
-            es: 'Su edad, sexo y, si desea indicarlo, su identidad de género.',
-            en: 'Your age, sex and, if you wish to say, your gender identity.',
-          },
-        },
-        {
-          id: 'environmental.B.2',
-          ref: 'B.2',
-          input: 'shortText',
-          tags: ['legal'],
-          prompt: {
-            es: '¿Se identifica como parte de un pueblo indígena o afrodescendiente? ¿Cuál? ¿Qué idioma habla en casa?',
-            en: 'Do you identify as part of an Indigenous or Afro-descendant people? Which one? What language do you speak at home?',
-          },
-        },
+        ...ageSexGenderQuestions('environmental', 'B.1', ['sensitive']),
+        ...indigenousQuestions('environmental', 'B.2', ['legal']),
         {
           id: 'environmental.B.3',
           ref: 'B.3',
@@ -192,6 +175,7 @@ export const environmentalInstrument = {
           id: 'environmental.B.5',
           ref: 'B.5',
           input: 'multi',
+          declinable: false,
           tags: ['legal'],
           prompt: { es: '¿Cumplía alguno de estos roles?', en: 'Did you have any of these roles?' },
           choices: [
@@ -211,7 +195,8 @@ export const environmentalInstrument = {
         {
           id: 'environmental.B.6',
           ref: 'B.6',
-          input: 'longText',
+          input: 'single',
+          choices: YES_WHICH_NO,
           tags: ['sensitive'],
           prompt: {
             es: '¿Tiene alguna discapacidad, enfermedad o condición que deba considerarse?',
@@ -272,7 +257,7 @@ export const environmentalInstrument = {
             es: '¿El lugar está dentro de un área protegida o reserva (por ejemplo, Indio Maíz o Bosawás)?',
             en: 'Is the place inside a protected area or reserve (for example, Indio Maíz or Bosawás)?',
           },
-          choices: YES_NO_UNKNOWN,
+          choices: YES_NO,
         },
         {
           id: 'environmental.C.4',
@@ -346,7 +331,7 @@ export const environmentalInstrument = {
             es: '¿Hay presencia de personas armadas, policía o ejército acompañando la actividad?',
             en: 'Are armed people, police or the army present alongside the activity?',
           },
-          choices: YES_NO_UNKNOWN,
+          choices: YES_NO,
         },
       ],
     },
@@ -386,7 +371,7 @@ export const environmentalInstrument = {
             es: 'Si los tiene, podrá entregarlos de forma segura más adelante.',
             en: 'If you have them, you will be able to hand them over securely later.',
           },
-          choices: YES_NO_UNKNOWN,
+          choices: YES_NO,
         },
       ],
     },
@@ -453,7 +438,7 @@ export const environmentalInstrument = {
             es: 'El Acuerdo de Escazú reconoce el derecho de las comunidades a recibir esta información.',
             en: 'The Escazú Agreement recognizes communities’ right to receive this information.',
           },
-          choices: YES_NO_UNKNOWN,
+          choices: YES_NO,
         },
         {
           id: 'environmental.G.2',
@@ -510,7 +495,7 @@ export const environmentalInstrument = {
             es: '¿Las autoridades tradicionales legítimas fueron reemplazadas o desconocidas por el Estado?',
             en: 'Were the legitimate traditional authorities replaced or disregarded by the State?',
           },
-          choices: YES_NO_UNKNOWN,
+          choices: YES_NO,
         },
       ],
     },
@@ -537,7 +522,7 @@ export const environmentalInstrument = {
             es: '¿Quienes denunciaron sufrieron represalias?',
             en: 'Did those who reported it suffer reprisals?',
           },
-          choices: YES_NO_UNKNOWN,
+          choices: YES_NO,
         },
       ],
     },
@@ -592,7 +577,7 @@ export const environmentalInstrument = {
             es: '¿Estas personas cuentan con medidas de protección de la CIDH o de la Corte IDH?',
             en: 'Do these people have protection measures from the IACHR or the Inter-American Court?',
           },
-          choices: YES_NO_UNKNOWN,
+          choices: YES_NO,
         },
       ],
     },

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: LegalPuente ingestion API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     Contract between the LegalPuente PWA and the organization backend.
     Source of truth for payload shapes: `packages/schema/src/contract.ts` (zod). If this file and the zod schemas
@@ -9,10 +9,11 @@ info:
 
     Requirements beyond the shapes:
     - Never log request bodies.
-    - `statusSecret` is stored only as a slow salted hash (argon2id, or PBKDF2-SHA256 where the runtime has no argon2id) and compared in constant time.
-    - Unknown case code and wrong secret are indistinguishable (both 404). Rate-limit status checks per case code; never store IP addresses.
-    - `clientSubmissionId` is an idempotency key: resubmitting returns the original receipt.
-    - CORS: allow the PWA origin only, methods GET/POST, headers `content-type`, `x-case-secret`. No credentials.
+    - `confirmationNumber` is stored only as its SHA-256 (it carries 80 random bits, so no slow hash is needed); the hash is also the lookup key.
+    - There is no way to read a case back. A confirmation number only authorizes adding information to its case.
+    - Wrong confirmation numbers are rate limited across all clients (the reference server: 100 per hour, then 429 for every check and addition until the hour passes). Never store IP addresses or the numbers tried.
+    - `clientSubmissionId` is an idempotency key: resubmitting returns the original receipt; the same id with a different number or endpoint is a 409.
+    - CORS: allow the PWA origin only, methods POST, header `content-type`. No credentials.
       The reference implementation (`packages/server`) is served on the PWA's own origin, so it needs no CORS.
 servers:
   - url: https://legalpuente.pages.dev
@@ -35,7 +36,7 @@ paths:
         '413': { description: Too large }
   /v1/submissions:
     post:
-      summary: Submit a completed testimony
+      summary: Submit a new case, under the confirmation number made for it on the device
       requestBody:
         required: true
         content:
@@ -53,27 +54,48 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SubmissionReceipt' }
         '400': { description: Fails schema validation }
-  /v1/cases/{caseCode}/status:
-    get:
-      summary: Status of a case, for the person who submitted it
-      parameters:
-        - name: caseCode
-          in: path
-          required: true
-          schema: { type: string, pattern: '^LP-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$' }
-        - name: x-case-secret
-          in: header
-          required: true
-          description: Secret phrase normalized by the PWA (lowercase, no accents, single spaces).
-          schema: { type: string }
+        '409': { description: '`clientSubmissionId` already used with another confirmation number, or for an addition' }
+  /v1/additions/check:
+    post:
+      summary: Does this confirmation number open a case for additions?
+      description: Answers only yes or no. Nothing about the case is returned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfirmationCheck' }
       responses:
-        '200':
-          description: Found and secret matches
+        '204': { description: The number opens a case }
+        '400': { description: Not a confirmation number in canonical form }
+        '404': { description: No case has this number (counts toward the rate limit) }
+        '429': { description: Too many wrong numbers in the last hour, for everyone }
+  /v1/additions:
+    post:
+      summary: Add information to a case already sent
+      description: |
+        Same body as a new case, sealed the same way; `confirmationNumber` is the original case's and authorizes
+        the addition. Stored as a new case linked to the original (`appends_to`). It cannot read, change or delete
+        anything sent before, and gets no confirmation number of its own: the original's keeps working.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Submission' }
+      responses:
+        '201':
+          description: Accepted. The receipt names the addition only.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CaseStatus' }
-        '404': { description: Unknown code or wrong secret }
-        '429': { description: Rate limited }
+              schema: { $ref: '#/components/schemas/SubmissionReceipt' }
+        '200':
+          description: Duplicate `clientSubmissionId` for this same case; original receipt returned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubmissionReceipt' }
+        '400': { description: Fails schema validation }
+        '404': { description: No case has this number (counts toward the rate limit) }
+        '409': { description: '`clientSubmissionId` already used for something else' }
+        '429': { description: Too many wrong numbers in the last hour, for everyone }
   /v1/keys/current:
     get:
       summary: Current organization public keys (informational; the PWA pins its keys at build time)
@@ -117,6 +139,7 @@ components:
             kind: { const: text }
             text: { type: string, maxLength: 100000 }
             dictated: { type: boolean }
+            transcriptPending: { type: boolean, description: 'A voice recording answers this and awaits transcription; `text` may be empty.' }
         - type: object
           required: [kind]
           properties:
@@ -159,6 +182,15 @@ components:
         metadataStripped: { type: boolean }
         description: { type: string }
         fileModifiedAt: { type: string, format: date-time }
+        recording:
+          description: Present when the file is a voice recording made in the app to answer a question.
+          type: object
+          required: [questionId, durationMs, transcription]
+          properties:
+            questionId: { type: string, maxLength: 200 }
+            field: { type: string, maxLength: 200 }
+            durationMs: { type: integer, minimum: 0 }
+            transcription: { enum: [on_device, pending] }
     TestimonyPayload:
       description: |
         Plaintext of `Submission.testimony` after the admin opens it with the testimony key. Never sent or
@@ -166,7 +198,7 @@ components:
       type: object
       required: [instrumentId, instrumentVersion, categoryId, locale, startedAt, consent, answers, urgent, contactChannels, evidence]
       properties:
-        instrumentId: { enum: [general, detention, persecution, displacement, gender, confiscation, environmental, desca] }
+        instrumentId: { enum: [general, detention, persecution, displacement, gender, confiscation, environmental, desca, religion] }
         instrumentVersion: { type: string }
         categoryId: { type: string }
         locale: { enum: [es, en] }
@@ -177,17 +209,20 @@ components:
           description: Question id (e.g. `general.D.1`) → answer. Skipped questions are absent.
           additionalProperties: { $ref: '#/components/schemas/Answer' }
         urgent: { type: boolean }
-        contactChannels: { type: array, items: { enum: [in_app, push, email, signal, whatsapp] } }
-        evidence: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/EvidenceItem' } }
+        contactChannels:
+          type: array
+          description: '`in_app` and `push` are retired (no longer offered); they remain valid only in testimonies sealed before.'
+          items: { enum: [in_app, push, email, signal, whatsapp, sms] }
+        evidence: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/EvidenceItem' } }
     Submission:
       description: |
         Everything the person said is sealed on the phone. Only what the server needs to operate is in the
         clear. Unknown properties must be rejected (`additionalProperties: false`).
       type: object
       additionalProperties: false
-      required: [schemaVersion, clientSubmissionId, submittedAt, testimony, consentSignature, identity, evidenceUploadIds, statusSecret]
+      required: [schemaVersion, clientSubmissionId, submittedAt, testimony, consentSignature, identity, evidenceUploadIds, confirmationNumber]
       properties:
-        schemaVersion: { const: 2 }
+        schemaVersion: { const: 3 }
         clientSubmissionId: { type: string, format: uuid }
         submittedAt: { type: string, format: date-time }
         testimony:
@@ -201,27 +236,28 @@ components:
           allOf:
             - $ref: '#/components/schemas/SealedBox'
         identity:
-          description: Sealed `{ answers, contact: { email?, signal?, whatsapp? } }`, to the **identity** key, or null.
+          description: Sealed `{ answers, contact: { email?, signal?, whatsapp?, sms? } }`, to the **identity** key, or null.
           oneOf:
             - $ref: '#/components/schemas/SealedBox'
             - type: 'null'
         evidenceUploadIds:
           description: Upload ids from `POST /v1/evidence` referenced inside the testimony. Keep these blobs; delete unreferenced uploads after 24 h.
           type: array
-          maxItems: 50
+          maxItems: 200
           items: { type: string }
-        push:
-          type: object
-          required: [endpoint, keys]
-          properties:
-            endpoint: { type: string, format: uri }
-            keys:
-              type: object
-              required: [p256dh, auth]
-              properties:
-                p256dh: { $ref: '#/components/schemas/Base64Url' }
-                auth: { $ref: '#/components/schemas/Base64Url' }
-        statusSecret: { type: string, minLength: 16, maxLength: 200 }
+        confirmationNumber:
+          description: |
+            New case: the number made on the device (16 Crockford base-32 characters from a CSPRNG, 80 bits, in
+            groups of four). Addition: the original case's number. Shown to the person once; stored only as a hash.
+          allOf:
+            - $ref: '#/components/schemas/ConfirmationNumber'
+    ConfirmationNumber: { type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{4}(?:-[0-9A-HJKMNP-TV-Z]{4}){3}$' }
+    ConfirmationCheck:
+      type: object
+      additionalProperties: false
+      required: [confirmationNumber]
+      properties:
+        confirmationNumber: { $ref: '#/components/schemas/ConfirmationNumber' }
     SubmissionReceipt:
       type: object
       required: [caseCode, receivedAt]
@@ -233,21 +269,6 @@ components:
       required: [uploadId]
       properties:
         uploadId: { type: string }
-    CaseStatus:
-      type: object
-      required: [caseCode, status, updatedAt, messages]
-      properties:
-        caseCode: { type: string }
-        status: { enum: [received, in_review, needs_information, accepted, report_in_preparation, report_published, closed] }
-        updatedAt: { type: string, format: date-time }
-        messages:
-          type: array
-          items:
-            type: object
-            required: [at, body]
-            properties:
-              at: { type: string, format: date-time }
-              body: { type: string, description: Never include identifying details. }
     OrgPublicKey:
       type: object
       required: [kid, jwk]

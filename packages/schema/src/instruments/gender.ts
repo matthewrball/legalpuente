@@ -1,9 +1,9 @@
 import type { Instrument } from '../instrument';
-import { COMMON_CONSENT, YES_NO_UNKNOWN } from './common';
+import { COMMON_CONSENT, YES_NO, YES_WHICH_NO, ageSexGenderQuestions, indigenousQuestions } from './common';
 
 export const genderInstrument = {
   id: 'gender',
-  version: '2026-12-03',
+  version: '2026-12-03.2',
   title: {
     es: 'Violencia por razones de género en el contexto de la represión',
     en: 'Gender-based violence in the context of repression',
@@ -114,6 +114,7 @@ export const genderInstrument = {
           id: 'gender.A.relacion',
           ref: 'A.relacion',
           input: 'single',
+          declinable: false,
           prompt: {
             es: '¿Cuál es su relación con los hechos que va a relatar?',
             en: 'What is your relationship to the events you are going to describe?',
@@ -154,26 +155,8 @@ export const genderInstrument = {
         en: 'Do not write your name or contact details here; those are stored separately and confidentially.',
       },
       questions: [
-        {
-          id: 'gender.B.1',
-          ref: 'B.1',
-          input: 'shortText',
-          tags: ['sensitive'],
-          prompt: {
-            es: '¿Cuál es su edad, su sexo y, si desea indicarla, su identidad de género?',
-            en: 'What are your age and sex and, if you wish to say, your gender identity?',
-          },
-        },
-        {
-          id: 'gender.B.2',
-          ref: 'B.2',
-          input: 'shortText',
-          tags: ['legal'],
-          prompt: {
-            es: '¿Se identifica como parte de un pueblo indígena o afrodescendiente? ¿Cuál? ¿Qué idioma habla en casa?',
-            en: 'Do you identify as part of an Indigenous or Afro-descendant people? Which one? What language do you speak at home?',
-          },
-        },
+        ...ageSexGenderQuestions('gender', 'B.1', ['sensitive']),
+        ...indigenousQuestions('gender', 'B.2', ['legal']),
         {
           id: 'gender.B.3',
           ref: 'B.3',
@@ -196,6 +179,7 @@ export const genderInstrument = {
           id: 'gender.B.5',
           ref: 'B.5',
           input: 'multi',
+          declinable: false,
           tags: ['legal'],
           prompt: { es: '¿Cumplía alguno de estos roles?', en: 'Did you have any of these roles?' },
           choices: [
@@ -215,7 +199,8 @@ export const genderInstrument = {
         {
           id: 'gender.B.6',
           ref: 'B.6',
-          input: 'longText',
+          input: 'single',
+          choices: YES_WHICH_NO,
           tags: ['sensitive'],
           prompt: {
             es: '¿Tiene alguna discapacidad, enfermedad o condición que deba considerarse?',
@@ -298,7 +283,7 @@ export const genderInstrument = {
             es: 'Si hubo detención o tortura, existe un formulario específico que también puede completar.',
             en: 'If there was detention or torture, there is a specific form you can also complete.',
           },
-          choices: [...YES_NO_UNKNOWN],
+          choices: [...YES_NO],
         },
         {
           id: 'gender.C.3',

@@ -1,9 +1,9 @@
 import type { Instrument } from '../instrument';
-import { COMMON_CONSENT, YES_NO_UNKNOWN } from './common';
+import { COMMON_CONSENT, YES_NO, YES_WHICH_NO, ageSexGenderQuestions, indigenousQuestions } from './common';
 
 export const displacementInstrument = {
   id: 'displacement',
-  version: '2026-12-03',
+  version: '2026-12-03.2',
   title: {
     es: 'Desplazamiento forzado, exilio, destierro y represión transnacional',
     en: 'Forced displacement, exile, banishment and transnational repression',
@@ -114,6 +114,7 @@ export const displacementInstrument = {
           id: 'displacement.A.relacion',
           ref: 'A.relacion',
           input: 'single',
+          declinable: false,
           prompt: {
             es: '¿Cuál es su relación con los hechos que va a contar?',
             en: 'What is your relationship to the events you are going to describe?',
@@ -150,26 +151,8 @@ export const displacementInstrument = {
         en: 'Do not write your name or contact details here; those are stored separately.',
       },
       questions: [
-        {
-          id: 'displacement.B.1',
-          ref: 'B.1',
-          input: 'shortText',
-          tags: ['sensitive'],
-          prompt: {
-            es: 'Su edad, sexo y, si desea indicarlo, su identidad de género.',
-            en: 'Your age, sex and, if you wish to say, your gender identity.',
-          },
-        },
-        {
-          id: 'displacement.B.2',
-          ref: 'B.2',
-          input: 'shortText',
-          tags: ['legal'],
-          prompt: {
-            es: '¿Se identifica como parte de un pueblo indígena o afrodescendiente? ¿Cuál? ¿Qué idioma habla en casa?',
-            en: 'Do you identify as part of an Indigenous or Afro-descendant people? Which one? What language do you speak at home?',
-          },
-        },
+        ...ageSexGenderQuestions('displacement', 'B.1', ['sensitive']),
+        ...indigenousQuestions('displacement', 'B.2', ['legal']),
         {
           id: 'displacement.B.3',
           ref: 'B.3',
@@ -192,6 +175,7 @@ export const displacementInstrument = {
           id: 'displacement.B.5',
           ref: 'B.5',
           input: 'multi',
+          declinable: false,
           tags: ['legal'],
           prompt: { es: '¿Cumplía alguno de estos roles?', en: 'Did you have any of these roles?' },
           choices: [
@@ -210,7 +194,8 @@ export const displacementInstrument = {
         {
           id: 'displacement.B.6',
           ref: 'B.6',
-          input: 'longText',
+          input: 'single',
+          choices: YES_WHICH_NO,
           tags: ['sensitive'],
           prompt: {
             es: '¿Tiene alguna discapacidad, enfermedad o condición que deba considerarse?',
@@ -410,7 +395,7 @@ export const displacementInstrument = {
             es: '¿Le han impedido ingresar a Nicaragua o le advirtieron que no podría regresar?',
             en: 'Have you been prevented from entering Nicaragua, or warned that you could not return?',
           },
-          choices: [...YES_NO_UNKNOWN],
+          choices: [...YES_NO],
         },
         {
           id: 'displacement.F.4',
@@ -425,7 +410,6 @@ export const displacementInstrument = {
             { value: 'yes', label: { es: 'Sí', en: 'Yes' } },
             { value: 'no', label: { es: 'No (apatridia de hecho)', en: 'No (de facto statelessness)' } },
             { value: 'pending', label: { es: 'En trámite', en: 'In process' } },
-            { value: 'unknown', label: { es: 'No sabe', en: "Don't know" } },
           ],
         },
       ],
@@ -550,7 +534,7 @@ export const displacementInstrument = {
             es: '¿Tiene documentos que acrediten la propiedad?',
             en: 'Do you have documents that prove ownership?',
           },
-          choices: [...YES_NO_UNKNOWN],
+          choices: [...YES_NO],
         },
       ],
     },

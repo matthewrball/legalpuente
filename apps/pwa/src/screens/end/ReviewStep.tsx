@@ -4,6 +4,7 @@ import { instrumentFor, type Draft } from '../../draft';
 import { useApp, useStrings } from '../../store';
 import { Actions, ScreenHead } from '../../ui/Frame';
 import { Icon } from '@legalpuente/ui/Icon';
+import { setReturnToReview } from '../flow/reviewReturn';
 import { CHANNEL_LABELS } from './common';
 import './end.css';
 
@@ -24,6 +25,7 @@ const S = {
     signedBy: (name: string) => `Firmado por ${name}`,
     unsigned: 'Falta firmar',
     contact: 'Noticias',
+    noChannels: 'No pidió noticias',
     evidence: 'Pruebas',
     evidenceCount: (n: number) => (n === 0 ? 'Ninguna' : n === 1 ? '1 archivo' : `${n} archivos`),
     urgent: 'Urgencia',
@@ -49,6 +51,7 @@ const S = {
     signedBy: (name: string) => `Signed by ${name}`,
     unsigned: 'Needs your signature',
     contact: 'Updates',
+    noChannels: 'No updates requested',
     evidence: 'Evidence',
     evidenceCount: (n: number) => (n === 0 ? 'None' : n === 1 ? '1 file' : `${n} files`),
     urgent: 'Urgency',
@@ -94,6 +97,12 @@ export function ReviewStep() {
   const tallies = useMemo(() => (draft ? tally(draft) : []), [draft]);
   if (!draft) return null;
 
+  // Jumping to a part to change it keeps a "Volver a la revisión" button on every screen until back here.
+  const edit = (key: string) => {
+    setReturnToReview(true);
+    goTo(key);
+  };
+
   const details = [
     {
       key: 'consent',
@@ -101,7 +110,11 @@ export function ReviewStep() {
       value: draft.consentSignature?.signedAt ? s.signedBy(draft.consentSignature.name) : s.unsigned,
     },
     { key: 'identity', label: s.identity, value: draft.shareIdentity ? s.shared : s.anonymous },
-    { key: 'contact', label: s.contact, value: draft.contactChannels.map((c) => channels[c]).join(' · ') },
+    {
+      key: 'contact',
+      label: s.contact,
+      value: draft.contactChannels.length > 0 ? draft.contactChannels.map((c) => channels[c]).join(' · ') : s.noChannels,
+    },
     { key: 'evidence', label: s.evidence, value: s.evidenceCount(draft.evidence.length) },
     {
       key: 'urgent',
@@ -121,7 +134,7 @@ export function ReviewStep() {
           <ul className="end-rows-list">
             {tallies.map((t) => (
               <li key={t.section.id}>
-                <button type="button" className="end-review-row" onClick={() => goTo(`section:${t.section.id}`)}>
+                <button type="button" className="end-review-row" onClick={() => edit(`section:${t.section.id}`)}>
                   <span className="end-letter carbon" aria-hidden="true">
                     {t.section.id}
                   </span>
@@ -156,7 +169,7 @@ export function ReviewStep() {
           <ul className="end-rows-list">
             {details.map((d) => (
               <li key={d.key}>
-                <button type="button" className="end-review-row" onClick={() => goTo(d.key)}>
+                <button type="button" className="end-review-row" onClick={() => edit(d.key)}>
                   <span className="end-review-main">
                     <span className="caps ink-2">{d.label}</span>
                     <span className="end-review-value">{d.value}</span>

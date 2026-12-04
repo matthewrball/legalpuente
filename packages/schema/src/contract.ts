@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { LOCALES } from './i18n';
 import { INSTRUMENT_IDS } from './instrument';
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 const base64url = z.string().regex(/^[A-Za-z0-9_-]*$/);
 const sha256Hex = z.string().regex(/^[0-9a-f]{64}$/);
@@ -19,6 +19,8 @@ export const AnswerSchema = z.discriminatedUnion('kind', [
     text: z.string().max(100_000),
     /** Produced by on-device dictation (the person may have edited it). */
     dictated: z.boolean().optional(),
+    /** A voice recording answers this question and still awaits transcription; `text` may be ''. */
+    transcriptPending: z.boolean().optional(),
   }),
   z.object({
     kind: z.literal('date'),
@@ -74,6 +76,7 @@ export const IdentityPayloadSchema = z.object({
       email: z.string().max(320).optional(),
       signal: z.string().max(100).optional(),
       whatsapp: z.string().max(100).optional(),
+      sms: z.string().max(100).optional(),
     })
     .default({}),
 });
@@ -116,16 +119,29 @@ export const EvidenceItemSchema = z.object({
   description: z.string().max(5_000).optional(),
   /** File's own last-modified time as reported by the device. */
   fileModifiedAt: z.iso.datetime().optional(),
+  /** Present when the file is a voice recording made in the app to answer a question. */
+  recording: z
+    .object({
+      questionId: z.string().max(200),
+      /** Sub-field of the answer (e.g. a table column) the recording speaks to. */
+      field: z.string().max(200).optional(),
+      durationMs: z.number().int().nonnegative(),
+      /** Transcribed on the device, or waiting for transcription on a staff computer. */
+      transcription: z.enum(['on_device', 'pending']),
+    })
+    .optional(),
 });
 export type EvidenceItem = z.infer<typeof EvidenceItemSchema>;
 
-export const CONTACT_CHANNELS = ['in_app', 'push', 'email', 'signal', 'whatsapp'] as const;
+/**
+ * `in_app` (check status with code + phrase) and `push` were retired with the in-app status check; the PWA no
+ * longer offers them, and they stay in the enum only so testimonies sealed before still open.
+ */
+export const CONTACT_CHANNELS = ['in_app', 'push', 'email', 'signal', 'whatsapp', 'sms'] as const;
 export type ContactChannel = (typeof CONTACT_CHANNELS)[number];
 
-export const PushSubscriptionSchema = z.object({
-  endpoint: z.url(),
-  keys: z.object({ p256dh: base64url, auth: base64url }),
-});
+/** Evidence files per submission. Each dictated answer adds an audio file, hence the headroom. */
+export const MAX_EVIDENCE_ITEMS = 200;
 
 /**
  * Plaintext of `Submission.testimony` once opened with the organization's testimony key: everything the person
@@ -144,15 +160,24 @@ export const TestimonyPayloadSchema = z.object({
   answers: z.record(z.string(), AnswerSchema),
   /** The person said their life or safety is in danger right now. Admin sorts by this after decrypting. */
   urgent: z.boolean(),
-  /** How the person wants to hear back. Handles for email/Signal/WhatsApp live inside `identity`. */
+  /** How the person wants to hear back. Handles for email/Signal/WhatsApp/SMS live inside `identity`. */
   contactChannels: z.array(z.enum(CONTACT_CHANNELS)),
-  evidence: z.array(EvidenceItemSchema).max(50),
+  evidence: z.array(EvidenceItemSchema).max(MAX_EVIDENCE_ITEMS),
 });
 export type TestimonyPayload = z.infer<typeof TestimonyPayloadSchema>;
 
 /**
- * What the API receives. Only what the server needs to operate is in the clear: an idempotency key, upload
- * ids to link sealed evidence blobs, an optional push endpoint, and the status secret (stored as a slow hash).
+ * Confirmation number: 16 Crockford base-32 characters (80 bits) in groups of four, made on the device with a
+ * CSPRNG. It is the only thing that authorizes adding information to a case later, so it is shown once after
+ * sending and the API stores only its SHA-256 (80 random bits need no slow hash).
+ */
+export const CONFIRMATION_NUMBER = /^[0-9A-HJKMNP-TV-Z]{4}(?:-[0-9A-HJKMNP-TV-Z]{4}){3}$/;
+const confirmationNumber = z.string().regex(CONFIRMATION_NUMBER);
+
+/**
+ * What the API receives, at POST /v1/submissions (a new case) or POST /v1/additions (information added to a case
+ * already sent). Only what the server needs to operate is in the clear: an idempotency key, upload ids to link
+ * sealed evidence blobs, and the confirmation number (hashed before storage).
  * `.strict()`: any extra plaintext field is rejected, so a client bug cannot leak testimony unnoticed.
  */
 export const SubmissionSchema = z
@@ -168,16 +193,19 @@ export const SubmissionSchema = z
     /** Sealed IdentityPayload, to the identity key, or null when the person left no further details. */
     identity: SealedBoxSchema.nullable(),
     /** Upload ids of the sealed evidence files referenced inside the testimony. */
-    evidenceUploadIds: z.array(z.string().min(1)).max(50),
-    push: PushSubscriptionSchema.optional(),
+    evidenceUploadIds: z.array(z.string().min(1)).max(MAX_EVIDENCE_ITEMS),
     /**
-     * Secret phrase chosen on the device, sent once over TLS. The API must store only a slow salted hash
-     * (argon2id, or PBKDF2-SHA256 where unavailable) and compare in constant time on status checks.
+     * New case: the number made on the device for it. Addition: the number of the case it adds to, which
+     * authorizes the addition. Sent over TLS; the API keeps only a hash.
      */
-    statusSecret: z.string().min(16).max(200),
+    confirmationNumber,
   })
   .strict();
 export type Submission = z.infer<typeof SubmissionSchema>;
+
+/** Body of POST /v1/additions/check: does this number open a case for additions? Nothing else is revealed. */
+export const ConfirmationCheckSchema = z.object({ confirmationNumber }).strict();
+export type ConfirmationCheck = z.infer<typeof ConfirmationCheckSchema>;
 
 export const SubmissionReceiptSchema = z.object({
   caseCode: z.string().regex(/^LP-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/),
@@ -197,15 +225,6 @@ export const CASE_STATUSES = [
   'closed',
 ] as const;
 export type CaseStatusValue = (typeof CASE_STATUSES)[number];
-
-export const CaseStatusSchema = z.object({
-  caseCode: z.string(),
-  status: z.enum(CASE_STATUSES),
-  updatedAt: z.iso.datetime(),
-  /** Messages from the organization to the person. Never include identifying details. */
-  messages: z.array(z.object({ at: z.iso.datetime(), body: z.string() })),
-});
-export type CaseStatus = z.infer<typeof CaseStatusSchema>;
 
 /** One organization public key. */
 export const OrgPublicKeySchema = z.object({

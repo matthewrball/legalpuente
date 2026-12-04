@@ -25,10 +25,17 @@
   display: none;
 }
 
-/* ---------- Long text ---------- */
-.qi-long {
+/* ---------- Text ---------- */
+/* Every text field grows with its content (see GrowText), so a long answer is read in full on the page. */
+.qi .qi-grow {
   resize: none;
   overflow: hidden;
+  line-height: 1.45;
+  min-height: 48px;
+}
+.qi .qi-long {
+  line-height: 26px;
+  min-height: 182px;
 }
 
 /* ---------- Number ---------- */
@@ -50,8 +57,68 @@
 }
 
 /* ---------- Date ---------- */
-.qi-date-exact {
-  max-width: 14rem;
+/* Reads as a date picker before it is tapped: calendar icon, "Elegir fecha", chevron. The native date input
+   lies invisibly on top, so a tap opens the phone's own picker. */
+.qi-datepick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 20rem;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+  background: var(--coupon);
+  color: var(--ink);
+  font-size: 1rem;
+}
+.qi-datepick > .icon:first-child {
+  color: var(--carbon);
+}
+.qi-datepick > .icon-sm {
+  margin-left: auto;
+  transform: rotate(90deg);
+  color: var(--ink-2);
+}
+.qi-datepick-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.qi-datepick[data-empty] .qi-datepick-text {
+  color: var(--ink-2);
+}
+.qi-datepick-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+  /* Safari gives date inputs an intrinsic width; keep it inside the card. */
+  appearance: none;
+}
+.qi-datepick:has(.qi-datepick-input:focus-visible) {
+  outline: 2px solid var(--carbon);
+  outline-offset: 1px;
+  border-color: var(--carbon);
+}
+.qi-datepick[data-invalid] {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+@media (hover: hover) {
+  .qi-datepick:hover {
+    background: var(--coupon-hover);
+  }
 }
 .qi-check {
   display: flex;
@@ -84,6 +151,9 @@
 .qi-specify {
   animation: qi-reveal 220ms var(--ease-out);
 }
+.qi-specify .label {
+  margin-bottom: 4px;
+}
 .qi-clear {
   margin-top: 10px;
 }
@@ -95,46 +165,101 @@
 }
 
 /* ---------- Dictation ---------- */
-.qi-dictate {
-  margin-top: 10px;
-}
-.qi-dictate-row {
+.dict-row {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  align-items: flex-start;
+  gap: 6px;
 }
-.qi-dictate-row .btn {
-  flex: none;
-  min-width: 7.5rem;
-}
-.qi-dictate-row .btn[aria-disabled='true'] {
-  opacity: 0.6;
-  cursor: progress;
-}
-.qi-dictate-side {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.dict-row > .field {
+  flex: 1;
   min-width: 0;
 }
-.qi-dictate-side small {
-  font-size: 0.8125rem;
-  line-height: 1.3;
-  color: var(--ink-2);
-}
-.qi-rec {
+.dict-mic {
+  width: 48px;
+  height: 48px;
+  flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 0.9375rem;
+  justify-content: center;
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+  background: var(--coupon);
+  color: var(--carbon);
+  transition: background-color 120ms var(--ease-out);
+}
+.dict-mic:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+@media (hover: hover) {
+  .dict-mic:not(:disabled):hover {
+    background: var(--carbon-tint);
+  }
+}
+.dict-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin-top: 10px;
+}
+.dict-bar .btn {
+  min-width: 7.5rem;
+}
+.dict-checking {
+  margin-top: 6px;
+}
+
+.dict-preflight,
+.dict-panel {
+  margin-top: 10px;
+  padding: 12px 14px 14px;
+  border-radius: var(--r-sm);
+  background: var(--carbon-tint);
+  border: 1px solid #d9cfee;
+  animation: qi-reveal 220ms var(--ease-out);
+}
+.dict-preflight-title {
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+.dict-preflight .help + .help,
+.dict-preflight .help + .qi-check,
+.dict-preflight .qi-check + .help {
+  margin-top: 8px;
+}
+.dict-strong {
+  color: var(--ink);
   font-weight: 600;
+}
+
+.dict-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font-size: 1rem;
+  font-weight: 650;
   color: var(--ink);
 }
-.qi-rec-dot {
+.dict-status-label {
+  min-width: 0;
+}
+.dict-clock {
+  margin-left: auto;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--carbon);
+  letter-spacing: 0.01em;
+}
+.dict-dot {
   width: 10px;
   height: 10px;
+  flex: none;
   border-radius: 50%;
-  background: var(--carbon);
+  background: var(--signal);
   animation: qi-pulse 1.2s ease-in-out infinite;
 }
 @keyframes qi-pulse {
@@ -143,74 +268,156 @@
     transform: scale(0.8);
   }
 }
-
-.qi-progress {
-  margin-top: 12px;
-}
-.qi-progress-label {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 0.9375rem;
-  color: var(--ink);
-  margin-bottom: 6px;
-}
-.qi-progress progress {
+.dict-progress {
   display: block;
   width: 100%;
   height: 6px;
+  margin-top: 10px;
   border: 0;
   border-radius: 3px;
   background: var(--rule);
   overflow: hidden;
   appearance: none;
 }
-.qi-progress progress::-webkit-progress-bar {
+.dict-progress::-webkit-progress-bar {
   background: var(--rule);
 }
-.qi-progress progress::-webkit-progress-value {
+.dict-progress::-webkit-progress-value {
   background: var(--carbon);
   transition: width 200ms var(--ease-out);
 }
-.qi-progress progress::-moz-progress-bar {
+.dict-progress::-moz-progress-bar {
   background: var(--carbon);
 }
 
-.qi-confirm {
-  margin-top: 12px;
-  padding: 12px 14px 14px;
+/* Live transcript of the take: scrolls with the speech, up to a third of the screen. */
+.dict-live {
+  margin-top: 10px;
+  max-height: min(14rem, 36dvh);
+  min-height: 4.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--coupon);
   border: 1px solid var(--rule);
-  border-radius: var(--r-sm);
-  background: var(--carbon-tint);
-  animation: qi-reveal 220ms var(--ease-out);
-}
-.qi-confirm-title {
-  font-weight: 700;
   font-size: 1rem;
+  line-height: 1.5;
   color: var(--ink);
-  margin-bottom: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--perf) transparent;
 }
-.qi-confirm .help + .help {
-  margin-top: 6px;
+.dict-live p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
-.qi-confirm-actions {
+.dict-interim {
+  color: var(--ink-2);
+}
+.dict-live-empty {
+  color: var(--ink-2);
+}
+
+.dict-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
 }
-.qi-confirm-actions .btn-quiet {
+.dict-actions .btn-quiet {
   background: var(--coupon);
 }
-
-.qi-dictate-error {
+.dict-discard {
+  margin-left: auto;
+}
+.dict-keep {
+  margin-top: 8px;
+  font-size: 0.875rem;
+}
+.dict-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.dict-note .icon,
+.dict-error .icon {
+  margin-top: 3px;
+  flex: none;
+}
+.dict-error {
   display: flex;
   align-items: flex-start;
   gap: 8px;
   margin-top: 10px;
 }
-.qi-dictate-error .icon {
-  margin-top: 3px;
+.dict-confirm {
+  margin-top: 12px;
+  padding: 10px 12px 12px;
+  border-radius: 6px;
+  background: var(--coupon);
+  border: 1px solid var(--control-line);
+  font-size: 0.9375rem;
+  color: var(--ink);
+}
+.dict-confirm .dict-actions {
+  margin-top: 10px;
+}
+
+.dict-after {
+  margin-top: 10px;
+}
+.dict-after .dict-actions {
+  margin-top: 8px;
+}
+
+.dict-recs {
+  margin-top: 14px;
+}
+.dict-recs ul {
+  list-style: none;
+  padding: 0;
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dict-rec {
+  padding: 10px 12px 12px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--rule);
+}
+.dict-rec-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.dict-rec-head .icon {
+  color: var(--carbon);
+}
+.dict-rec-head .num {
+  margin-left: auto;
+  font-weight: 600;
+}
+.dict-rec-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 6px;
+}
+.dict-rec .dict-actions {
+  margin-top: 8px;
+}
+.dict-audio {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
 }
 
 /* ---------- Table ---------- */
@@ -237,6 +444,17 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.qi-row-title:focus {
+  outline: none;
+}
+.qi-row-title:focus-visible {
+  outline: 2px solid var(--carbon);
+  outline-offset: 2px;
+}
+.qi-row,
+.qi-cell {
+  min-width: 0;
+}
 .qi-icon-btn {
   width: 44px;
   height: 44px;
@@ -257,13 +475,38 @@
 .qi-cell + .qi-cell {
   margin-top: 10px;
 }
+/* Reads as a dropdown: tinted face, divider and a drawn chevron, unlike the white text fields. */
+.qi-select-wrap {
+  position: relative;
+}
 .qi-select {
   appearance: none;
-  padding-right: 40px;
-  background: var(--coupon)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234a557c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")
-    no-repeat right 12px center / 20px;
+  padding-right: 52px;
+  background: var(--coupon-hover);
+  font-weight: 550;
   text-overflow: ellipsis;
+  cursor: pointer;
+}
+.qi-select-chevron {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  width: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-left: 1px solid var(--rule);
+  color: var(--ink);
+  pointer-events: none;
+}
+.qi-select-chevron .icon {
+  transform: rotate(90deg);
+}
+@media (hover: hover) {
+  .qi-select:hover {
+    background: var(--stub);
+  }
 }
 .qi-add {
   margin-top: 10px;
@@ -271,9 +514,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .qi-rec-dot,
+  .dict-dot,
   .qi-specify,
-  .qi-confirm,
+  .dict-preflight,
+  .dict-panel,
   .qi-row {
     animation: none;
   }

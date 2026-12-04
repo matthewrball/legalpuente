@@ -333,28 +333,10 @@
   overflow-wrap: anywhere;
 }
 
-/* ---------- Secret phrase ---------- */
-.end-words {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 18px;
-  margin: 10px 0 14px;
-}
-.end-words li {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-}
-.end-word-n {
-  font-size: 0.8125rem;
-  font-weight: 650;
-  color: var(--ink-2);
-}
-.end-word {
-  font-size: 1.625rem;
-  line-height: 1.2;
-  font-weight: 700;
-  letter-spacing: -0.005em;
+/* ---------- Send ---------- */
+.end-points {
+  margin-top: 0;
+  gap: 12px;
 }
 .end-confirm {
   margin-top: 14px;
@@ -412,13 +394,6 @@
   justify-content: space-between;
   gap: 12px;
 }
-.end-receipt-val {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  margin-top: 6px;
-}
 .end-code {
   font-size: 2.125rem;
   line-height: 1.1;
@@ -427,11 +402,23 @@
   font-stretch: 92%;
   overflow-wrap: anywhere;
 }
-.end-phrase {
-  font-size: 1.375rem;
-  line-height: 1.3;
-  font-weight: 650;
-  overflow-wrap: anywhere;
+/* Confirmation number: breaks only after a dash, so groups of four never split. */
+.end-number {
+  margin-top: 8px;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.end-save {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 14px;
+}
+.end-assure-strong {
+  color: var(--ink);
+  font-weight: 600;
 }
 .end-status {
   display: flex;
@@ -442,11 +429,8 @@
   font-weight: 600;
   line-height: 1.3;
 }
-.end-status-lg {
-  padding: 10px 0 4px;
-  font-size: 1.25rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+.end-status-date {
+  margin-left: auto;
 }
 .end-dot {
   flex: none;
@@ -455,22 +439,12 @@
   border-radius: 50%;
   border: 2px solid var(--carbon);
 }
-.end-instr {
-  padding: 16px var(--pad) 0;
-  font-size: 1rem;
-  line-height: 1.45;
-  text-wrap: pretty;
-  max-width: 65ch;
-}
-.end-instr strong {
-  font-weight: 700;
-}
 .end-receipt-demo {
   display: flex;
   padding: 14px var(--pad) 0;
 }
 
-/* ---------- Status ---------- */
+/* ---------- Add to a case ---------- */
 .end-code-input {
   font-stretch: 92%;
   letter-spacing: 0.04em;
@@ -479,29 +453,68 @@
 .end-code-input::placeholder {
   text-transform: none;
 }
-.end-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 20px;
-  margin-top: 12px;
-}
-.end-facts > div {
-  display: flex;
-  gap: 6px;
-}
-.end-facts dd {
-  margin: 0;
-}
-.end-messages {
+.end-scope {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  margin-top: 10px;
+  gap: 18px;
 }
-.end-messages p {
-  margin-top: 2px;
-  font-size: 1rem;
-  line-height: 1.45;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.end-scope .points {
+  margin-top: 8px;
+}
+.end-scope h2 {
+  font-size: 1.0625rem;
+  line-height: 1.3;
+}
+.end-valid {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.end-valid .end-status {
+  padding: 0;
+}
+.end-valid .icon {
+  color: var(--carbon);
+}
+.end-number-sm {
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  font-stretch: 92%;
+}
+.end-pick-head {
+  padding-top: 28px;
+}
+.end-pick-head h2 {
+  scroll-margin-top: 76px;
+}
+/* `.end ul` zeroes list padding; the complaint picks keep Home's gutters. */
+.end .picks {
+  padding-left: var(--pad);
+  padding-right: var(--pad);
+}
+
+/* Print or save as PDF: only the confirmation number, its label and the date. */
+@media print {
+  html,
+  body,
+  .app {
+    background: #fff !important;
+  }
+  body * {
+    visibility: hidden;
+  }
+  .end-print,
+  .end-print * {
+    visibility: visible;
+    color: #000 !important;
+  }
+  .end-print {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    padding: 24px;
+  }
 }

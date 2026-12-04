@@ -10,7 +10,7 @@ flowchart TB
   end
   subgraph API["Backend team (services/api)"]
     B1["1. Ingestion API per openapi.yaml"] --> B2["2. Storage: Postgres + object store<br/>for sealed evidence"]
-    B2 --> B3["3. Status + messages endpoint"]
+    B2 --> B3["3. Confirmation numbers +<br/>additions to a sent case"]
   end
   subgraph ADMIN["Admin + brain (apps/admin, services/brain)"]
     A1["1. Review queue, decrypt identity,<br/>staff-only fields, approve"] --> A2["2. Library ingestion + cited Q&A"]
@@ -18,7 +18,6 @@ flowchart TB
   end
   B1 --> P3
   B3 --> A1
-  A1 -->|status + messages| P3
 ```
 
 ## Hackathon (Thu Dec 3 – Fri Dec 4)
@@ -29,11 +28,13 @@ flowchart TB
 | Thu, second block | Walk all 7 instruments. Fix wording, branching and the layout of long tables. Test dictation on a real Android phone and an iPhone. | Evidence upload, argon2id secret hash, `GET /v1/cases/{code}/status`. | Review queue: list, view, decrypt the identity sheet in the browser, status transitions, staff fields. |
 | Thu, night | Point the PWA at the deployed API. Test offline, PIN lock and quick exit. | Deploy. Smoke test from the PWA. | Ingest, chunk with page refs, embed, and answer questions with citations. |
 | Fri, morning | Polish, accessibility pass, demo script with a fictional case. | Messages to submitters, rate limits, audit log. | Agents: chronology → evidence matrix → legal categories → gaps → draft file labeled "borrador para revisión de abogado". |
-| Fri, demo | Phone: submit a fictional case. | Live. | Approve it, generate the draft file, send a status update. The phone shows the update. |
+| Fri, demo | Phone: submit a fictional case, then add information to it with its confirmation number. | Live. | Approve it, generate the draft file, see the addition linked to the case. |
 
-**Status, Thu evening:** the ingestion API (`packages/server`, Pages Functions + D1) is live on the PWA's origin; the PWA submits to it in test phase. The staff portal (`apps/admin`) covers the review queue, case view, staff fields, decisions, messages, identity reveal, evidence, related-case finder and grouping, and a draft case file with optional local-model drafting. Evidence storage (R2) and Cloudflare Access for the portal are configured. The organization brain searches the 324-file public library locally and grounds library answers and draft case files in cited passages ([brain.md](brain.md)). Still open: Web Push delivery. Operations: [admin.md](admin.md).
+**Status, Thu evening:** the ingestion API (`packages/server`, Pages Functions + D1) is live on the PWA's origin; the PWA submits to it in test phase. The staff portal (`apps/admin`) covers the review queue, case view, staff fields, decisions, identity reveal, evidence, related-case finder and grouping, and a draft case file with optional local-model drafting. Evidence storage (R2) and Cloudflare Access for the portal are configured. The organization brain searches the 324-file public library locally and grounds library answers and draft case files in cited passages ([brain.md](brain.md)). Operations: [admin.md](admin.md).
 
-The demo flow follows the brief. A person submits a fictional complaint on the phone. Staff approve it in admin. A source-grounded question returns citations. The system builds a timeline and an evidence matrix, with at least one explicit evidence gap. It exports a preliminary case file. The person checks the status on the phone.
+**Change for the demo (Dec 3):** the in-app status check, its secret phrase, push notifications and staff messages to the person are gone. After sending, the person gets a confirmation number, shown once; with it they can add information to their case (never read, change or delete it). Staff see additions linked to the original case. To ask about their case, the person writes to the team.
+
+The demo flow follows the brief. A person submits a fictional complaint on the phone. Staff approve it in admin. A source-grounded question returns citations. The system builds a timeline and an evidence matrix, with at least one explicit evidence gap. It exports a preliminary case file. The person adds information to the case with the confirmation number, and staff see it linked.
 
 ## After the hackathon
 

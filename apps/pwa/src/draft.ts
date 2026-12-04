@@ -11,7 +11,8 @@ import {
   type Question,
   type Section,
 } from '@legalpuente/schema';
-import type { DraftEvidence } from './evidence';
+import type { DraftEvidence, OpenRecording } from './evidence';
+import { newConfirmationNumber } from './secret';
 
 /** An unfinished testimony. Persisted encrypted in the vault; never sent until the person submits. */
 export interface Draft {
@@ -33,11 +34,24 @@ export interface Draft {
   identity: IdentityPayload;
   contactChannels: ContactChannel[];
   evidence: DraftEvidence[];
+  /**
+   * Voice recordings still being made, or cut short by a crash or reload. Their audio is in the vault in chunks;
+   * the flow turns each one into an evidence file (see dictation/recovery.ts). Absent in older drafts.
+   */
+  recordings?: OpenRecording[];
   /** Key of the step the person is on (see stepKey). */
   at: string;
+  /**
+   * New case: the confirmation number made on this device when the draft started, kept in the encrypted draft so
+   * a retried send reuses it, and shown after sending. Addition: the number of the case it adds to.
+   */
+  confirmationNumber: string;
+  /** True when this draft adds information to a case already sent. */
+  addition?: true;
 }
 
-export function newDraft(categoryId: string, locale: Locale): Draft {
+/** `addTo`: confirmation number of a case already sent, when the person is adding information to it. */
+export function newDraft(categoryId: string, locale: Locale, addTo?: string): Draft {
   return {
     id: crypto.randomUUID(),
     categoryId,
@@ -50,9 +64,11 @@ export function newDraft(categoryId: string, locale: Locale): Draft {
     declinedSections: [],
     shareIdentity: null,
     identity: { answers: {}, contact: {} },
-    contactChannels: ['in_app'],
+    contactChannels: [],
     evidence: [],
     at: 'intro',
+    confirmationNumber: addTo ?? newConfirmationNumber(),
+    ...(addTo ? { addition: true as const } : {}),
   };
 }
 

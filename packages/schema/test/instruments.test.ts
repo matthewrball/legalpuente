@@ -106,6 +106,22 @@ describe('instruments', () => {
     }
   });
 
+  it('never offers «No sabe» or «No recuerda»: «Prefiero no responder» is the only opt-out', () => {
+    const found: string[] = [];
+    const check = (owner: string, choices: readonly { value: string; label: Localized }[]) => {
+      for (const c of choices) {
+        if (/^(unknown|dont_know|dont_remember)$/.test(c.value) || /^no (sabe|sé|recuerd)/i.test(c.label.es)) {
+          found.push(`${owner}: ${c.value}`);
+        }
+      }
+    };
+    for (const q of [...IDENTITY_SHEET, ...instruments.flatMap((i) => i.sections.flatMap((s) => s.questions))]) {
+      if (q.input === 'single' || q.input === 'multi') check(q.id, q.choices);
+      if (q.input === 'table') for (const col of q.columns) if (col.choices) check(`${q.id}/${col.id}`, col.choices);
+    }
+    expect(found).toEqual([]);
+  });
+
   it('asks for internal-use and evidence consent in every instrument, since the PWA gates on both', () => {
     for (const instrument of instruments) {
       const ids = instrument.consent.map((c) => c.id);

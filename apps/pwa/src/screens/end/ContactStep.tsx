@@ -1,42 +1,43 @@
-import { CONTACT_CHANNELS, type ContactChannel, type IdentityPayload } from '@legalpuente/schema';
+import type { ContactChannel, IdentityPayload } from '@legalpuente/schema';
 import { useId, useState } from 'react';
 import { useApp, useStrings } from '../../store';
 import { Actions, ScreenHead } from '../../ui/Frame';
 import { Icon } from '@legalpuente/ui/Icon';
-import { CHANNEL_LABELS, pushAvailable } from './common';
+import { CHANNEL_LABELS } from './common';
 import './end.css';
 
-type Handle = keyof IdentityPayload['contact'];
-const HANDLES: readonly Handle[] = ['email', 'signal', 'whatsapp'];
+type Handle = keyof IdentityPayload['contact'] & ContactChannel;
+/** Ways to hear back that the PWA offers. Each needs a handle, kept in the encrypted identity sheet. */
+const OFFERED: readonly Handle[] = ['signal', 'whatsapp', 'sms', 'email'];
 
 const S = {
   es: {
     title: '¿Cómo quiere saber de su caso?',
-    lede: 'Elija una o varias formas. Siempre podrá consultar aquí.',
+    lede: 'Elija una o varias formas, o ninguna. Le escribiremos solo por los medios que marque.',
     legend: 'Formas de recibir noticias',
-    always: 'Siempre disponible',
-    pushHelp: 'Un aviso cuando haya novedades.',
     fields: {
       email: { label: 'Su correo', placeholder: 'nombre@correo.com', missing: 'Escriba su correo o desmarque esta opción.' },
       signal: { label: 'Su número o usuario de Signal', placeholder: '+505 …', missing: 'Escriba su número o usuario de Signal, o desmarque esta opción.' },
       whatsapp: { label: 'Su número de WhatsApp', placeholder: '+505 …', missing: 'Escriba su número de WhatsApp o desmarque esta opción.' },
-    },
+      sms: { label: 'Su número para mensajes de texto', placeholder: '+505 …', missing: 'Escriba su número o desmarque esta opción.' },
+    } satisfies Record<Handle, { label: string; placeholder: string; missing: string }>,
+    smsHelp: 'Los mensajes de texto no van cifrados. Úselo solo si el teléfono no está vigilado.',
     encrypted: 'Su correo y sus números se cifran en este teléfono. Solo el equipo autorizado puede verlos.',
-    noDetails: 'Los avisos y mensajes nunca incluyen detalles de su caso.',
+    noDetails: 'Los mensajes nunca incluyen detalles de su caso.',
   },
   en: {
     title: 'How would you like to hear about your case?',
-    lede: 'Choose one or more. You can always check here.',
+    lede: 'Choose one or more ways, or none. We will only write to you through the ones you tick.',
     legend: 'Ways to hear back',
-    always: 'Always available',
-    pushHelp: 'A notification when there is news.',
     fields: {
       email: { label: 'Your email', placeholder: 'name@email.com', missing: 'Enter your email or untick this option.' },
       signal: { label: 'Your Signal number or username', placeholder: '+505 …', missing: 'Enter your Signal number or username, or untick this option.' },
       whatsapp: { label: 'Your WhatsApp number', placeholder: '+505 …', missing: 'Enter your WhatsApp number or untick this option.' },
-    },
+      sms: { label: 'Your number for text messages', placeholder: '+505 …', missing: 'Enter your number or untick this option.' },
+    } satisfies Record<Handle, { label: string; placeholder: string; missing: string }>,
+    smsHelp: 'Text messages are not encrypted. Use this only if the phone is not monitored.',
     encrypted: 'Your email and numbers are encrypted on this phone. Only the authorized team can see them.',
-    noDetails: 'Notifications and messages never include details of your case.',
+    noDetails: 'Messages never include details of your case.',
   },
 };
 
@@ -50,21 +51,20 @@ export function ContactStep() {
 
   const channels = draft.contactChannels;
   const contact = draft.identity.contact;
-  const offered = CONTACT_CHANNELS.filter((c) => c !== 'push' || pushAvailable);
-  const missing = HANDLES.filter((h) => channels.includes(h) && !contact[h]?.trim());
+  const missing = OFFERED.filter((h) => channels.includes(h) && !contact[h]?.trim());
 
-  function toggle(channel: ContactChannel, on: boolean) {
+  function toggle(channel: Handle, on: boolean) {
     updateDraft((d) => {
       const chosen = new Set(d.contactChannels);
       if (on) chosen.add(channel);
       else chosen.delete(channel);
-      chosen.add('in_app');
       const nextContact = { ...d.identity.contact };
       // Unticking a channel drops its handle so it is never sent.
-      if (!on && isHandle(channel)) delete nextContact[channel];
+      if (!on) delete nextContact[channel];
       return {
         ...d,
-        contactChannels: CONTACT_CHANNELS.filter((c) => chosen.has(c)),
+        // Retired channels (in_app, push) from older drafts are dropped here.
+        contactChannels: OFFERED.filter((c) => chosen.has(c)),
         identity: { ...d.identity, contact: nextContact },
       };
     });
@@ -83,6 +83,10 @@ export function ContactStep() {
       document.getElementById(`${id}-${missing[0]}`)?.focus();
       return;
     }
+    // Retired channels from drafts saved before they were removed are not sent.
+    if (channels.some((c) => !(OFFERED as readonly string[]).includes(c))) {
+      updateDraft((d) => ({ ...d, contactChannels: OFFERED.filter((c) => d.contactChannels.includes(c)) }));
+    }
     next();
   }
 
@@ -95,51 +99,44 @@ export function ContactStep() {
             <fieldset>
               <legend className="sr-only">{s.legend}</legend>
               <ul className="options end-list">
-                {offered.map((channel) => {
+                {OFFERED.map((channel) => {
                   const checked = channels.includes(channel);
-                  const fixed = channel === 'in_app';
                   const fieldId = `${id}-${channel}`;
                   const errorId = `${fieldId}-error`;
-                  const handle = isHandle(channel) ? channel : null;
-                  const invalid = showErrors && handle !== null && missing.includes(handle);
+                  const invalid = showErrors && missing.includes(channel);
+                  const phone = channel === 'whatsapp' || channel === 'sms';
                   return (
                     <li key={channel}>
                       <label className="option" data-checked={checked}>
-                        <input
-                          type="checkbox"
-                          checked={fixed || checked}
-                          disabled={fixed}
-                          onChange={(e) => toggle(channel, e.target.checked)}
-                        />
+                        <input type="checkbox" checked={checked} onChange={(e) => toggle(channel, e.target.checked)} />
                         <span className="end-opt">
                           <span className="end-opt-title">{labels[channel]}</span>
-                          {fixed ? <span className="help">{s.always}</span> : null}
-                          {channel === 'push' ? <span className="help">{s.pushHelp}</span> : null}
+                          {channel === 'sms' ? <span className="help">{s.smsHelp}</span> : null}
                         </span>
                       </label>
-                      {handle && checked ? (
+                      {checked ? (
                         <div className="end-reveal">
                           <label className="label" htmlFor={fieldId}>
-                            {s.fields[handle].label}
+                            {s.fields[channel].label}
                           </label>
                           <input
                             id={fieldId}
                             className="field"
-                            type={handle === 'email' ? 'email' : handle === 'whatsapp' ? 'tel' : 'text'}
-                            inputMode={handle === 'email' ? 'email' : handle === 'whatsapp' ? 'tel' : 'text'}
+                            type={channel === 'email' ? 'email' : phone ? 'tel' : 'text'}
+                            inputMode={channel === 'email' ? 'email' : phone ? 'tel' : 'text'}
                             autoComplete="off"
                             autoCapitalize="none"
                             spellCheck={false}
-                            placeholder={s.fields[handle].placeholder}
-                            value={contact[handle] ?? ''}
+                            placeholder={s.fields[channel].placeholder}
+                            value={contact[channel] ?? ''}
                             aria-invalid={invalid || undefined}
                             aria-describedby={invalid ? errorId : undefined}
-                            onChange={(e) => setHandle(handle, e.target.value)}
+                            onChange={(e) => setHandle(channel, e.target.value)}
                           />
                           {invalid ? (
                             <p id={errorId} className="end-error">
                               <Icon name="alert" small />
-                              {s.fields[handle].missing}
+                              {s.fields[channel].missing}
                             </p>
                           ) : null}
                         </div>
@@ -164,8 +161,4 @@ export function ContactStep() {
       <Actions onBack={back} onNext={onNext} />
     </div>
   );
-}
-
-function isHandle(channel: ContactChannel): channel is Handle {
-  return (HANDLES as readonly string[]).includes(channel);
 }

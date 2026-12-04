@@ -6,7 +6,12 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import type { Env } from '../src/env';
 
-const MIGRATIONS = ['0001_init.sql', '0002_staff_passkeys.sql'].map((f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url).pathname, 'utf8'));
+const MIGRATIONS = [
+  '0001_init.sql',
+  '0002_staff_passkeys.sql',
+  '0003_confirmation_numbers.sql',
+  '0004_drop_staff_messages.sql',
+].map((f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url).pathname, 'utf8'));
 
 export function fakeEnv(overrides: Partial<Env> = {}) {
   const sqlite = new DatabaseSync(':memory:');

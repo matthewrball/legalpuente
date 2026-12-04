@@ -82,6 +82,9 @@
 .resume {
   margin-bottom: 14px;
 }
+.home-add {
+  margin-top: 14px;
+}
 .picks {
   list-style: none;
   padding-left: var(--pad);
@@ -573,4 +576,29 @@
   margin-bottom: 12px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--rule);
+}
+
+/* ---------- Orientation and return to review ---------- */
+/* Which complaint type the person chose, above the first section of their account. Plain text on the shell. */
+.flow-orient {
+  padding: 14px var(--pad) 0;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+.flow-orient b {
+  font-weight: 650;
+  color: var(--on-navy);
+}
+/* Shown on every screen after jumping from the review to change a part, until the person is back. */
+.flow-return {
+  position: sticky;
+  top: calc(60px + env(safe-area-inset-top));
+  z-index: 9;
+  padding: 10px var(--pad);
+  background: var(--navy);
+  border-bottom: 1px solid var(--navy-line);
+}
+.flow-return .btn {
+  min-height: 48px;
 }

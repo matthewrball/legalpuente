@@ -1,20 +1,25 @@
 import { tr, type Answer, type Choice, type Question } from '@legalpuente/schema';
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useApp, useStrings } from '../store';
 import { Dictate } from './Dictate';
+import { DateField, GrowText } from './fields';
 import { TableInput } from './TableInput';
-import { today } from './today';
 import './inputs.css';
 
 export interface QuestionInputProps {
   question: Question;
   value: Answer | undefined;
   onChange: (answer: Answer | undefined) => void;
+  /**
+   * Offer dictation in the text fields (default). Off in the identity sheet: a voice recording there would carry
+   * identity into the testimony, which is sealed to a different key.
+   */
+  dictation?: boolean;
 }
 
 /**
  * The answer control for one question, rendered inside an open `.coupon-body`. The caller renders the
- * prompt (with id `${question.id}-prompt`), help and the decline buttons. Clearing the control reports
+ * prompt (with id `${question.id}-prompt`), help and the decline button. Clearing the control reports
  * `undefined` (skipped); a declined answer shows the control empty until the person types or picks.
  */
 export function QuestionInput(props: QuestionInputProps) {
@@ -26,15 +31,24 @@ export function QuestionInput(props: QuestionInputProps) {
   );
 }
 
-function Control({ question, value, onChange }: QuestionInputProps) {
+function Control({ question, value, onChange, dictation = true }: QuestionInputProps) {
   const labelledBy = `${question.id}-prompt`;
   switch (question.input) {
     case 'shortText':
-      return <ShortText labelledBy={labelledBy} value={value} onChange={onChange} />;
     case 'longText':
-      return <LongText labelledBy={labelledBy} value={value} onChange={onChange} />;
+      return (
+        <TextAnswer question={question} long={question.input === 'longText'} dictation={dictation} value={value} onChange={onChange} />
+      );
     case 'date':
-      return <DateInput id={question.id} labelledBy={labelledBy} value={value} onChange={onChange} />;
+      return (
+        <DateField
+          id={question.id}
+          labelledBy={labelledBy}
+          value={value?.kind === 'date' ? value : undefined}
+          cleared={value?.kind === 'declined'}
+          onChange={(next) => onChange(next ? { kind: 'date', ...next } : undefined)}
+        />
+      );
     case 'number':
       return (
         <NumberInput
@@ -51,10 +65,11 @@ function Control({ question, value, onChange }: QuestionInputProps) {
     case 'multi':
       return (
         <ChoiceInput
-          id={question.id}
+          question={question}
           labelledBy={labelledBy}
           multi={question.input === 'multi'}
           choices={question.choices}
+          dictation={dictation}
           value={value}
           onChange={onChange}
         />
@@ -63,9 +78,11 @@ function Control({ question, value, onChange }: QuestionInputProps) {
       return (
         <TableInput
           id={question.id}
+          questionRef={question.ref}
           labelledBy={labelledBy}
           columns={question.columns}
           rowNoun={question.rowNoun}
+          dictation={dictation}
           value={value}
           onChange={onChange}
         />
@@ -100,64 +117,65 @@ function useDesktopAutofocus(ref: RefObject<HTMLInputElement | HTMLTextAreaEleme
 // ---------------------------------------------------------------------------
 // Text
 
-function ShortText({ labelledBy, value, onChange }: FieldProps) {
-  const ref = useRef<HTMLInputElement>(null);
-  useDesktopAutofocus(ref);
-  return (
-    <input
-      ref={ref}
-      className="field"
-      type="text"
-      aria-labelledby={labelledBy}
-      maxLength={5_000}
-      autoComplete="off"
-      value={value?.kind === 'text' ? value.text : ''}
-      onChange={(e) => {
-        const text = e.target.value;
-        onChange(text.trim() ? { kind: 'text', text } : undefined);
-      }}
-    />
-  );
+/**
+ * Text answer with its flags. `dictated` sticks once any dictation went in; `transcriptPending` follows what
+ * the dictation reports (a kept recording still without transcript). Empty text survives only while a recording
+ * waits for transcription, so the answer still points staff to it.
+ */
+function textAnswer(
+  text: string,
+  previous: Answer | undefined,
+  flags?: { dictated: true; transcriptPending?: boolean },
+): Answer | undefined {
+  const prior = previous?.kind === 'text' ? previous : undefined;
+  const dictated = flags?.dictated ?? prior?.dictated;
+  const pending = flags && 'transcriptPending' in flags ? flags.transcriptPending : prior?.transcriptPending;
+  if (!text.trim() && !pending) return undefined;
+  return {
+    kind: 'text',
+    text,
+    ...(dictated ? { dictated: true } : {}),
+    ...(pending ? { transcriptPending: true } : {}),
+  };
 }
 
-function LongText({ labelledBy, value, onChange }: FieldProps) {
+function TextAnswer({
+  question,
+  long,
+  dictation,
+  value,
+  onChange,
+}: {
+  question: Question;
+  long: boolean;
+  dictation: boolean;
+  value: Answer | undefined;
+  onChange: (answer: Answer | undefined) => void;
+}) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useDesktopAutofocus(ref);
   const text = value?.kind === 'text' ? value.text : '';
-  const dictated = value?.kind === 'text' && value.dictated === true;
-
-  // Grow with the answer so the whole account stays readable without an inner scrollbar.
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
-  }, [text]);
-
-  const emit = (next: string, fromDictation: boolean) => {
-    if (!next.trim()) return onChange(undefined);
-    onChange(fromDictation || dictated ? { kind: 'text', text: next, dictated: true } : { kind: 'text', text: next });
-  };
-
+  const field = (
+    <GrowText
+      ref={ref}
+      className={long ? 'field-ruled qi-long' : undefined}
+      aria-labelledby={`${question.id}-prompt`}
+      maxLength={long ? 100_000 : 5_000}
+      rows={long ? 7 : 1}
+      autoComplete="off"
+      value={text}
+      onText={(next) => onChange(textAnswer(next, value))}
+    />
+  );
+  if (!dictation) return field;
   return (
-    <>
-      <textarea
-        ref={ref}
-        className="field field-ruled qi-long"
-        aria-labelledby={labelledBy}
-        maxLength={100_000}
-        rows={7}
-        value={text}
-        onChange={(e) => emit(e.target.value, false)}
-      />
-      <Dictate
-        onText={(spoken) => {
-          const current = ref.current?.value ?? text;
-          const base = current.trimEnd();
-          emit(base ? `${base} ${spoken}` : spoken, true);
-        }}
-      />
-    </>
+    <Dictate
+      target={{ questionId: question.id, label: question.ref }}
+      value={text}
+      onChange={(next, flags) => onChange(textAnswer(next, value, flags))}
+    >
+      {field}
+    </Dictate>
   );
 }
 
@@ -254,113 +272,6 @@ function NumberInput({
 }
 
 // ---------------------------------------------------------------------------
-// Date
-
-const DATE_STRINGS = {
-  es: {
-    approxToggle: 'Solo sé la fecha aproximada',
-    approxPlaceholder: 'por ejemplo: abril de 2018',
-    future: 'La fecha no puede ser después de hoy.',
-  },
-  en: {
-    approxToggle: 'I only know the approximate date',
-    approxPlaceholder: 'for example: April 2018',
-    future: 'The date cannot be after today.',
-  },
-};
-
-function DateInput({ id, labelledBy, value, onChange }: FieldProps & { id: string }) {
-  const s = useStrings(DATE_STRINGS);
-  const max = today();
-  const date = value?.kind === 'date' ? value : undefined;
-
-  // Both drafts are kept, so flipping the toggle back and forth loses nothing.
-  const [approx, setApprox] = useState(date?.approx !== undefined && date.exact === undefined);
-  const [exact, setExact] = useState(date?.exact ?? '');
-  const [approxText, setApproxText] = useState(date?.approx ?? '');
-  const [seen, setSeen] = useState(value);
-  if (value !== seen) {
-    setSeen(value);
-    if (value?.kind === 'declined') {
-      setExact('');
-      setApproxText('');
-    }
-  }
-
-  const approxRef = useRef<HTMLInputElement>(null);
-  const [focusApprox, setFocusApprox] = useState(false);
-  useEffect(() => {
-    if (!focusApprox) return;
-    approxRef.current?.focus();
-    setFocusApprox(false);
-  }, [focusApprox]);
-
-  const future = !approx && exact !== '' && exact > max;
-  const errorId = `${id}-future`;
-
-  const emitExact = (next: string) =>
-    onChange(next && next <= max ? { kind: 'date', exact: next } : undefined);
-  const emitApprox = (next: string) => onChange(next.trim() ? { kind: 'date', approx: next } : undefined);
-
-  return (
-    <div className="qi-date">
-      {approx ? (
-        <input
-          ref={approxRef}
-          className="field"
-          type="text"
-          aria-labelledby={labelledBy}
-          placeholder={s.approxPlaceholder}
-          maxLength={500}
-          autoComplete="off"
-          value={approxText}
-          onChange={(e) => {
-            setApproxText(e.target.value);
-            emitApprox(e.target.value);
-          }}
-        />
-      ) : (
-        <>
-          <input
-            className="field qi-date-exact num"
-            type="date"
-            max={max}
-            aria-labelledby={labelledBy}
-            aria-invalid={future || undefined}
-            aria-describedby={future ? errorId : undefined}
-            value={exact}
-            onChange={(e) => {
-              setExact(e.target.value);
-              emitExact(e.target.value);
-            }}
-          />
-          <p className="qi-error" id={errorId} aria-live="polite">
-            {future ? s.future : ''}
-          </p>
-        </>
-      )}
-      <label className="qi-check">
-        <input
-          type="checkbox"
-          checked={approx}
-          onChange={(e) => {
-            const next = e.target.checked;
-            setApprox(next);
-            if (next) {
-              emitApprox(approxText);
-              setFocusApprox(true);
-            } else {
-              emitExact(exact);
-            }
-          }}
-        />
-        <span>{s.approxToggle}</span>
-      </label>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Single and multiple choice
 
 const CHOICE_STRINGS = {
@@ -369,13 +280,15 @@ const CHOICE_STRINGS = {
 };
 
 function ChoiceInput({
-  id,
+  question,
   labelledBy,
   multi,
   choices,
+  dictation,
   value,
   onChange,
-}: FieldProps & { id: string; multi: boolean; choices: readonly Choice[] }) {
+}: FieldProps & { question: Question; multi: boolean; choices: readonly Choice[]; dictation: boolean }) {
+  const id = question.id;
   const { locale } = useApp();
   const s = useStrings(CHOICE_STRINGS);
   const selected = value?.kind === 'choice' ? value.values : [];
@@ -420,14 +333,14 @@ function ChoiceInput({
                 <span>{label}</span>
               </label>
               {choice.specify && checked ? (
-                <input
-                  className="field qi-specify"
-                  type="text"
-                  aria-label={`${label}: ${s.specify}`}
-                  maxLength={5_000}
-                  autoComplete="off"
-                  value={specify[choice.value] ?? ''}
-                  onChange={(e) => emit(selected, { ...specify, [choice.value]: e.target.value })}
+                <Specify
+                  question={question}
+                  choice={choice}
+                  choiceLabel={label}
+                  genericLabel={s.specify}
+                  dictation={dictation}
+                  text={specify[choice.value] ?? ''}
+                  onText={(text) => emit(selected, { ...specify, [choice.value]: text })}
                 />
               ) : null}
             </div>
@@ -440,5 +353,86 @@ function ChoiceInput({
         </button>
       ) : null}
     </fieldset>
+  );
+}
+
+/** The note revealed by "Otro", "Sí — ¿cuál?" or a contact method, with its own visible label when it has one. */
+function Specify({
+  question,
+  choice,
+  choiceLabel,
+  genericLabel,
+  dictation,
+  text,
+  onText,
+}: {
+  question: Question;
+  choice: Choice;
+  choiceLabel: string;
+  genericLabel: string;
+  dictation: boolean;
+  text: string;
+  onText: (text: string) => void;
+}) {
+  const { locale } = useApp();
+  const fieldId = `${question.id}-${choice.value}-specify`;
+  const label = choice.specifyLabel ? tr(choice.specifyLabel, locale) : null;
+  const name = label ?? `${choiceLabel}: ${genericLabel}`;
+  // Contact details (email, numbers) get the matching keyboard and are never dictated.
+  if (choice.specifyType) {
+    return (
+      <div className="qi-specify">
+        {label ? (
+          <label className="label" htmlFor={fieldId}>
+            {label}
+          </label>
+        ) : null}
+        <input
+          id={fieldId}
+          className="field"
+          type={choice.specifyType}
+          inputMode={choice.specifyType}
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={320}
+          aria-label={label ? undefined : name}
+          value={text}
+          onChange={(e) => onText(e.target.value)}
+        />
+      </div>
+    );
+  }
+  const field = (
+    <GrowText
+      id={fieldId}
+      aria-label={label ? undefined : name}
+      maxLength={5_000}
+      autoComplete="off"
+      value={text}
+      onText={onText}
+    />
+  );
+  return (
+    <div className="qi-specify">
+      {label ? (
+        <label className="label" htmlFor={fieldId}>
+          {label}
+        </label>
+      ) : null}
+      {dictation ? (
+        <Dictate
+          compact
+          fieldLabel={name}
+          target={{ questionId: question.id, field: `specify.${choice.value}`, label: `${question.ref} ${choiceLabel}` }}
+          value={text}
+          onChange={onText}
+        >
+          {field}
+        </Dictate>
+      ) : (
+        field
+      )}
+    </div>
   );
 }

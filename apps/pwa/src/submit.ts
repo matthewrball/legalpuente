@@ -32,15 +32,14 @@ export function evidenceAllowed(draft: Pick<Draft, 'consent'>): boolean {
 }
 
 /**
- * Seal everything on the device, upload the sealed evidence, then send the submission.
+ * Seal everything on the device, upload the sealed evidence, then send the submission: a new case, or an
+ * addition to a case already sent when `draft.addition` is set (authorized by `draft.confirmationNumber`).
  * Testimony and evidence are sealed to the testimony key; the consent signature and identity sheet to the
  * identity key. Only routing data the server needs stays in the clear (see SubmissionSchema).
  * `readEvidence` returns the plaintext bytes kept in the vault.
  */
 export async function submitDraft(
   draft: Draft,
-  secret: string,
-  push: PushSubscriptionJSON | undefined,
   readEvidence: (id: string) => Promise<Uint8Array<ArrayBuffer>>,
   onProgress: (p: SubmitProgress) => void,
 ): Promise<SubmissionReceipt> {
@@ -68,6 +67,7 @@ export async function submitDraft(
       metadataStripped: item.metadataStripped,
       description: item.description,
       fileModifiedAt: item.fileModifiedAt,
+      recording: item.recording,
     });
   }
 
@@ -103,10 +103,9 @@ export async function submitDraft(
     consentSignature: await sealJson(ORG_KEYS.identity, consentPayload),
     identity: draft.shareIdentity || hasContact ? await sealJson(ORG_KEYS.identity, draft.identity) : null,
     evidenceUploadIds: evidence.map((e) => e.uploadId),
-    push: push?.endpoint && push.keys ? { endpoint: push.endpoint, keys: push.keys } : undefined,
-    statusSecret: secret,
+    confirmationNumber: draft.confirmationNumber,
   });
 
   onProgress({ phase: 'sending', done: total, total });
-  return api.submit(submission);
+  return draft.addition ? api.addTo(submission) : api.submit(submission);
 }

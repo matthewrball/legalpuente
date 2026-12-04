@@ -1,6 +1,9 @@
-import { EVIDENCE_KINDS, sha256Hex } from '@legalpuente/schema';
+import { COMMON_CONSENT, EVIDENCE_KINDS, sha256Hex, type EvidenceItem } from '@legalpuente/schema';
 
 export type EvidenceKind = (typeof EVIDENCE_KINDS)[number];
+
+/** How a voice recording made in the app relates to the answers. Sent with the evidence item. */
+export type RecordingInfo = NonNullable<EvidenceItem['recording']>;
 
 /** Evidence kept in the draft. The bytes live encrypted in the vault under `id`. */
 export interface DraftEvidence {
@@ -14,6 +17,89 @@ export interface DraftEvidence {
   metadataStripped: boolean;
   fileModifiedAt?: string;
   description?: string;
+  /** Set when this file is a voice recording made with dictation. */
+  recording?: RecordingInfo;
+}
+
+/**
+ * A voice recording still in progress, or interrupted (crash, reload, auto-lock). Its audio sits in the vault as
+ * encrypted chunks `chunkId(id, 0..chunks-1)`, so nothing already said is lost; `finalizeRecording` joins them
+ * into one evidence file.
+ */
+export interface OpenRecording extends RecordingInfo {
+  id: string;
+  /** File name shown in the evidence list ("Grabación B.6 (1).webm"). */
+  name: string;
+  mimeType: string;
+  startedAt: string;
+  /** Chunks saved so far. */
+  chunks: number;
+}
+
+export const chunkId = (recordingId: string, index: number) => `${recordingId}.part${index}`;
+
+/**
+ * Voice recordings are kept only with both consents: to keep audio recordings, and to receive evidence (recordings
+ * travel as evidence files). Otherwise dictation keeps the text only.
+ */
+export function recordingsAllowed(consent: Record<string, boolean>): boolean {
+  return consent[COMMON_CONSENT.recordAudio.id] === true && consent[COMMON_CONSENT.receiveEvidence.id] === true;
+}
+
+/**
+ * Join a recording's chunks into one evidence file and delete the chunks. Chunks that cannot be read (a write cut
+ * short by a crash) are skipped, so whatever was saved survives.
+ */
+export async function finalizeRecording(
+  open: OpenRecording,
+  io: {
+    read: (id: string) => Promise<Uint8Array<ArrayBuffer>>;
+    put: (id: string, bytes: Uint8Array<ArrayBuffer>) => Promise<void>;
+    remove: (id: string) => Promise<void>;
+  },
+): Promise<DraftEvidence | null> {
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  for (let i = 0; i < open.chunks; i++) {
+    const part = await io.read(chunkId(open.id, i)).catch(() => null);
+    if (part) parts.push(part);
+  }
+  let bytes: Uint8Array<ArrayBuffer> | null = null;
+  if (parts.length > 0) {
+    bytes = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
+    let offset = 0;
+    for (const part of parts) {
+      bytes.set(part, offset);
+      offset += part.byteLength;
+    }
+    await io.put(open.id, bytes);
+  } else {
+    // Joined before, but the draft was locked before it could record that: the file is already there.
+    bytes = await io.read(open.id).catch(() => null);
+  }
+  const size = bytes?.byteLength ?? 0;
+  let item: DraftEvidence | null = null;
+  if (bytes && size > 0) {
+    const sha256 = await sha256Hex(bytes);
+    item = {
+      id: open.id,
+      name: open.name,
+      kind: 'audio',
+      mimeType: open.mimeType,
+      size,
+      sha256,
+      originalSha256: sha256,
+      metadataStripped: false,
+      fileModifiedAt: open.startedAt,
+      recording: {
+        questionId: open.questionId,
+        ...(open.field ? { field: open.field } : {}),
+        durationMs: open.durationMs,
+        transcription: open.transcription,
+      },
+    };
+  }
+  for (let i = 0; i < open.chunks; i++) await io.remove(chunkId(open.id, i)).catch(() => undefined);
+  return item;
 }
 
 export function evidenceKind(mimeType: string): EvidenceKind {

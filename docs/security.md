@@ -10,10 +10,11 @@ The adversary is a state that detains, surveils and confiscates. It may inspect 
 |---|---|---|
 | Quick exit | The red **Salir** button clears the in-memory draft and calls `location.replace()` to a neutral page. | The PWA remains installed. An encrypted draft (if a PIN was set) remains. |
 | Encrypted draft | PBKDF2-SHA256 (310k iterations), then AES-256-GCM, in IndexedDB (`src/vault.ts`). Ten wrong PINs erase it. Auto-locks after 2 minutes in the background. | A 6-digit PIN stops casual inspection, not forensic brute force. Without a PIN, nothing is saved. |
-| Sealed on the phone | Everything the person tells us is sealed before it leaves the phone. Testimony (answers, consent answers, urgency, contact preferences, evidence metadata) and evidence files go to the **testimony** key. The typed consent signature and the identity sheet go to the **identity** key. The API sees only an idempotency key, upload ids, an optional push endpoint and the status secret (`SubmissionSchema` is `.strict()`). | The server cannot triage by urgency; admin triages after decrypting in the browser. Losing the identity private key exposes every signer, so hold it with as few people as possible. Network metadata (IP address, timing) is still visible to the host. |
+| Sealed on the phone | Everything the person tells us is sealed before it leaves the phone. Testimony (answers, consent answers, urgency, contact preferences, evidence metadata) and evidence files go to the **testimony** key. The typed consent signature and the identity sheet go to the **identity** key. The API sees only an idempotency key, upload ids and the confirmation number (`SubmissionSchema` is `.strict()`). | The server cannot triage by urgency; admin triages after decrypting in the browser. Losing the identity private key exposes every signer, so hold it with as few people as possible. Network metadata (IP address, timing) is still visible to the host. |
 | Evidence | Images are re-encoded to strip EXIF/GPS (`src/evidence.ts`). Every file is hashed before and after stripping, then sealed before upload. Files leave the phone only with an explicit "Sí" to receiving evidence: if consent is changed to "No" after attaching files, the evidence step blocks until they are removed, and `submitDraft` refuses before any network call. Changing any consent answer voids the signature until the person signs again. | Video, audio and documents are not cleaned; the UI warns the person. |
 | Private dictation | Whisper runs in a Web Worker (WebGPU or WASM). Audio stays in memory only. | The model and runtime download from Hugging Face and jsDelivr once, which reveals that the app is in use. Self-host them for production. |
-| Wipe after submit | The vault is cleared once the API returns a receipt. The receipt screen shows the code and phrase once. | The person must write them down. |
+| Wipe after submit | The vault is cleared once the API returns a receipt. The receipt screen shows the confirmation number once, with copy, image and print/PDF options. The image and printout carry only the label, the number and the date: nothing naming the organization or what was reported. | The person must keep the number; we cannot recover it. A saved image or PDF stays on the phone, and the screen says so. |
+| No way back in | Nothing the person sent can be read back from the app, by them or by anyone holding their phone or number. The confirmation number only lets them add information, stored as a new case linked to the original. | The person cannot see how their case is going; they write to the team. |
 | No trackers | No analytics, no CDN fonts. The CSP in the generated `_headers` limits third parties to the model hosts and the API. | |
 
 ## Sealed box (for backend and admin implementers)
@@ -40,7 +41,7 @@ Share private keys only over Signal or a password manager, never over Slack or e
 
 ## API requirements
 
-- Store `statusSecret` only as a slow salted hash and compare in constant time. `packages/server` uses PBKDF2-SHA256 (20,000 iterations) because Workers have no argon2id and cap CPU per request; the phrase has 55 bits of entropy. Unknown code and wrong phrase both return the same `404`. Status checks are rate limited per case code; IP addresses are never stored.
+- Store the confirmation number only as its SHA-256. It carries 80 random bits from the device's CSPRNG, so a leaked database does not reveal it and no slow hash is needed; the hash is also the lookup key. Wrong numbers are rate limited across all clients (100 per hour, then additions and checks answer `429` until the hour passes), because a per-client limit would need IP addresses, which are never stored. An attacker can therefore pause additions for everyone, never new cases; guessing stays out of reach either way. A per-IP rule in the Cloudflare WAF on `/v1/additions*` adds an edge limit without storing anything in D1.
 - Treat `clientSubmissionId` as an idempotency key.
 - Never log request bodies. The admin API writes an audit entry for listing cases, every identity reveal, every evidence download, saved staff work and status changes.
 
@@ -54,13 +55,13 @@ Share private keys only over Signal or a password manager, never over Slack or e
 - The identity key is a separate grant, given only to specific people, and every reveal is audited.
 - The page's CSP allows no third-party origin. AI drafting may only call a model on the staff member's own computer (`localhost`).
 - See [admin.md](admin.md) for setup.
-- Push and email messages must not contain case details.
+- Email or messages sent to a person must not contain case details. The app sends none: the person's handles exist only inside the sealed identity sheet, so emailing a confirmation number would need the address in the clear and an email provider, which is an open decision.
 
 ## Open decisions
 
 - A disguised app name and icon. The default posture says yes; it changes the home-screen identity, so it needs sign-off.
 - Self-hosting the dictation model and ONNX runtime, for example on R2, since Cloudflare Pages rejects files over 25 MiB. The default posture says yes.
-- Encrypting staff messages to the person (today they are plain text on the server, written without identifying details).
+- Emailing the confirmation number. It would need the person to send their address in the clear, with their consent, and a third-party email provider; today the number is shown on screen only.
 
 ## Before any real case (non-negotiable, from the concept note)
 

@@ -1,8 +1,7 @@
 import {
-  CaseStatusSchema,
   EvidenceUploadReceiptSchema,
   SubmissionReceiptSchema,
-  type CaseStatus,
+  type ConfirmationCheck,
   type Submission,
   type SubmissionReceipt,
 } from '@legalpuente/schema';
@@ -14,9 +13,15 @@ export interface IntakeApi {
   readonly mode: 'http' | 'demo';
   /** Upload already-encrypted evidence bytes; returns the upload id referenced by the submission. */
   uploadEvidence(ciphertext: Uint8Array<ArrayBuffer>): Promise<string>;
+  /** A new case, under the confirmation number made for it on this device. */
   submit(submission: Submission): Promise<SubmissionReceipt>;
-  /** Resolves null when the code is unknown or the phrase does not match (indistinguishable on purpose). */
-  status(caseCode: string, secret: string): Promise<CaseStatus | null>;
+  /**
+   * Information added to a case already sent; `submission.confirmationNumber` is that case's. Throws
+   * ApiError 404 when the number opens no case, 429 while too many wrong numbers have been tried.
+   */
+  addTo(submission: Submission): Promise<SubmissionReceipt>;
+  /** True when the number opens a case for additions. Throws ApiError 429 while rate-limited. */
+  checkConfirmation(confirmationNumber: string): Promise<boolean>;
 }
 
 export class ApiError extends Error {
@@ -34,8 +39,12 @@ class HttpApi implements IntakeApi {
 
   private async request(path: string, init: RequestInit): Promise<Response> {
     const res = await fetch(`${this.base}${path}`, { ...init, credentials: 'omit', referrerPolicy: 'no-referrer' });
-    if (!res.ok && res.status !== 404) throw new ApiError(res.status, `${init.method ?? 'GET'} ${path} → ${res.status}`);
+    if (!res.ok) throw new ApiError(res.status, `${init.method ?? 'GET'} ${path} → ${res.status}`);
     return res;
+  }
+
+  private post(path: string, body: unknown): Promise<Response> {
+    return this.request(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   }
 
   async uploadEvidence(ciphertext: Uint8Array<ArrayBuffer>): Promise<string> {
@@ -48,47 +57,49 @@ class HttpApi implements IntakeApi {
   }
 
   async submit(submission: Submission): Promise<SubmissionReceipt> {
-    const res = await this.request('/v1/submissions', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(submission),
-    });
-    return SubmissionReceiptSchema.parse(await res.json());
+    return SubmissionReceiptSchema.parse(await (await this.post('/v1/submissions', submission)).json());
   }
 
-  async status(caseCode: string, secret: string): Promise<CaseStatus | null> {
-    const res = await this.request(`/v1/cases/${encodeURIComponent(caseCode)}/status`, {
-      method: 'GET',
-      headers: { 'x-case-secret': secret },
-    });
-    if (res.status === 404) return null;
-    return CaseStatusSchema.parse(await res.json());
+  async addTo(submission: Submission): Promise<SubmissionReceipt> {
+    return SubmissionReceiptSchema.parse(await (await this.post('/v1/additions', submission)).json());
+  }
+
+  async checkConfirmation(confirmationNumber: string): Promise<boolean> {
+    try {
+      await this.post('/v1/additions/check', { confirmationNumber } satisfies ConfirmationCheck);
+      return true;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return false;
+      throw error;
+    }
   }
 }
 
 /**
- * Demo mode for testing on a phone before the backend exists. Keeps only the case code, a hash of the
- * phrase and the receipt time on this device; the testimony itself is discarded after submit.
+ * Demo mode for testing on a phone before the backend exists. Keeps only a hash of each confirmation number
+ * and the receipt time on this device; the testimony itself is discarded after submit.
  */
 class DemoApi implements IntakeApi {
   readonly mode = 'demo';
-  private readonly store = createStore('legalpuente-demo', 'cases');
+  private readonly store = createStore('legalpuente-demo', 'confirmations');
 
   async uploadEvidence(): Promise<string> {
     return crypto.randomUUID();
   }
 
   async submit(submission: Submission): Promise<SubmissionReceipt> {
-    const caseCode = newCaseCode();
     const receivedAt = new Date().toISOString();
-    await set(caseCode, { secretHash: await hashSecret(submission.statusSecret), receivedAt }, this.store);
-    return { caseCode, receivedAt };
+    await set(await sha256(submission.confirmationNumber), receivedAt, this.store);
+    return { caseCode: newCaseCode(), receivedAt };
   }
 
-  async status(caseCode: string, secret: string): Promise<CaseStatus | null> {
-    const record = await get<{ secretHash: string; receivedAt: string }>(caseCode, this.store);
-    if (!record || record.secretHash !== (await hashSecret(secret))) return null;
-    return { caseCode, status: 'received', updatedAt: record.receivedAt, messages: [] };
+  async addTo(submission: Submission): Promise<SubmissionReceipt> {
+    if (!(await this.checkConfirmation(submission.confirmationNumber))) throw new ApiError(404, 'demo: unknown number');
+    return { caseCode: newCaseCode(), receivedAt: new Date().toISOString() };
+  }
+
+  async checkConfirmation(confirmationNumber: string): Promise<boolean> {
+    return (await get(await sha256(confirmationNumber), this.store)) !== undefined;
   }
 }
 
@@ -100,8 +111,8 @@ function newCaseCode(): string {
   return `LP-${chars.slice(0, 4)}-${chars.slice(4)}`;
 }
 
-async function hashSecret(secret: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
+async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 

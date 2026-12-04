@@ -1,5 +1,12 @@
 import type { Choice, Instrument, Question } from '../instrument';
-import { COMMON_CONSENT, YES_NO_UNKNOWN } from './common';
+import {
+  COMMON_CONSENT,
+  YES_NO,
+  ageQuestion,
+  genderIdentityQuestion,
+  indigenousQuestions,
+  sexQuestion,
+} from './common';
 
 const ch = (value: string, es: string, en: string, extra?: { specify?: true; exclusive?: true }): Choice => ({
   value,
@@ -45,7 +52,7 @@ const methods = (key: string, es: string, en: string, choices: readonly Choice[]
 
 export const detentionInstrument = {
   id: 'detention',
-  version: '2026-12-03',
+  version: '2026-12-03.2',
   title: {
     es: 'Detención arbitraria, tortura y otros tratos o penas crueles, inhumanos o degradantes',
     en: 'Arbitrary detention, torture and other cruel, inhuman or degrading treatment or punishment',
@@ -207,35 +214,25 @@ export const detentionInstrument = {
         en: 'Do not write your name or contact details here; those are stored separately.',
       },
       questions: [
+        ageQuestion('detention', 'B.1a', { es: '¿Qué edad tiene ahora?', en: 'How old are you now?' }),
+        ageQuestion('detention', 'B.1b', {
+          es: '¿Qué edad tenía cuando le detuvieron?',
+          en: 'How old were you when you were detained?',
+        }),
+        sexQuestion('detention', 'B.2a', ['sensitive']),
+        genderIdentityQuestion('detention', 'B.2b', ['sensitive']),
         {
-          id: 'detention.B.1',
-          ref: 'B.1',
-          input: 'shortText',
-          prompt: {
-            es: '¿Qué edad tiene ahora y qué edad tenía cuando le detuvieron?',
-            en: 'How old are you now, and how old were you when you were detained?',
-          },
-        },
-        {
-          id: 'detention.B.2',
-          ref: 'B.2',
+          id: 'detention.B.2c',
+          ref: 'B.2c',
           input: 'shortText',
           tags: ['sensitive'],
           prompt: {
-            es: '¿Cuál es su sexo y, si desea indicarlo, su identidad de género y los pronombres con los que prefiere que le nombremos?',
-            en: 'What is your sex and, if you wish to say, your gender identity and the pronouns you would like us to use?',
+            es: 'Si desea indicarlo, ¿con qué pronombres prefiere que le nombremos?',
+            en: 'If you wish to say, which pronouns would you like us to use?',
           },
+          help: { es: 'Por ejemplo: ella, él, elle.', en: 'For example: she, he, they.' },
         },
-        {
-          id: 'detention.B.3',
-          ref: 'B.3',
-          input: 'shortText',
-          tags: ['legal'],
-          prompt: {
-            es: '¿Se identifica como parte de un pueblo indígena o afrodescendiente? ¿Cuál? ¿Qué idioma habla en casa?',
-            en: 'Do you identify as part of an Indigenous or Afro-descendant people? Which one? What language do you speak at home?',
-          },
-        },
+        ...indigenousQuestions('detention', 'B.3', ['legal']),
         {
           id: 'detention.B.4',
           ref: 'B.4',
@@ -249,6 +246,7 @@ export const detentionInstrument = {
           id: 'detention.B.5',
           ref: 'B.5',
           input: 'multi',
+          declinable: false,
           tags: ['legal'],
           prompt: {
             es: '¿Cumplía alguno de estos roles cuando le detuvieron?',
@@ -498,7 +496,7 @@ export const detentionInstrument = {
             es: '¿Le mostraron una orden de detención o de allanamiento emitida por un juez?',
             en: 'Were you shown an arrest or search warrant issued by a judge?',
           },
-          choices: [...YES_NO_UNKNOWN],
+          choices: [...YES_NO],
         },
         {
           id: 'detention.D.7',
@@ -509,7 +507,7 @@ export const detentionInstrument = {
             es: '¿Le informaron sus derechos, como el derecho a guardar silencio, a un abogado y a avisar a su familia?',
             en: 'Were you told your rights, such as the right to remain silent, to a lawyer and to notify your family?',
           },
-          choices: [...YES_NO_UNKNOWN],
+          choices: [...YES_NO],
         },
         {
           id: 'detention.D.8',
@@ -676,7 +674,7 @@ export const detentionInstrument = {
             es: 'Esto es un elemento central de la desaparición forzada.',
             en: 'This is a central element of enforced disappearance.',
           },
-          choices: [...YES_NO_UNKNOWN],
+          choices: [...YES_NO],
         },
         {
           id: 'detention.F.5',
@@ -762,7 +760,7 @@ export const detentionInstrument = {
             es: 'Si puede entregarla, la registraremos de forma segura.',
             en: 'If you can share it, we will log it securely.',
           },
-          choices: [...YES_NO_UNKNOWN],
+          choices: [...YES_NO],
         },
       ],
     },
@@ -793,7 +791,7 @@ export const detentionInstrument = {
             es: '¿La luz permanecía encendida día y noche, o estuvo en oscuridad por mucho tiempo?',
             en: 'Was the light kept on day and night, or were you kept in darkness for long periods?',
           },
-          choices: [...YES_NO_UNKNOWN],
+          choices: [...YES_NO],
         },
         {
           id: 'detention.G.3',
@@ -878,7 +876,7 @@ export const detentionInstrument = {
             es: '¿Hubo registros corporales en los que le obligaron a desnudarse, o personal de otro sexo hizo registros o vigilancia íntima?',
             en: 'Were there body searches in which you were made to undress, or did staff of another sex carry out searches or watch you in intimate situations?',
           },
-          choices: [...YES_NO_UNKNOWN],
+          choices: [...YES_NO],
         },
         {
           id: 'detention.G.11',
@@ -986,7 +984,7 @@ export const detentionInstrument = {
                 en: 'Was medical staff present before, during or after?',
               },
               input: 'choice',
-              choices: YES_NO_UNKNOWN,
+              choices: YES_NO,
             },
             {
               id: 'immediate_effects',
@@ -1317,7 +1315,7 @@ export const detentionInstrument = {
             es: 'No está solo(a). Si responde que sí, nuestro equipo buscará ofrecerle apoyo lo antes posible. Si está en peligro ahora mismo, busque ayuda de emergencia o a una persona de confianza.',
             en: 'You are not alone. If you answer yes, our team will try to offer you support as soon as possible. If you are in danger right now, seek emergency help or reach out to someone you trust.',
           },
-          choices: [...YES_NO_UNKNOWN],
+          choices: [...YES_NO],
         },
       ],
     },

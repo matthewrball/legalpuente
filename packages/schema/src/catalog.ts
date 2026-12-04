@@ -16,10 +16,13 @@ export interface ViolationCategory {
 export const VIOLATION_CATEGORIES: readonly ViolationCategory[] = [
   {
     id: 'detention_torture',
-    label: { es: 'Detención, desaparición o tortura', en: 'Detention, disappearance or torture' },
+    label: {
+      es: 'Detención o prisión arbitraria, desaparición o tortura',
+      en: 'Arbitrary detention or imprisonment, disappearance or torture',
+    },
     examples: {
-      es: 'Le detuvieron sin orden, le golpearon o no se sabe dónde está un familiar.',
-      en: 'You were detained without a warrant, beaten, or a relative’s whereabouts are unknown.',
+      es: 'Le detuvieron o encarcelaron sin orden o sin juicio justo, le golpearon o no se sabe dónde está un familiar.',
+      en: 'You were detained or imprisoned without a warrant or a fair trial, beaten, or a relative’s whereabouts are unknown.',
     },
     instrument: 'detention',
   },
@@ -79,6 +82,15 @@ export const VIOLATION_CATEGORIES: readonly ViolationCategory[] = [
       en: 'Politically motivated dismissals, attacks on unions, or being denied medical care, education or services.',
     },
     instrument: 'desca',
+  },
+  {
+    id: 'religion',
+    label: { es: 'Libertad religiosa o de creencias', en: 'Freedom of religion or belief' },
+    examples: {
+      es: 'Le prohibieron cultos o procesiones, vigilaron sus sermones, controlaron donaciones, cerraron su iglesia u obra social, o le desterraron por su fe.',
+      en: 'Services or processions were banned, your sermons monitored, donations controlled, your church or social work closed, or you were banished because of your faith.',
+    },
+    instrument: 'religion',
   },
   {
     id: 'unsure',

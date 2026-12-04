@@ -1,9 +1,9 @@
 import type { Instrument } from '../instrument';
-import { COMMON_CONSENT, YES_NO_UNKNOWN } from './common';
+import { COMMON_CONSENT, YES_NO, YES_WHICH_NO, ageSexGenderQuestions, indigenousQuestions } from './common';
 
 export const confiscationInstrument = {
   id: 'confiscation',
-  version: '2026-12-03',
+  version: '2026-12-03.2',
   title: {
     es: 'Confiscaciones y privación arbitraria de la propiedad',
     en: 'Confiscations and arbitrary deprivation of property',
@@ -107,6 +107,7 @@ export const confiscationInstrument = {
           id: 'confiscation.A.relacion',
           ref: 'A.relacion',
           input: 'single',
+          declinable: false,
           prompt: {
             es: '¿Cuál es su relación con los hechos que va a contar?',
             en: 'What is your relationship to the events you are going to describe?',
@@ -143,26 +144,8 @@ export const confiscationInstrument = {
         en: 'Do not write your name or contact details here; those are requested separately and stored apart.',
       },
       questions: [
-        {
-          id: 'confiscation.B.1',
-          ref: 'B.1',
-          input: 'shortText',
-          tags: ['sensitive'],
-          prompt: {
-            es: 'Su edad, sexo y, si desea indicarlo, su identidad de género.',
-            en: 'Your age, sex and, if you wish to say, your gender identity.',
-          },
-        },
-        {
-          id: 'confiscation.B.2',
-          ref: 'B.2',
-          input: 'shortText',
-          tags: ['legal'],
-          prompt: {
-            es: '¿Se identifica como parte de un pueblo indígena o afrodescendiente? ¿Cuál? ¿Qué idioma habla en casa?',
-            en: 'Do you identify as part of an Indigenous or Afro-descendant people? Which one? What language do you speak at home?',
-          },
-        },
+        ...ageSexGenderQuestions('confiscation', 'B.1', ['sensitive']),
+        ...indigenousQuestions('confiscation', 'B.2', ['legal']),
         {
           id: 'confiscation.B.3',
           ref: 'B.3',
@@ -185,6 +168,7 @@ export const confiscationInstrument = {
           id: 'confiscation.B.5',
           ref: 'B.5',
           input: 'multi',
+          declinable: false,
           tags: ['legal'],
           prompt: { es: '¿Cumplía alguno de estos roles?', en: 'Did you have any of these roles?' },
           choices: [
@@ -204,7 +188,8 @@ export const confiscationInstrument = {
         {
           id: 'confiscation.B.6',
           ref: 'B.6',
-          input: 'longText',
+          input: 'single',
+          choices: YES_WHICH_NO,
           tags: ['sensitive'],
           prompt: {
             es: '¿Tiene alguna discapacidad, enfermedad o condición que deba considerarse?',
@@ -380,7 +365,7 @@ export const confiscationInstrument = {
             es: '¿Tuvo oportunidad de defenderse, presentar pruebas o recurrir la decisión?',
             en: 'Did you have the opportunity to defend yourself, present evidence or appeal the decision?',
           },
-          choices: [...YES_NO_UNKNOWN],
+          choices: [...YES_NO],
         },
         {
           id: 'confiscation.E.3',
@@ -405,7 +390,7 @@ export const confiscationInstrument = {
             es: '¿Le ofrecieron o pagaron alguna indemnización?',
             en: 'Were you offered or paid any compensation?',
           },
-          choices: [...YES_NO_UNKNOWN],
+          choices: [...YES_NO],
         },
       ],
     },
@@ -629,7 +614,6 @@ export const confiscationInstrument = {
             { value: 'restitution', label: { es: 'Devolución', en: 'Return of the property' } },
             { value: 'compensation', label: { es: 'Indemnización', en: 'Compensation' } },
             { value: 'both', label: { es: 'Ambas', en: 'Both' } },
-            { value: 'unknown', label: { es: 'No sabe', en: "Don't know" } },
           ],
         },
         {

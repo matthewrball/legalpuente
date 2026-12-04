@@ -17,8 +17,7 @@ flowchart LR
   Brain --> Swarm
   DB --> Brain
   Swarm --> File["Draft case file<br/>(DOCX/PDF, cited)"]
-  Admin -->|"status + messages"| API
-  API -->|"GET status<br/>(code + phrase)"| UI
+  UI -->|"add to a sent case<br/>(confirmation number)"| API
 ```
 
 ## Data the API receives
@@ -32,8 +31,9 @@ The server stores sealed boxes it cannot open. `SubmissionSchema` in `packages/s
 | `consentSignature` | No, sealed to the **identity** key | The typed name, time, instrument version and exact consent answers, sealed together so the signature is bound to what was agreed |
 | `identity` | No, sealed to the **identity** key (or null) | Annex D identity sheet and contact handles |
 | `evidenceUploadIds` | Yes | Links the sealed blobs from `POST /v1/evidence` so they are kept |
-| `push` | Yes, only if the person opted in | The server cannot send a notification without it |
-| `statusSecret` | Sent once over TLS | Stored only as a slow salted hash (PBKDF2-SHA256 in `packages/server`) |
+| `confirmationNumber` | Sent over TLS | New case: made on the phone (80 random bits) and shown once; addition: the original's, which authorizes it. Stored only as a SHA-256. Nothing can be read back with it |
+
+An addition (`POST /v1/additions`) is the same sealed submission, stored as a new case whose `appends_to` names the original.
 
 Consequences: the server cannot sort by urgency, filter by violation type, or alert staff about an urgent case. The admin app decrypts the queue in the browser with the testimony key and sorts there. Reviewers and the AI pipeline hold only the testimony key; names and contacts need the identity key.
 

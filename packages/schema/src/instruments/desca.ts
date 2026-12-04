@@ -1,5 +1,5 @@
 import type { Choice, Instrument } from '../instrument';
-import { COMMON_CONSENT, YES_NO_UNKNOWN } from './common';
+import { COMMON_CONSENT, YES_NO, YES_WHICH_NO, ageSexGenderQuestions, indigenousQuestions } from './common';
 
 const DISCRIMINATION_GROUNDS: readonly Choice[] = [
   { value: 'party_affiliation', label: { es: 'Afiliación o simpatía partidaria', en: 'Party affiliation or sympathy' } },
@@ -17,7 +17,7 @@ const DISCRIMINATION_GROUNDS: readonly Choice[] = [
 
 export const descaInstrument = {
   id: 'desca',
-  version: '2026-12-03',
+  version: '2026-12-03.2',
   title: {
     es: 'Derechos económicos, sociales, culturales y ambientales (DESCA)',
     en: 'Economic, social, cultural and environmental rights (ESCER)',
@@ -100,6 +100,7 @@ export const descaInstrument = {
           id: 'desca.A.relacion',
           ref: 'A.relacion',
           input: 'single',
+          declinable: false,
           prompt: { es: '¿Cuál es su relación con los hechos?', en: 'What is your relationship to the events?' },
           choices: [
             { value: 'directly_affected', label: { es: 'Persona afectada directa', en: 'Directly affected person' } },
@@ -133,26 +134,8 @@ export const descaInstrument = {
         en: 'Do not write your name or contact details here; those are stored separately, on the confidential identification sheet.',
       },
       questions: [
-        {
-          id: 'desca.B.1',
-          ref: 'B.1',
-          input: 'shortText',
-          tags: ['sensitive'],
-          prompt: {
-            es: 'Su edad, sexo y, si desea indicarlo, su identidad de género.',
-            en: 'Your age, sex and, if you wish to say, your gender identity.',
-          },
-        },
-        {
-          id: 'desca.B.2',
-          ref: 'B.2',
-          input: 'shortText',
-          tags: ['legal'],
-          prompt: {
-            es: '¿Se identifica como parte de un pueblo indígena o afrodescendiente? ¿Cuál? ¿Qué idioma habla en casa?',
-            en: 'Do you identify as part of an Indigenous or Afro-descendant people? Which one? What language do you speak at home?',
-          },
-        },
+        ...ageSexGenderQuestions('desca', 'B.1', ['sensitive']),
+        ...indigenousQuestions('desca', 'B.2', ['legal']),
         {
           id: 'desca.B.3',
           ref: 'B.3',
@@ -175,6 +158,7 @@ export const descaInstrument = {
           id: 'desca.B.5',
           ref: 'B.5',
           input: 'multi',
+          declinable: false,
           tags: ['legal'],
           prompt: { es: '¿Cumplía alguno de estos roles?', en: 'Did you have any of these roles?' },
           choices: [
@@ -197,7 +181,8 @@ export const descaInstrument = {
         {
           id: 'desca.B.6',
           ref: 'B.6',
-          input: 'longText',
+          input: 'single',
+          choices: YES_WHICH_NO,
           tags: ['sensitive'],
           prompt: {
             es: '¿Tiene alguna discapacidad, enfermedad o condición que debamos tener en cuenta?',
@@ -260,7 +245,7 @@ export const descaInstrument = {
             es: '¿Le han exigido participar en actividades partidarias, marchas o aportes como condición para conservar el empleo?',
             en: 'Have you been required to take part in party activities, marches or contributions as a condition for keeping your job?',
           },
-          choices: [...YES_NO_UNKNOWN],
+          choices: [...YES_NO],
         },
         {
           id: 'desca.C.4',
@@ -612,7 +597,6 @@ export const descaInstrument = {
             { value: 'improved', label: { es: 'Mejoraron', en: 'Improved' } },
             { value: 'same', label: { es: 'Igual', en: 'Same' } },
             { value: 'worsened', label: { es: 'Empeoraron', en: 'Worsened' } },
-            { value: 'unknown', label: { es: 'No sabe', en: "Don't know" } },
           ],
         },
       ],

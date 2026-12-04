@@ -11,7 +11,7 @@ It is part of a wider accountability system: an admin backend reviews and approv
 | Path | What it is | Owner |
 |---|---|---|
 | `apps/pwa` | The PWA: Vite + React + TypeScript, installable, works offline. `functions/v1` mounts the ingestion API on the same origin | PWA team |
-| `apps/admin` | Staff portal: opens sealed cases in the browser, queue, case review, decisions, messages to the person, draft case file. `functions/api` mounts the admin API | Admin team |
+| `apps/admin` | Staff portal: opens sealed cases in the browser, queue, case review, decisions, additions linked to their case, draft case file. `functions/api` mounts the admin API | Admin team |
 | `packages/server` | Ingestion API and admin API (Hono on Cloudflare Pages Functions, D1, R2). Stores only sealed boxes | Backend team |
 | `packages/schema` | The 8 instruments as typed data (ES/EN), the API contract (zod), sealed-box encryption, and flow helpers | Shared; changes need review from both teams |
 | `services/brain` | Organization brain: local hybrid search (BM25 + multilingual vectors) over the public documentary library, served on `127.0.0.1` for the portal. See [docs/brain.md](docs/brain.md) | Brain team |
@@ -38,7 +38,7 @@ pnpm build
 
 **Testing on a phone:** service workers and the microphone need HTTPS, so a LAN IP only gives you a partial test. Use the live demo, or run a tunnel such as `cloudflared tunnel --url http://localhost:5173`. To deploy, run `pnpm --filter @legalpuente/pwa run deploy`, which needs access to the Cloudflare account. Per-PR preview URLs require connecting this repo under Cloudflare Pages → legalpuente → Settings → Builds.
 
-**Demo mode:** with no `VITE_API_URL` set (as in `pnpm dev`), the PWA runs in demo mode. Submissions stay on the phone: only the case code and a hash of the secret phrase are kept, and the screen says so. Production builds use `apps/pwa/.env.production`: `VITE_API_URL=/` (the API on the same origin) and `VITE_TEST_PHASE=1`.
+**Demo mode:** with no `VITE_API_URL` set (as in `pnpm dev`), the PWA runs in demo mode. Submissions stay on the phone: only a hash of each confirmation number is kept, so additions can be tried, and the screen says so. Production builds use `apps/pwa/.env.production`: `VITE_API_URL=/` (the API on the same origin) and `VITE_TEST_PHASE=1`.
 
 ## The flow
 
@@ -49,8 +49,8 @@ flowchart LR
   urgent --> sections["Instrument sections<br/>one question per screen"]
   sections --> identity["Identity sheet<br/>(optional, sealed)"] --> contact["How to hear back"]
   contact --> evidence["Evidence<br/>(metadata stripped, hashed, sealed)"] --> review["Review"]
-  review --> finish["Secret phrase → submit"] --> receipt["Case code + phrase"]
-  receipt -.-> status["Status check"]
+  review --> finish["Send"] --> receipt["Confirmation number<br/>(shown once)"]
+  receipt -.-> add["Add information to the case<br/>(append-only)"]
 ```
 
 ## Ground rules

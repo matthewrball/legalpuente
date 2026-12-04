@@ -10,6 +10,7 @@ export const INSTRUMENT_IDS = [
   'confiscation',
   'environmental',
   'desca',
+  'religion',
 ] as const;
 export type InstrumentId = (typeof INSTRUMENT_IDS)[number];
 
@@ -28,6 +29,10 @@ export interface Choice {
   label: Localized;
   /** Selecting it reveals a free-text field ("Otro", "Sí — ¿cuáles?"). */
   specify?: boolean;
+  /** Visible label of that free-text field ("Número o usuario de Signal"). Defaults to a generic "especifique". */
+  specifyLabel?: Localized;
+  /** Keyboard for that free-text field. Defaults to plain text. */
+  specifyType?: 'email' | 'tel';
   /** In a multi-select, selecting it clears the other choices ("Ninguno"). */
   exclusive?: boolean;
 }
@@ -59,11 +64,16 @@ interface QuestionBase {
   /** Defaults to 'respondent'. */
   audience?: Audience;
   showIf?: Condition;
+  /**
+   * Defaults to true: the PWA offers «Prefiero no responder», the single opt-out shared by every question.
+   * False where an opt-out makes no sense (who is telling the account, a checklist that already has "Ninguno").
+   */
+  declinable?: boolean;
 }
 
 export type Question =
   | (QuestionBase & { input: 'shortText' })
-  /** Narrative answer. The PWA offers on-device dictation here. */
+  /** Narrative answer: a growing text area with the full dictation panel (the PWA offers dictation in every text field). */
   | (QuestionBase & { input: 'longText' })
   /** Exact date, or approximate free text ("abril de 2018"). */
   | (QuestionBase & { input: 'date' })

@@ -15,7 +15,8 @@ const S = {
     resumeHelp: 'Necesitará su clave.',
     start: 'Empezar',
     questions: (n: number) => `${n} preguntas · todas se pueden saltar`,
-    status: 'Ver el estado de mi caso',
+    add: 'Añadir información a un caso que ya envié',
+    addHelp: 'Necesitará su número de confirmación.',
     note: 'Sus respuestas se guardan cifradas en este teléfono.',
   },
   en: {
@@ -25,7 +26,8 @@ const S = {
     resumeHelp: 'You will need your PIN.',
     start: 'Start',
     questions: (n: number) => `${n} questions · all can be skipped`,
-    status: 'Check the status of my case',
+    add: 'Add information to a case I already sent',
+    addHelp: 'You will need your confirmation number.',
     note: 'Your answers are stored encrypted on this phone.',
   },
 };
@@ -39,10 +41,51 @@ function respondentQuestionCount(instrumentId: keyof typeof INSTRUMENTS): number
   return n;
 }
 
-export function Home() {
-  const { locale, startDraft, show } = useApp();
+/** The complaint types as tear-off coupons; opening one shows its examples and a start button. */
+export function CategoryPicks({ onStart, label }: { onStart: (categoryId: string) => void; label?: string }) {
+  const { locale } = useApp();
   const s = useStrings(S);
   const [open, setOpen] = useState<string | null>(null);
+
+  return (
+    <ul className="coupons picks" role="list" aria-label={label}>
+      {VIOLATION_CATEGORIES.map((category) => {
+        const expanded = open === category.id;
+        const panelId = `pick-${category.id}`;
+        return (
+          <li key={category.id} className="coupon pick-item" data-open={expanded}>
+            <button
+              type="button"
+              className="pick"
+              aria-expanded={expanded}
+              aria-controls={panelId}
+              onClick={() => setOpen(expanded ? null : category.id)}
+            >
+              <span className="pick-code caps" aria-hidden="true">
+                {ROUTE_CODE[category.instrument]}
+              </span>
+              <span className="vperf" aria-hidden="true" />
+              <span className="pick-label">{tr(category.label, locale)}</span>
+              <Icon name="chevron" />
+            </button>
+            <div className="pick-panel" id={panelId} hidden={!expanded}>
+              <p className="help">{tr(category.examples, locale)}</p>
+              <p className="pick-count caps carbon num">{s.questions(respondentQuestionCount(category.instrument))}</p>
+              <button type="button" className="btn btn-block pick-start" onClick={() => onStart(category.id)}>
+                {s.start}
+                <Icon name="arrow" />
+              </button>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function Home() {
+  const { startDraft, show } = useApp();
+  const s = useStrings(S);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
@@ -70,44 +113,23 @@ export function Home() {
         </div>
       ) : null}
 
-      <ul className="coupons picks" role="list">
-        {VIOLATION_CATEGORIES.map((category) => {
-          const expanded = open === category.id;
-          const panelId = `pick-${category.id}`;
-          return (
-            <li key={category.id} className="coupon pick-item" data-open={expanded}>
-              <button
-                type="button"
-                className="pick"
-                aria-expanded={expanded}
-                aria-controls={panelId}
-                onClick={() => setOpen(expanded ? null : category.id)}
-              >
-                <span className="pick-code caps" aria-hidden="true">
-                  {ROUTE_CODE[category.instrument]}
-                </span>
-                <span className="vperf" aria-hidden="true" />
-                <span className="pick-label">{tr(category.label, locale)}</span>
-                <Icon name="chevron" />
-              </button>
-              <div className="pick-panel" id={panelId} hidden={!expanded}>
-                <p className="help">{tr(category.examples, locale)}</p>
-                <p className="pick-count caps carbon num">{s.questions(respondentQuestionCount(category.instrument))}</p>
-                <button type="button" className="btn btn-block pick-start" onClick={() => startDraft(category.id)}>
-                  {s.start}
-                  <Icon name="arrow" />
-                </button>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+      <CategoryPicks onStart={(id) => startDraft(id)} />
 
-      <footer className="home-foot">
-        <button type="button" className="linkrow" onClick={() => show({ name: 'status' })}>
-          {s.status}
+      <div className="coupons home-add">
+        <button type="button" className="coupon pick" onClick={() => show({ name: 'add' })}>
+          <span className="pick-code" aria-hidden="true">
+            <Icon name="plus" />
+          </span>
+          <span className="vperf" aria-hidden="true" />
+          <span className="pick-label">
+            {s.add}
+            <span className="pick-more">{s.addHelp}</span>
+          </span>
           <Icon name="chevron" />
         </button>
+      </div>
+
+      <footer className="home-foot">
         <p className="note">
           <Icon name="lock" small />
           {s.note}

@@ -1,3 +1,4 @@
+import { MAX_EVIDENCE_ITEMS } from '@legalpuente/schema';
 import { useId, useRef, useState, type ChangeEvent } from 'react';
 import { MAX_EVIDENCE_BYTES } from '../../config';
 import { prepareEvidence, type DraftEvidence, type EvidenceKind } from '../../evidence';
@@ -8,8 +9,8 @@ import { Icon, type IconName } from '@legalpuente/ui/Icon';
 import { formatBytes } from './common';
 import './end.css';
 
-/** SubmissionSchema accepts at most 50 evidence items. */
-const MAX_ITEMS = 50;
+/** Files and voice recordings together. */
+const MAX_ITEMS = MAX_EVIDENCE_ITEMS;
 
 const ACCEPT =
   'image/*,video/*,audio/*,application/pdf,.pdf,.doc,.docx,.odt,.rtf,.txt,.xls,.xlsx,.ods,.ppt,.pptx,.odp';
@@ -46,6 +47,9 @@ const S = {
     fingerprintHelp: 'Sirve para demostrar que el archivo no cambió.',
     stripped: 'Sin ubicación ni datos del teléfono',
     warning: 'Puede contener ubicación o autor. Revíselo antes de enviar.',
+    recording: (ref: string) => `Grabación de voz de la respuesta ${ref}`,
+    recordingStatus: 'Grabada en la aplicación, sin ubicación. Su voz puede identificarle.',
+    pendingTranscript: 'Transcripción pendiente',
     describe: 'Qué muestra (opcional)',
     describePlaceholder: 'Por ejemplo: dónde y cuándo se tomó',
     remove: (name: string) => `Quitar ${name}`,
@@ -82,6 +86,9 @@ const S = {
     fingerprintHelp: 'Proves the file has not changed.',
     stripped: 'No location or phone details',
     warning: 'May contain location or author. Check it before sending.',
+    recording: (ref: string) => `Voice recording for answer ${ref}`,
+    recordingStatus: 'Recorded in the app, with no location. Your voice can identify you.',
+    pendingTranscript: 'Transcription pending',
     describe: 'What it shows (optional)',
     describePlaceholder: 'For example: where and when it was taken',
     remove: (name: string) => `Remove ${name}`,
@@ -313,15 +320,16 @@ function EvidenceStub({
         </button>
       </div>
       <p className="end-stub-meta">
-        <span>{s.kinds[item.kind]}</span>
+        <span>{item.recording ? s.recording(item.recording.questionId.slice(item.recording.questionId.indexOf('.') + 1)) : s.kinds[item.kind]}</span>
         <span className="num">{formatBytes(item.size, locale)}</span>
+        {item.recording?.transcription === 'pending' ? <span className="chip">{s.pendingTranscript}</span> : null}
       </p>
       <p className="caps carbon num end-hash" title={s.fingerprintHelp}>
         {s.fingerprint}: {item.sha256.slice(0, 4)}…
       </p>
       <p className="end-stub-status">
-        <Icon name={item.metadataStripped ? 'check' : 'alert'} small />
-        <span>{item.metadataStripped ? s.stripped : s.warning}</span>
+        <Icon name={item.recording || item.metadataStripped ? 'check' : 'alert'} small />
+        <span>{item.recording ? s.recordingStatus : item.metadataStripped ? s.stripped : s.warning}</span>
       </p>
       <label className="label end-stub-label" htmlFor={id}>
         {s.describe}
