@@ -43,3 +43,4 @@ The demo flow follows the brief. A person submits a fictional complaint on the p
 4. Translations: Miskito, Mayangna, Creole English.
 5. Evaluate HURIDOCS Uwazi as the admin and case store before building more custom infrastructure (concept note, ref 12).
 6. Optional: OpenTimestamps anchoring of submission hashes; Nostr only for public reports.
+7. Future work: evaluate TLSNotary or similar tools alongside archiving to preserve verifiable records of public web content while sources remain accessible, before widespread website shutdowns make collection impossible.

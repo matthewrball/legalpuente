@@ -1,0 +1,116 @@
+# Evidence verifiability proposal: LegalPuente
+
+December 3, 2026 · @Matseoi
+
+Status: proposal, not an implementation or security assessment. Fictional data only.
+
+## Summary
+
+At intake, LegalPuente hashes each sealed object and registers its digest in a case manifest. At a fixed daily cutoff, it combines the manifests into a Merkle tree, signs the batch record, and timestamps a digest covering both the record and its signature using RFC 3161 and OpenTimestamps (OTS).
+
+The phone and its encryption protocol do not change. Only a batch-level 32-byte commitment, or a client-blinded derivative of it, is submitted to timestamp services; objects, individual object hashes, manifests and batch records stay private. Requests also expose service-level metadata such as source address and request time.
+
+Given an object and its proof bundle, a verifier can establish that:
+
+1. The presented ciphertext matches the bytes committed to by a batch record.
+2. The record bears a valid signature under an independently trusted LegalPuente custodian key.
+3. The signed record existed no later than an external time bound, subject to the timestamp mechanism's trust assumptions.
+
+This is not proof of continuous custody, uninterrupted storage, authorship, capture time or factual truth. It does not independently prove that LegalPuente possessed the complete object at the timestamped time: a commitment can be made from a digest alone. Its intended courtroom use is to support authentication, not to guarantee admissibility.
+
+## Threat model
+
+The five adversaries are described in [threat-model.md](threat-model.md). Their consequences for this proposal are:
+
+| Adversary | Attempt | Protection and remaining limit |
+|---|---|---|
+| Opposing party or the state | Claim that evidence was altered, fabricated later or backdated | Object hashes, inclusion proofs and external timestamps support byte integrity and an existence bound. Fabrication before registration remains possible. |
+| Insider or coerced employee holding the testimony decryption key | Alter, swap, insert or backdate evidence | Altered ciphertext cannot match an already anchored commitment. Newly registered objects require a new commitment. Decryption authority does not itself grant signing authority; pre-registration fabrication and omission remain possible. |
+| Host or database operator | Roll back, discard or reorder records, or present different histories | Chained records expose inconsistency relative to independently retained checkpoints. They do not alone detect withheld suffixes, forks or missing stored objects. |
+| Attacker who later steals the signing key | Forge records purporting to predate the compromise | Timestamping the signature prevents a newly forged signed record from obtaining a genuinely earlier external bound, assuming the timestamp mechanism remains trustworthy. Self-declared dates are not authenticated time. |
+| State targeting submitters | Match known files, correlate timestamps, or discover receipts on seized phones | Hash randomized ciphertext rather than plaintext; disclose only batch commitments externally on a fixed schedule. Possession of exact ciphertext, decryption keys or disclosed proofs can still enable correlation. |
+
+## Construction
+
+Let `H` be SHA-256 and `||` byte concatenation. Hashes in records use lowercase hexadecimal. Structured records use RFC 8785 JSON Canonicalization Scheme (JCS), encoded as UTF-8; integer fields must be non-negative safe integers. Preserve the exact canonical bytes used for hashing and signing.
+
+| Step | Definition | Purpose |
+|---|---|---|
+| Object digest | `h = H(o)`, where `o` is the exact stored byte sequence of one sealed object | Commits to stored ciphertext, not a later JSON reserialization or a plaintext file. |
+| Case manifest | `M`: canonical record containing protocol version, opaque case ID, and an ordered list of `(objectId, role, byteLength, sha256)` | Binds the registered objects and their roles to one case. Object IDs are unique within the manifest; list order is preserved. |
+| Case leaf | `L = H(0x00 \|\| M)` | Separates leaf hashing from internal-node hashing. |
+| Batch tree | RFC 6962 section 2.1: internal nodes are `H(0x01 \|\| left \|\| right)`; no padding; an empty tree has root `H(empty)` | Supports individual case inclusion proofs with logarithmic hash-path size. |
+| Batch record | `R`: canonical record containing protocol version, log ID, signing key ID, batch number, scheduled UTC slot, leaf count, root, and previous batch digest `D` (null for genesis) | Binds the tree to its log and predecessor. Batch numbers advance by one and leaf order is fixed at closure. The slot is a custodian claim, not an independently proven intake time. |
+| Signature | `s = Ed25519.Sign(sk, UTF8("legalpuente/batch/v1") \|\| 0x00 \|\| R)` | Attributes the batch record to the custodian key and separates this signature from other protocol uses. |
+| Stamp digest | `D = H(R \|\| s)`, using the raw 64-byte Ed25519 signature | Commits to the record and the signature together. |
+| External timestamps | RFC 3161 token over `D`, plus a completed OTS proof starting from `D` | Supplies external existence bounds with different trust assumptions. |
+
+Use `D` as the SHA-256 message imprint in RFC 3161. For OTS, use an interface accepting a precomputed digest and preserve any client-side blinding operations in the proof. Do not accidentally treat `D` as a file and silently add another hash layer without recording that derivation.
+
+An inclusion proof identifies both the leaf index and tree size. A case manifest proves membership of its listed objects, not that every submitted object was registered. Corrections or additions create a new manifest revision in a later batch; they never replace an anchored manifest.
+
+## Protocol
+
+### Register
+
+Hash the exact sealed bytes selected for storage. Register the manifest with the case. Do not treat a client-provided hash as proof that the complete object was received. Retain transformed or re-encrypted objects as distinct artifacts with new digests; a declared relationship to an earlier artifact is a claim, not proof of that transformation.
+
+### Close a batch
+
+At a fixed daily cutoff, close the batch, including an empty batch when there are no cases. Freeze leaf order, build the tree, sign `R`, and request both timestamp mechanisms over `D`. Retain the signed record and all data needed to construct inclusion proofs.
+
+Validate RFC 3161 responses, including the imprint, request nonce, TSA signature, certificate chain, policy and applicable certificate status. Archive the token and supporting validation material. Its time bound must account for the TSA's stated accuracy or policy; it is not simply an exact reading of `genTime`.
+
+OTS initially returns a pending proof. Retry upgrades until a Bitcoin anchoring path is available, then archive the completed proof. Completion commonly takes hours but has no guaranteed deadline. Completed verification does not require trusting a calendar signing key, but does rely on hash security and the relevant Bitcoin assumptions. A block timestamp is not a precise UTC receipt time.
+
+Keep the two timestamp results separate. An RFC 3161 result can be available while OTS is pending; do not report dual verification until both verify. Retain failures and delays rather than presenting a scheduled cutoff as a successful external timestamp.
+
+### Verify
+
+A proof bundle contains the case manifest, leaf index and tree size, Merkle inclusion path, batch record, custodian signature, RFC 3161 token with validation material, and completed OTS proof. The verifier obtains the custodian public key and TSA trust anchors independently, not merely from the bundle.
+
+Recompute the object's digest and length, check its manifest entry, derive the leaf and root, and compare the root and leaf count with `R`. Verify the signature and both timestamp paths to `D`. Report each external bound and its assumptions separately; do not combine them into an unsupported exact time.
+
+For a history claim, also verify the predecessor records against an independently retained checkpoint. A single-object inclusion proof does not establish completeness, freshness or a unique log history.
+
+### Remove
+
+Delete sealed objects and manifests according to the retention policy, including applicable copies and backups. Retain the leaf hashes and necessary tree material or precomputed paths so other cases' proofs remain usable. Register a tombstone referring to the prior leaf and batch in a subsequent batch.
+
+A tombstone proves that a deletion statement was registered, not that all copies were destroyed. Destroying a manifest can also make its own case unverifiable unless an authorized recipient retained a proof bundle. Previously disclosed proofs and external commitments cannot be recalled.
+
+## Limits and privacy
+
+- Fabrication or editing before registration is not detected. Without an externally retained intake commitment, an omitted submission may never become detectable.
+- Daily closure bounds the normal registration delay only when the protocol is followed. It does not guarantee a maximum one-day deletion or omission window against a malicious operator.
+- A valid chain can be replayed as an old state. Independently retained heads provide a comparison point; detecting forks requires comparing views or a witness mechanism.
+- A compromised signer can register false cases. Timestamps constrain when the signed commitments existed, not whether the signer was honest or whether compromise had already occurred.
+- The registered objects are ciphertext. Linking a disclosed plaintext to a registered object requires decryption and a verifiable linkage or a custodian's certification; a matching plaintext hash alone is insufficient.
+- Randomized encryption prevents a party holding only a candidate plaintext from directly reproducing the ciphertext hash, assuming secure encryption, fresh randomness and no relevant key compromise. It does not protect against matching the exact ciphertext or information learned from disclosed proofs.
+- Fixed-schedule batch commitments do not directly expose case volume or individual submission times to timestamp services. Source addresses, retries, outages and later proof disclosures remain observable. Keep individual hashes, manifests and tree sizes private unless disclosure is authorized.
+- Hashing does not erase information or make a record anonymous. Treat proof bundles and deletion references as potentially identifying records. This proposal adds no phone-side receipt; existing device artifacts can still expose use of the app.
+
+## Open decisions
+
+1. Who holds the custodian signing key, how reviewers establish trust in it, and how rotation, revocation and compromise history are recorded.
+2. The batch interval and operational response to missed cutoffs. Shorter intervals reduce normal delay but can expose finer registration timing when proofs are disclosed.
+3. Which RFC 3161 authorities, accuracy policies and validation material are acceptable to the intended legal mechanisms. Legal advisers must assess the evidentiary requirements.
+4. Exact manifest field schemas, object roles, revision links and leaf ordering, with cross-implementation test vectors for canonicalization and proofs.
+5. Who independently retains checkpoints, how proof bundles survive loss of the primary host, and how retention and disclosure policies apply to verification artifacts.
+
+## Next phases
+
+- **Phone commitments:** register a versioned, domain-separated salted commitment to each plaintext evidence file inside the sealed submission. An authorized party first decrypts and discloses the commitment opening; subsequent verifiers can check the disclosed file without receiving a decryption key. The opening enables matching by anyone who receives it, and does not alone prove that the file decrypts from a particular ciphertext object. Single-file disclosure also requires suitable proof granularity.
+- **Witness cosigning:** witnesses retain and compare batch heads and enforce a consistent sequence. This can expose forks or withheld history; cosignatures alone do not guarantee object availability.
+- **Anchored audit history:** include a hash-chained audit-log head in each batch. This makes recorded events tamper-evident relative to retained anchors, not proof that every access was recorded.
+- **Long-term renewal:** preserve verification material and renew evidence before hash algorithms, certificates or signature algorithms become inadequate, following an archival approach such as RFC 4998. Re-stamping cannot repair an already broken assurance.
+
+## References
+
+- [RFC 6962, section 2.1](https://www.rfc-editor.org/rfc/rfc6962.html#section-2.1): Merkle tree construction and inclusion proofs; this proposal reuses the tree rules, not the full Certificate Transparency protocol.
+- [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785.html): JSON Canonicalization Scheme.
+- [RFC 3161](https://www.rfc-editor.org/rfc/rfc3161.html): Time-Stamp Protocol and TSA trust considerations.
+- [RFC 4998](https://www.rfc-editor.org/rfc/rfc4998.html): Evidence Record Syntax and archival renewal.
+- [OpenTimestamps](https://opentimestamps.org/) and [client documentation](https://github.com/opentimestamps/opentimestamps-client): timestamp proofs, pending-proof upgrades and privacy considerations.
+
+The real-data safeguards in [security.md](security.md) still apply.

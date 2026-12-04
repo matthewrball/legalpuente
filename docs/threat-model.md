@@ -5,32 +5,45 @@ Scope: evidence integrity and verifiable registration records only; no backend i
 
 ## Verification goal
 
-A reviewer can verify that a file matches the bytes registered in a signed evidence manifest, and that the manifest was signed by a trusted evidence custodian key. This does not establish who created the evidence or whether its contents are true.
+A reviewer can verify that a sealed object matches the bytes committed to by a manifest included in a custodian-signed, externally timestamped batch record. This supports byte integrity, custodian attribution and an external existence bound. It does not establish who created the evidence, whether its contents are true, or continuous custody.
 
-## Minimal crypto proposal
+The ultimate audience is a court. Authenticity is a central concern in the Berkeley Protocol's guidance on digital open-source evidence. Cryptographic verification can support authentication, but does not by itself establish admissibility, which depends on the applicable legal rules.
 
-- Hash each evidence file with SHA-256.
-- Register its evidence ID, digest, byte length and manifest version in a manifest.
-- Sign the exact manifest bytes using Ed25519. Preserve those bytes for verification rather than reserializing JSON.
-- Verify the signature using an independently trusted custodian public key, then recompute the file digest and length.
-- Treat transformed files (for example, metadata-stripped images) as separate artifacts with their own digests and a signed reference to the source digest. That reference records a claim, not proof of the transformation.
+## Adversaries and challenges
 
-Trust begins when the custodian registers the file. Changes or fabrication before that point are not detected. A public key supplied alongside a file is not, by itself, trustworthy.
+1. **The state or opposing counsel:** alleges that the NGO fabricated evidence after the fact, altered it, or backdated its records. The record must support scrutiny of these claims, not merely internal verification.
+2. **An insider or coerced employee:** has access to the testimony decryption key and can seek to alter, delete or insert evidence in the organization's records. Possession of that key does not itself grant signing authority, but exposes plaintext and enables creation of altered copies.
+3. **A hosting provider or backend administrator:** discards submissions, rolls back the database, or replays an older state. Individually valid signatures do not establish that a collection is complete or current.
+4. **An attacker who later obtains the signing key:** forges records purporting to be older than the compromise. A valid signature alone does not prove when a record was signed.
+5. **A state exploiting verifiability against submitters:** compares files seized from phones, or documents the state itself issued, against public hashes to identify submissions and potentially their submitters; correlates precise timestamps with network surveillance; or finds evidence receipts on a seized phone. Verification artifacts can become identifying evidence themselves.
+
+## Proposed verification scheme
+
+See [Evidence verifiability proposal](evidence-verifiability.md) for the construction and protocol.
+
+- Hash sealed objects with SHA-256 and bind their IDs, roles and lengths in canonical case manifests.
+- Include manifests in a daily RFC 6962-style Merkle tree, without padding.
+- Sign the chained batch record with Ed25519, then timestamp a digest covering the record and signature using RFC 3161 and OpenTimestamps.
+- Verify object membership, the custodian signature and external time bounds using independently trusted keys and timestamp validation material.
+- Keep individual object hashes and manifests private; submit only batch-level commitments to timestamp services. No phone changes are required.
+
+Fabrication or omission before registration is not detected. A public key supplied alongside a file is not, by itself, trustworthy.
 
 ## Threats and limits
 
 | Threat | Protection or limitation |
 |---|---|
-| File modification, substitution or truncation | Digest verification fails against the trusted signed manifest. |
-| Manifest alteration or evidence ID substitution | Signature verification fails. |
-| Replacement of both file and manifest | Requires a trusted signing key to pass verification; trusting an attacker-supplied key defeats this protection. |
-| Compromised or dishonest signer | Can register false evidence or sign replacement records. Cryptography alone cannot prevent this. |
-| Deletion or replay of an older valid record | Not detected by this minimal scheme; it provides neither availability nor freshness. |
+| File modification, substitution or truncation | Digest verification fails against the manifest included in the anchored batch. |
+| Manifest alteration or evidence ID substitution | The manifest no longer matches its inclusion proof against the anchored root. |
+| Replacement of both file and manifest | A new signed batch cannot reuse an earlier valid external timestamp for different content, assuming secure hashes and trustworthy timestamp verification. |
+| Compromised or dishonest signer | Can register false evidence. External timestamps constrain existence of the signed commitments, not truth or honesty. |
+| Deletion, rollback or replay of an older valid record | Chains reveal inconsistency relative to independently retained checkpoints, but do not alone guarantee availability, completeness, freshness or a unique history. |
+| Verifiability used to identify submitters | Randomized ciphertext hashing and private manifests reduce plaintext matching; exact ciphertext, disclosed proofs and device artifacts can still enable correlation. |
 
 ## Open decisions
 
-- Who acts as the evidence custodian and holds the signing key?
-- How do reviewers obtain trusted public keys and handle key compromise?
-- What exact manifest format and file-registration point do we use?
+- Who acts as the evidence custodian, and how do reviewers trust, rotate and revoke signing keys?
+- Which timestamp services, batch interval and verification policies are acceptable?
+- What exact manifest schema and registration point do we use, and who independently retains checkpoints and proofs?
 
 Narrowing this proposal does not remove the real-data safeguards in [security.md](security.md).
