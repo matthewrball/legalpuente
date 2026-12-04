@@ -14,12 +14,14 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@legalpuente/ots": "workspace:*",
     "@legalpuente/schema": "workspace:*",
     "hono": "^4.13.23",
     "jose": "^6.2.19"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "@vitrified/typescript-opentimestamps": "0.2.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }

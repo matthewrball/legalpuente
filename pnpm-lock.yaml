@@ -295,6 +295,9 @@ importers:
 
   packages/server:
     dependencies:
+      '@legalpuente/ots':
+        specifier: workspace:*
+        version: link:../ots
       '@legalpuente/schema':
         specifier: workspace:*
         version: link:../schema
@@ -308,6 +311,9 @@ importers:
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
+      '@vitrified/typescript-opentimestamps':
+        specifier: 0.2.2
+        version: 0.2.2(typescript@7.0.2)
       typescript:
         specifier: ^7.0.2
         version: 7.0.2

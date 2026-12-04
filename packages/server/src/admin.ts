@@ -14,6 +14,7 @@ import {
 import { Hono, type Context } from 'hono';
 import { authenticate } from './access';
 import { now, type Env } from './env';
+import { registerOtsRoutes } from './ots';
 import { CASE_CODE } from './secret';
 import { registerStaffRoutes } from './staff';
 
@@ -179,6 +180,7 @@ export function createAdminApp() {
   });
 
   registerStaffRoutes(app, audit);
+  registerOtsRoutes(app, audit);
 
   app.notFound((c) => c.json({ error: 'not_found' }, 404));
   return app;

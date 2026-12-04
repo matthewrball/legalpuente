@@ -422,6 +422,9 @@ export const AUDIT_LABEL: Record<'es' | 'en', Record<AuditEntry['action'], strin
     grant_key: 'Dio acceso a una llave',
     revoke_key: 'Quitó acceso a una llave',
     remove_member: 'Quitó a un miembro del equipo',
+    register_ots_batch: 'Registró un lote para timestamp',
+    upgrade_ots_batch: 'Actualizó un timestamp',
+    download_ots_proof: 'Descargó una prueba de timestamp',
   },
   en: {
     list_cases: 'Opened the case list',
@@ -433,6 +436,9 @@ export const AUDIT_LABEL: Record<'es' | 'en', Record<AuditEntry['action'], strin
     grant_key: 'Granted access to a key',
     revoke_key: 'Removed access to a key',
     remove_member: 'Removed a team member',
+    register_ots_batch: 'Registered a batch for timestamping',
+    upgrade_ots_batch: 'Upgraded a timestamp',
+    download_ots_proof: 'Downloaded a timestamp proof',
   },
 };
 
