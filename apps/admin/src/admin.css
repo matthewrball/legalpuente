@@ -78,11 +78,16 @@
 }
 .side-brand {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   padding: 4px 10px 6px;
   color: var(--on-navy);
   text-decoration: none;
+}
+.side-mark {
+  flex: none;
+  width: 28px;
+  height: 28px;
 }
 .side-wordmark {
   font-size: 1.125rem;
@@ -90,6 +95,8 @@
   letter-spacing: -0.01em;
 }
 .side-team {
+  align-self: baseline;
+  margin-top: 0.35em;
   color: var(--on-navy-2);
   font-size: 0.6875rem;
 }
@@ -326,11 +333,21 @@ body > #root > .admin-gate {
     width: 44px;
     margin: 0;
   }
-  .side-wordmark {
-    font-size: 0;
+  /* Only the mark shows; the name stays for screen readers. */
+  .side-brand {
+    padding-inline: 0;
   }
-  .side-wordmark::first-letter {
-    font-size: 1.25rem;
+  .side-mark {
+    width: 34px;
+    height: 34px;
+  }
+  .side-wordmark {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .side-link {
     justify-content: center;

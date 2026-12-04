@@ -1,3 +1,4 @@
+import { BrandMark } from '@legalpuente/ui/BrandMark';
 import { Icon, type IconName } from '@legalpuente/ui/Icon';
 import type { ReactNode } from 'react';
 import { STATUS_LABEL } from './case/strings';
@@ -100,6 +101,7 @@ function Sidebar() {
   return (
     <nav className="side" aria-label={s.sections}>
       <a className="side-brand" href={format({ view: 'queue', code: null })}>
+        <BrandMark className="side-mark" />
         <span className="side-wordmark">LegalPuente</span>
         <span className="caps side-team">{s.team}</span>
       </a>

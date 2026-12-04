@@ -6,7 +6,8 @@
   "description": "LegalPuente design tokens, CSS primitives and icon set, shared by the PWA and the admin portal.",
   "exports": {
     "./app.css": "./src/app.css",
-    "./Icon": "./src/Icon.tsx"
+    "./Icon": "./src/Icon.tsx",
+    "./BrandMark": "./src/BrandMark.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p ."

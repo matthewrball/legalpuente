@@ -1,4 +1,5 @@
 import { useApp, useStrings } from '../store';
+import { BrandMark } from '@legalpuente/ui/BrandMark';
 import { Icon } from '@legalpuente/ui/Icon';
 
 const S = {
@@ -11,7 +12,10 @@ export function TopBar() {
   const s = useStrings(S);
   return (
     <header className="topbar">
-      <span className="wordmark">LegalPuente</span>
+      <span className="wordmark">
+        <BrandMark />
+        LegalPuente
+      </span>
       <div className="lang" role="group" aria-label={s.language}>
         <button type="button" lang="es" aria-pressed={locale === 'es'} onClick={() => setLocale('es')}>
           ES
