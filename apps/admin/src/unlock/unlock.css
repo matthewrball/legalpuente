@@ -1,0 +1,408 @@
+/*
+ * Passkey unlock card, the first-setup notice under the top bar, and the team page. Same coupon stock as the
+ * rest of the portal: the unlock button is the one navy-filled control on a coupon, because it is the only thing
+ * most people do here.
+ */
+
+/* ---------- Unlock card ---------- */
+.unlock-primary {
+  align-self: flex-start;
+  background: var(--navy);
+  color: var(--on-navy);
+}
+@media (hover: hover) {
+  .unlock-primary:not(:disabled):hover {
+    background: var(--navy-raised);
+  }
+}
+.unlock-go,
+.unlock-waiting,
+.unlock-code {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.unlock-go .unlock-primary {
+  margin-bottom: 2px;
+}
+.unlock-lead {
+  color: var(--ink);
+  font-size: 1.0625rem;
+  font-weight: 650;
+  text-wrap: balance;
+}
+.unlock-email {
+  font-size: 1.0625rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.unlock-ok {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--carbon);
+  font-weight: 600;
+}
+.unlock-ok .icon {
+  margin-top: 2px;
+}
+.unlock-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--signal);
+  border-radius: var(--r-sm);
+  background: #fdf1f0;
+  color: var(--ink);
+}
+.unlock-notice p {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.unlock-notice p .icon {
+  margin-top: 2px;
+  color: var(--signal);
+}
+.unlock-code-value {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.unlock-setup {
+  border: 1px solid var(--rule);
+  border-radius: var(--r-sm);
+  padding: 0 14px;
+  color: var(--ink);
+}
+.unlock-setup summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+  border-radius: 6px;
+}
+.unlock-setup summary::-webkit-details-marker {
+  display: none;
+}
+.unlock-setup summary::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--ink);
+  border-bottom: 2px solid var(--ink);
+  transform: rotate(-45deg);
+  margin: 0 2px 2px;
+  transition: transform 160ms var(--ease-out);
+}
+.unlock-setup[open] summary::before {
+  transform: rotate(45deg);
+}
+.unlock-setup > p {
+  margin: 2px 0 12px;
+}
+.unlock-setup > .btn {
+  margin-bottom: 14px;
+}
+
+.unlock-redo {
+  align-self: flex-start;
+  min-height: 44px;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+  border-radius: 4px;
+}
+.unlock-redo:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+@media (hover: hover) {
+  .unlock-redo:not(:disabled):hover {
+    color: var(--ink);
+  }
+}
+.unlock-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-sm);
+  background: var(--coupon-hover);
+}
+.unlock-confirm-actions,
+.team-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---------- First-setup notice under the top bar ---------- */
+.key-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px 10px 20px;
+  background: var(--navy-raised);
+  border-bottom: 1px solid var(--navy-line);
+  color: var(--on-navy);
+  font-size: 0.9375rem;
+  animation: key-banner-in 240ms var(--ease-out);
+}
+.key-banner p {
+  flex: 1;
+  text-wrap: pretty;
+}
+.key-banner-btn {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 0.875rem;
+}
+@keyframes key-banner-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .key-banner {
+    animation: none;
+  }
+}
+
+/* ---------- Team ---------- */
+.team {
+  flex: 1;
+  width: min(880px, 100%);
+  margin: 0 auto;
+  padding: 20px 24px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.team-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--ink);
+}
+.team-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.team-head .btn,
+.team-small {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 0.875rem;
+}
+.team-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-sm);
+  background: var(--coupon-hover);
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+.team-note .icon {
+  margin-top: 2px;
+  color: var(--carbon);
+}
+.team-load-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.team-list {
+  list-style: none;
+  padding: 0;
+  margin-top: 4px;
+}
+.team-member {
+  display: grid;
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid var(--rule);
+}
+/* Waiting for access: a tinted row, so whoever holds a key sees who to look after first. */
+.team-member[data-waiting] {
+  margin: 0 -12px;
+  padding: 16px 12px;
+  border-top-color: transparent;
+  border-radius: var(--r-sm);
+  background: var(--carbon-tint);
+}
+.team-member[data-waiting] + .team-member {
+  border-top-color: transparent;
+}
+.team-who {
+  display: grid;
+  gap: 4px;
+}
+.team-email {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: 1.0625rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.team-email > .icon {
+  color: var(--ink-2);
+}
+.team-waiting {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--carbon);
+  border-radius: 12px;
+  color: var(--carbon);
+  font-stretch: 78%;
+  font-weight: 650;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.team-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+.team-code .num {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.team-roles {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.team-role {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-height: 36px;
+}
+.team-role-chip {
+  gap: 6px;
+}
+.team-confirm {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-sm);
+  background: var(--coupon);
+}
+.team-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.team-check input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--carbon);
+}
+.team-danger {
+  border-color: var(--signal);
+  color: var(--signal);
+}
+.team-remove {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 4px;
+  border-radius: 6px;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+.team-remove:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+@media (hover: hover) {
+  .team-remove:not(:disabled):hover {
+    color: var(--signal);
+  }
+}
+.team-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.team-error .icon {
+  margin-top: 2px;
+}
+
+.team-h2 {
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+.team-table-wrap {
+  overflow-x: auto;
+}
+.team-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+.team-table th {
+  text-align: left;
+  font-stretch: 78%;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 0.75rem;
+  color: var(--ink-2);
+  padding: 6px 12px 6px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.team-table td {
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.team-table td.num {
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .team {
+    padding: 16px 12px 40px;
+  }
+  .key-banner {
+    flex-wrap: wrap;
+  }
+}

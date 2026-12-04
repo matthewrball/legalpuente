@@ -47,9 +47,9 @@ Share private keys only over Signal or a password manager, never over Slack or e
 ## Staff portal
 
 - Behind Cloudflare Access; the admin API verifies the Access token itself and refuses every request while Access is not configured.
-- Private keys are loaded per session into memory only. Closing the tab, *Bloquear*, or 15 minutes without input erases them and every decrypted case.
+- Staff unlock with a passkey (WebAuthn PRF). The PRF output decrypts a member key held encrypted on the server, and the organization keys are stored only sealed to members' public keys, so neither the server nor Cloudflare can open them. Unlocked keys live in the tab's memory only. Closing the tab, *Bloquear*, or 15 minutes without input erases them and every decrypted case. A grant can only be written by someone who holds that key, or by a member for themselves. Before granting, the holder checks the member's verification code (from their public key) with them outside the portal, so a compromised server cannot substitute its own key. Revocation stops future unlocks but cannot take back a key already opened; rotate keys for a real cut-off. As with any web app, whoever controls the served code could change it to copy keys after unlock; the portal's integrity rests on the Cloudflare account.
 - Staff answers, notes and groups are sealed in the browser to the testimony key before saving; the server never holds them in the clear.
-- The identity key is loaded separately and only for reveals, which are audited.
+- The identity key is a separate grant, given only to specific people, and every reveal is audited.
 - The page's CSP allows no third-party origin. AI drafting may only call a model on the staff member's own computer (`localhost`).
 - See [admin.md](admin.md) for setup.
 - Push and email messages must not contain case details.

@@ -15,9 +15,11 @@ import { Hono, type Context } from 'hono';
 import { authenticate } from './access';
 import { now, type Env } from './env';
 import { CASE_CODE } from './secret';
+import { registerStaffRoutes } from './staff';
 
-type AdminEnv = { Bindings: Env; Variables: { actor: string } };
-type AuditAction = AuditEntry['action'];
+export type AdminEnv = { Bindings: Env; Variables: { actor: string } };
+export type AuditAction = AuditEntry['action'];
+export type Audit = (c: Context<AdminEnv>, action: AuditAction, caseCode: string | null, subject?: string) => Promise<unknown>;
 
 interface CaseRow {
   case_code: string;
@@ -45,9 +47,9 @@ export function createAdminApp() {
     c.header('referrer-policy', 'no-referrer');
   });
 
-  const audit = (c: Context<AdminEnv>, action: AuditAction, caseCode: string | null) =>
-    c.env.DB.prepare('INSERT INTO audit (at, actor, action, case_code) VALUES (?, ?, ?, ?)')
-      .bind(now(), c.get('actor'), action, caseCode)
+  const audit: Audit = (c, action, caseCode, subject) =>
+    c.env.DB.prepare('INSERT INTO audit (at, actor, action, case_code, subject) VALUES (?, ?, ?, ?, ?)')
+      .bind(now(), c.get('actor'), action, caseCode, subject ?? null)
       .run();
 
   const caseExists = async (c: Context<AdminEnv>, code: string) =>
@@ -158,13 +160,28 @@ export function createAdminApp() {
 
   app.get('/api/audit', async (c) => {
     const code = c.req.query('case');
+    const columns = 'SELECT at, actor, action, case_code, subject FROM audit';
     const statement = code
-      ? c.env.DB.prepare('SELECT at, actor, action, case_code FROM audit WHERE case_code = ? ORDER BY id DESC LIMIT 500').bind(code)
-      : c.env.DB.prepare('SELECT at, actor, action, case_code FROM audit ORDER BY id DESC LIMIT 500');
-    const { results } = await statement.all<{ at: string; actor: string; action: AuditAction; case_code: string | null }>();
-    const entries: AuditEntry[] = results.map((r) => ({ at: r.at, actor: r.actor, action: r.action, caseCode: r.case_code }));
+      ? c.env.DB.prepare(`${columns} WHERE case_code = ? ORDER BY id DESC LIMIT 500`).bind(code)
+      : c.env.DB.prepare(`${columns} ORDER BY id DESC LIMIT 500`);
+    const { results } = await statement.all<{
+      at: string;
+      actor: string;
+      action: AuditAction;
+      case_code: string | null;
+      subject: string | null;
+    }>();
+    const entries: AuditEntry[] = results.map((r) => ({
+      at: r.at,
+      actor: r.actor,
+      action: r.action,
+      caseCode: r.case_code,
+      subject: r.subject,
+    }));
     return c.json({ entries });
   });
+
+  registerStaffRoutes(app, audit);
 
   app.notFound((c) => c.json({ error: 'not_found' }, 404));
   return app;

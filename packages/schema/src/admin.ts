@@ -68,6 +68,10 @@ export const AUDIT_ACTIONS = [
   'download_evidence',
   'save_work',
   'set_status',
+  'enroll_passkey',
+  'grant_key',
+  'revoke_key',
+  'remove_member',
 ] as const;
 
 export const AuditEntrySchema = z.object({
@@ -75,6 +79,8 @@ export const AuditEntrySchema = z.object({
   actor: z.string(),
   action: z.enum(AUDIT_ACTIONS),
   caseCode: z.string().nullable(),
+  /** The staff member an access change was about. */
+  subject: z.string().nullable(),
 });
 export type AuditEntry = z.infer<typeof AuditEntrySchema>;
 
@@ -89,3 +95,56 @@ export const PrivateKeyFileSchema = z.object({
   jwk: z.object({ kty: z.literal('EC'), crv: z.literal('P-256'), x: z.string(), y: z.string(), d: z.string() }).loose(),
 });
 export type PrivateKeyFile = z.infer<typeof PrivateKeyFileSchema>;
+
+export const KEY_ROLES = ['testimony', 'identity'] as const;
+export type KeyRole = (typeof KEY_ROLES)[number];
+
+const b64url = z.string().regex(/^[A-Za-z0-9_-]+$/);
+
+/**
+ * A staff member's passkey. The member key pair is generated in the browser; its private half is encrypted with a
+ * key derived from the passkey's PRF output, so only that passkey (Touch ID, Face ID, a security key) can open it.
+ * The server stores this blob and the public half, never anything that opens the organization's keys.
+ */
+export const StaffEnrollmentSchema = z
+  .object({
+    credentialId: b64url,
+    /** Salt passed to the passkey's PRF on every unlock. */
+    prfSalt: b64url,
+    /** Recipient id used when organization keys are sealed to this member. */
+    kid: z.string().regex(/^member-[0-9a-f]{16}$/),
+    publicJwk: z.object({ kty: z.literal('EC'), crv: z.literal('P-256'), x: b64url, y: b64url }),
+    /** Member private key (JWK JSON), AES-256-GCM under the PRF-derived key. */
+    wrappedKey: z.object({ iv: b64url, ct: b64url }),
+  })
+  .strict();
+export type StaffEnrollment = z.infer<typeof StaffEnrollmentSchema>;
+
+/** An organization private key (PrivateKeyFile JSON) sealed to one member's public key by someone who holds it. */
+export const StaffGrantSchema = z.object({
+  role: z.enum(KEY_ROLES),
+  sealed: SealedBoxSchema,
+  grantedBy: z.string(),
+  grantedAt: isoDateTime,
+});
+export type StaffGrant = z.infer<typeof StaffGrantSchema>;
+
+export const StaffMeSchema = z.object({
+  email: z.string(),
+  enrollment: StaffEnrollmentSchema.extend({ enrolledAt: isoDateTime }).nullable(),
+  grants: z.array(StaffGrantSchema),
+});
+export type StaffMe = z.infer<typeof StaffMeSchema>;
+
+export const StaffMemberSchema = z.object({
+  email: z.string(),
+  enrolledAt: isoDateTime,
+  kid: z.string(),
+  publicJwk: StaffEnrollmentSchema.shape.publicJwk,
+  roles: z.array(z.object({ role: z.enum(KEY_ROLES), grantedBy: z.string(), grantedAt: isoDateTime })),
+});
+export type StaffMember = z.infer<typeof StaffMemberSchema>;
+
+export const StaffListSchema = z.object({ members: z.array(StaffMemberSchema) });
+
+export const GrantRequestSchema = z.object({ sealed: SealedBoxSchema }).strict();

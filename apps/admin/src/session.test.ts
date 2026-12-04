@@ -1,6 +1,6 @@
 import { sealJson, type AdminCase, type CaseStatusValue, type PrivateKeyFile, type SealedBox, type TestimonyPayload } from '@legalpuente/schema';
 import { describe, expect, it } from 'vitest';
-import { publicKeyOf } from './keys';
+import { publicKeyOf, readKeyFile } from './keys';
 import { CaseSession, SessionLockedError, type CaseSessionApi } from './session';
 
 async function keyFile(role: 'testimony' | 'identity', kid: string): Promise<PrivateKeyFile> {
@@ -84,7 +84,7 @@ describe('CaseSession lock', () => {
     const { api, listings, until } = controlledApi();
     const session = new CaseSession(api, () => 'error');
 
-    const loading = session.loadKey(asFile(keyA), 'testimony');
+    const loading = session.unlock(async () => [await readKeyFile(asFile(keyA))]);
     await until(() => listings.length === 1);
     session.lock();
     listings[0]!.resolve([await sealedCase('LP-AAAA-AAAA', keyA, 'SECRETO-A')]);
@@ -101,10 +101,10 @@ describe('CaseSession lock', () => {
     const { api, listings, until } = controlledApi();
     const session = new CaseSession(api, () => 'error');
 
-    const loadingA = session.loadKey(asFile(keyA), 'testimony');
+    const loadingA = session.unlock(async () => [await readKeyFile(asFile(keyA))]);
     await until(() => listings.length === 1);
     session.lock();
-    const loadingB = session.loadKey(asFile(keyB), 'testimony');
+    const loadingB = session.unlock(async () => [await readKeyFile(asFile(keyB))]);
     await until(() => listings.length === 2);
     // Before B's list arrives, the queue is empty: nothing from A is on screen.
     expect(session.getState().cases).toEqual([]);
@@ -125,7 +125,7 @@ describe('CaseSession lock', () => {
     const { api } = controlledApi();
     const session = new CaseSession(api, () => 'error');
 
-    const loading = session.loadKey(asFile(keyA), 'testimony');
+    const loading = session.unlock(async () => [await readKeyFile(asFile(keyA))]);
     session.lock();
     await expect(loading).rejects.toBeInstanceOf(SessionLockedError);
     expect(session.getState().keys.testimony).toBeNull();

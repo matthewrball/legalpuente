@@ -29,8 +29,17 @@ flowchart LR
 
 ## Keys
 
-- The portal asks for the **testimony key** file (`.private.jwk.json`) at the start of each session. It lives only in the tab's memory: closing the tab, pressing *Bloquear*, or 15 minutes without input erases it and every decrypted case.
-- The **identity key** is loaded separately, only to reveal a signer's name, the identity sheet or contact handles. Each reveal is written to the audit log with the staff member's email.
+- **Signing in and unlocking:** staff sign in with an allowed email (Cloudflare Access; Google is one click), then unlock with their **passkey** (Touch ID, Face ID or a security key). There are no key files in daily use.
+- **How the passkey unlocks without the server holding the keys:** each staff member sets up a passkey once.
+  - The browser creates a member key pair. The private half is encrypted with a key derived from the passkey's PRF output, which only that passkey can produce.
+  - A colleague who already holds a key seals it to the new member's public key (*Equipo → Dar acceso*).
+  - The server stores only those encrypted blobs; it cannot open any of them.
+  - **Verification code:** each member sees a code derived from their public key, both on their own unlock screen and next to their name in *Equipo*. Before granting, the holder confirms the code with that person outside the portal: in person, by phone or on Signal. This stops a compromised server from swapping in its own key to receive the grant.
+- **In memory only:** unlocked keys live in the tab's memory. Closing the tab, pressing *Bloquear*, or 15 minutes without input erases them and every decrypted case. Unlocking again is one passkey prompt.
+- **Two roles:** *Casos* (the testimony key) opens cases and evidence. *Identidades* (the identity key) opens names, signatures and contact details, and is granted separately to as few people as possible. Each identity reveal is written to the audit log with the staff member's email. So are passkey setups, grants and revocations.
+- **First setup:** the first key holder imports the key file once, then saves it to their passkey. After that the file can go back to offline storage.
+- **Revoking:** removing someone's access stops their future unlocks. They may already have copied the key, so a real cut-off means rotating the keys.
+- **Browsers:** current Chrome or Safari, with a passkey stored in iCloud Keychain or Google Password Manager. Some password managers and security keys cannot derive keys (no PRF support); the portal says so.
 - The keys in `.secrets/` today were generated on a developer laptop. Before any real testimony, the key holders generate new keys on their own machines (`pnpm keys:generate --force`), keep the identity key with as few people as possible, and the PWA is rebuilt with the new public keys. Until then the PWA shows a test-phase notice (`VITE_TEST_PHASE=1` in `apps/pwa/.env.production`).
 
 ## Cloudflare account and access

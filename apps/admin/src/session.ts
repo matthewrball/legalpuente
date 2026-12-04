@@ -18,9 +18,10 @@ import {
   type ConsentSignaturePayload,
   type EvidenceItem,
   type IdentityPayload,
+  type PrivateKeyFile,
   type SealedBox,
 } from '@legalpuente/schema';
-import { KeyFileError, publicKeyOf, readKeyFile, type SessionKeys } from './keys';
+import { publicKeyOf, type SessionKeys } from './keys';
 import { isOpened, openCase, type OpenedCase, type UnreadableCase } from './model';
 
 export interface SessionState {
@@ -91,19 +92,23 @@ export class CaseSession {
     this.#commit(LOCKED);
   }
 
-  /** Throws KeyFileError (including 'wrong_role') or SessionLockedError if locked while reading the file. */
-  async loadKey(file: File, role: 'testimony' | 'identity'): Promise<void> {
+  /**
+   * Installs the keys `load` produces (a key file, or grants opened with a passkey). Throws SessionLockedError if
+   * the session was locked while they were loading, so a slow unlock can never undo Bloquear.
+   */
+  async unlock(load: () => Promise<readonly PrivateKeyFile[]>): Promise<void> {
     const generation = this.#generation;
-    const key = await readKeyFile(file);
+    const keys = await load();
     if (generation !== this.#generation) throw new SessionLockedError();
-    if (key.role !== role) throw new KeyFileError('wrong_role');
-    if (role === 'identity') {
-      this.#commit({ keys: { ...this.#state.keys, identity: key } });
+    const testimony = keys.find((k) => k.role === 'testimony');
+    const identity = keys.find((k) => k.role === 'identity') ?? this.#state.keys.identity;
+    if (!testimony) {
+      this.#commit({ keys: { ...this.#state.keys, identity } });
       return;
     }
     // A testimony key starts a new session: nothing decrypted with a previous key may survive or arrive late.
     this.#generation++;
-    this.#commit({ keys: { ...this.#state.keys, testimony: key }, cases: [], unreadable: [], loadError: null });
+    this.#commit({ keys: { testimony, identity }, cases: [], unreadable: [], loadError: null });
     await this.refresh();
   }
 

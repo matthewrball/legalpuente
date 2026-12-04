@@ -4,8 +4,10 @@ import { BrainProvider } from './library/brainContext';
 import { LibraryView } from './library/LibraryView';
 import { Queue } from './queue/Queue';
 import { useRoute } from './route';
-import { AccessScreen, KeyScreen, TopBar } from './shell';
+import { AccessScreen, TopBar } from './shell';
 import { useAdmin, useStrings } from './store';
+import { TeamView } from './unlock/TeamView';
+import { UnlockScreen } from './unlock/UnlockScreen';
 
 const S = {
   es: {
@@ -43,7 +45,16 @@ function Views() {
       </div>
     );
   }
-  if (!keys.testimony) return <KeyScreen />;
+  if (!keys.testimony) return <UnlockScreen />;
+
+  if (route.view === 'team') {
+    return (
+      <div className="admin">
+        <TopBar />
+        <TeamView />
+      </div>
+    );
+  }
 
   const selected = route.code ? cases.find((c) => c.code === route.code) : undefined;
 

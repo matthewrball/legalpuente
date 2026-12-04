@@ -3,10 +3,16 @@ import {
   AdminIdentitySchema,
   AdminMeSchema,
   AuditListSchema,
+  StaffListSchema,
+  StaffMeSchema,
   type AdminCase,
   type AuditEntry,
   type CaseStatusValue,
+  type KeyRole,
   type SealedBox,
+  type StaffEnrollment,
+  type StaffMe,
+  type StaffMember,
 } from '@legalpuente/schema';
 
 /** Client for the admin API (packages/server/src/admin.ts), same origin, behind Cloudflare Access. */
@@ -51,4 +57,20 @@ export const adminApi = {
   },
   audit: async (code?: string): Promise<AuditEntry[]> =>
     (await json(AuditListSchema, await request(code ? `/audit?case=${encodeURIComponent(code)}` : '/audit'))).entries,
+  /** This staff member's passkey enrollment and the organization keys sealed to it. */
+  staffMe: async (): Promise<StaffMe> => json(StaffMeSchema, await request('/staff/me')),
+  /** Enrolls (or replaces) this member's passkey; the server then drops their grants. */
+  enroll: async (enrollment: StaffEnrollment) => {
+    await request('/staff/me', send('PUT', enrollment));
+  },
+  staff: async (): Promise<StaffMember[]> => (await json(StaffListSchema, await request('/staff'))).members,
+  grant: async (email: string, role: KeyRole, sealed: SealedBox) => {
+    await request(`/staff/${encodeURIComponent(email)}/grants/${role}`, send('PUT', { sealed }));
+  },
+  revoke: async (email: string, role: KeyRole) => {
+    await request(`/staff/${encodeURIComponent(email)}/grants/${role}`, { method: 'DELETE' });
+  },
+  removeMember: async (email: string) => {
+    await request(`/staff/${encodeURIComponent(email)}`, { method: 'DELETE' });
+  },
 };

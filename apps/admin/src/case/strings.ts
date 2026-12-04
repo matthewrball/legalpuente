@@ -84,7 +84,7 @@ const es = {
   signedBy: (name: string, at: string) => `Firmado por ${name}, ${at}`,
   reveal: 'Revelar identidad',
   revealNeedsKey:
-    'Para revelar la identidad, cargue la llave de identidad con el botón «Cargar llave de identidad» de la barra superior.',
+    'Para revelar la identidad necesita acceso a Identidades. Pida a alguien del equipo que lo tenga que se lo dé (Equipo) y vuelva a desbloquear.',
   revealConfirmTitle: '¿Revelar la identidad de esta persona?',
   revealConfirm: (email: string) =>
     `Verá su nombre, su hoja de identidad y sus datos de contacto. Queda registrado que ${email} reveló esta identidad.`,
@@ -216,7 +216,7 @@ const en: CaseStrings = {
   signedHidden: 'Signed — name hidden',
   signedBy: (name: string, at: string) => `Signed by ${name}, ${at}`,
   reveal: 'Reveal identity',
-  revealNeedsKey: 'To reveal the identity, load the identity key with “Load identity key” in the top bar.',
+  revealNeedsKey: 'To reveal the identity you need Identities access. Ask a team member who has it to grant it to you (Team), then unlock again.',
   revealConfirmTitle: 'Reveal this person’s identity?',
   revealConfirm: (email: string) =>
     `You will see their name, identity sheet and contact details. The log records that ${email} revealed this identity.`,
@@ -303,6 +303,10 @@ export const AUDIT_LABEL: Record<'es' | 'en', Record<AuditEntry['action'], strin
     download_evidence: 'Abrió una prueba',
     save_work: 'Guardó trabajo',
     set_status: 'Cambió el estado',
+    enroll_passkey: 'Configuró su passkey',
+    grant_key: 'Dio acceso a una llave',
+    revoke_key: 'Quitó acceso a una llave',
+    remove_member: 'Quitó a un miembro del equipo',
   },
   en: {
     list_cases: 'Opened the case list',
@@ -310,6 +314,10 @@ export const AUDIT_LABEL: Record<'es' | 'en', Record<AuditEntry['action'], strin
     download_evidence: 'Opened evidence',
     save_work: 'Saved work',
     set_status: 'Changed the status',
+    enroll_passkey: 'Set up their passkey',
+    grant_key: 'Granted access to a key',
+    revoke_key: 'Removed access to a key',
+    remove_member: 'Removed a team member',
   },
 };
 

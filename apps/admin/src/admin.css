@@ -68,6 +68,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  padding: 0;
+  list-style: none;
 }
 .key-chip {
   display: inline-flex;
@@ -86,14 +88,6 @@
 .key-chip[data-loaded='true'] {
   border-color: var(--on-navy);
   color: var(--on-navy);
-}
-.key-chip-add {
-  cursor: pointer;
-  border-style: dashed;
-}
-.key-error {
-  color: #ffb4ae;
-  font-size: 0.8125rem;
 }
 .admin-email {
   color: var(--on-navy-2);

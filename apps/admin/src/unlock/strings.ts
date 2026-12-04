@@ -1,0 +1,219 @@
+import type { KeyRole } from '@legalpuente/schema';
+
+const UNSUPPORTED_ES =
+  'Este navegador no puede abrir los casos con una passkey. Use Chrome o Safari actualizados con una passkey de Apple (iCloud) o de Google. Algunas llaves de seguridad y gestores de contraseñas no pueden generar las claves que hacen falta.';
+const UNSUPPORTED_EN =
+  'This browser cannot open the cases with a passkey. Use an up-to-date Chrome or Safari with an Apple (iCloud) or Google passkey. Some security keys and password managers cannot derive the keys this needs.';
+
+export const S = {
+  es: {
+    title: 'Abrir los casos',
+    loading: 'Comprobando su passkey…',
+    loadError: 'No se pudo consultar su passkey. Revise su conexión e inténtelo de nuevo.',
+    retry: 'Reintentar',
+    unlock: 'Desbloquear con passkey',
+    unlocking: 'Esperando la passkey…',
+    unlockHelp: 'Touch ID, Face ID o la llave de seguridad que usó al configurarla.',
+    enrollBody: [
+      'Los casos llegan cifrados. Su llave queda cifrada en el servidor y solo su passkey puede abrirla.',
+      'Se configura una sola vez por persona.',
+    ],
+    enroll: 'Configurar mi passkey',
+    enrolling: 'Creando la passkey…',
+    waitingTitle: 'Su passkey está lista. Falta que alguien del equipo con acceso se lo dé.',
+    waitingTell: 'Dígale este correo a quien ya tenga acceso:',
+    myCode: 'Su código de verificación:',
+    myCodeHelp: 'Quien le dé acceso le pedirá que lo confirme por otro medio.',
+    memoryNote:
+      'Las llaves se quedan solo en la memoria de esta pestaña: se borran al cerrarla, al bloquear o tras 15 minutos sin actividad.',
+    setupSummaryWaiting: 'Configuración inicial: tengo el archivo de la llave',
+    setupSummaryUnlock: 'Tengo un archivo de llave para guardar en mi passkey',
+    setupBody:
+      'Elija el archivo de la llave de testimonios (.private.jwk.json). Si también tiene la de identidad, elija los dos a la vez. Se guardan cifrados para su passkey y se abren los casos; después ya no necesitará el archivo en esta computadora.',
+    setupPick: 'Elegir archivos de llave',
+    setupSaving: 'Guardando en su passkey…',
+    identitySaved: 'La llave de identidad quedó guardada en su passkey. Se abrirá junto con la de testimonios.',
+    redoAsk: 'Configurar de nuevo',
+    redoWarn:
+      'Se creará una passkey nueva. Perderá el acceso que tiene ahora hasta que alguien del equipo se lo dé otra vez.',
+    redoConfirm: 'Sí, configurar de nuevo',
+    cancel: 'Cancelar',
+    library: 'Consultar la biblioteca documental sin abrir casos',
+    notice: {
+      cancelled: 'Se canceló. Puede intentarlo de nuevo cuando quiera.',
+      wrong_passkey:
+        'Esa passkey no es la que tiene registrada para este portal. Puede que la haya creado en otro dispositivo o en otro perfil del navegador: use esa, o configure una nueva.',
+      stale:
+        'Su passkey funciona, pero el acceso guardado era para una passkey anterior y ya no abre la llave. Pida a alguien del equipo con acceso que se lo dé otra vez.',
+      unsupported: UNSUPPORTED_ES,
+      failed: 'No se pudo usar la passkey. Inténtelo de nuevo.',
+      not_a_key_file: 'Ese archivo no es una llave de LegalPuente.',
+      unusable_key: 'La llave está dañada o incompleta.',
+      wrong_role: 'Falta la llave de testimonios. Elíjala (puede elegirla junto con la de identidad).',
+      unreachable: 'No se pudo conectar con el servidor. Revise su conexión e inténtelo de nuevo.',
+      error: 'No se pudo completar. Inténtelo de nuevo.',
+    } as Record<string, string>,
+    unsupported: UNSUPPORTED_ES,
+  },
+  en: {
+    title: 'Open the cases',
+    loading: 'Checking your passkey…',
+    loadError: 'Could not check your passkey. Check your connection and try again.',
+    retry: 'Try again',
+    unlock: 'Unlock with passkey',
+    unlocking: 'Waiting for the passkey…',
+    unlockHelp: 'Touch ID, Face ID or the security key you used when you set it up.',
+    enrollBody: [
+      'Cases arrive encrypted. Your key stays encrypted on the server and only your passkey can open it.',
+      'Each person sets this up once.',
+    ],
+    enroll: 'Set up my passkey',
+    enrolling: 'Creating the passkey…',
+    waitingTitle: 'Your passkey is ready. Someone on the team with access still has to grant it to you.',
+    waitingTell: 'Give this email to someone who already has access:',
+    myCode: 'Your verification code:',
+    myCodeHelp: 'Whoever grants you access will ask you to confirm it some other way.',
+    memoryNote: 'Keys stay only in this tab’s memory: they are erased when you close it, lock, or after 15 minutes without activity.',
+    setupSummaryWaiting: 'First setup: I have the key file',
+    setupSummaryUnlock: 'I have a key file to save to my passkey',
+    setupBody:
+      'Choose the testimony key file (.private.jwk.json). If you also have the identity key, choose both at once. They are saved encrypted for your passkey and the cases open; after that you no longer need the file on this computer.',
+    setupPick: 'Choose key files',
+    setupSaving: 'Saving to your passkey…',
+    identitySaved: 'The identity key is saved to your passkey. It will open together with the testimony key.',
+    redoAsk: 'Set up again',
+    redoWarn: 'This creates a new passkey. You lose the access you have now until someone on the team grants it again.',
+    redoConfirm: 'Yes, set up again',
+    cancel: 'Cancel',
+    library: 'Search the documentary library without opening cases',
+    notice: {
+      cancelled: 'Cancelled. You can try again whenever you like.',
+      wrong_passkey:
+        'That passkey is not the one on file for this portal. You may have created it on another device or browser profile: use that one, or set up a new one.',
+      stale:
+        'Your passkey works, but the saved access was for an earlier passkey and no longer opens the key. Ask someone on the team with access to grant it again.',
+      unsupported: UNSUPPORTED_EN,
+      failed: 'Could not use the passkey. Try again.',
+      not_a_key_file: 'That file is not a LegalPuente key.',
+      unusable_key: 'The key is damaged or incomplete.',
+      wrong_role: 'The testimony key is missing. Choose it (you can choose it together with the identity key).',
+      unreachable: 'Could not reach the server. Check your connection and try again.',
+      error: 'Could not finish. Try again.',
+    } as Record<string, string>,
+    unsupported: UNSUPPORTED_EN,
+  },
+};
+
+export const ROLE_LABEL: Record<'es' | 'en', Record<KeyRole, string>> = {
+  es: { testimony: 'Casos', identity: 'Identidades' },
+  en: { testimony: 'Cases', identity: 'Identities' },
+};
+
+export const BANNER = {
+  es: {
+    unsaved: (roles: string) => `${roles}: abierta desde un archivo y todavía no guardada en su passkey.`,
+    save: 'Guardar en mi passkey',
+    saving: 'Guardando…',
+    saved: 'Guardada en su passkey. Ya no necesita el archivo de la llave en esta computadora.',
+    dismiss: 'Entendido',
+    failed: 'No se pudo guardar. Inténtelo de nuevo.',
+  },
+  en: {
+    unsaved: (roles: string) => `${roles}: opened from a file and not saved to your passkey yet.`,
+    save: 'Save to my passkey',
+    saving: 'Saving…',
+    saved: 'Saved to your passkey. You no longer need the key file on this computer.',
+    dismiss: 'Got it',
+    failed: 'Could not save. Try again.',
+  },
+};
+
+export const TEAM = {
+  es: {
+    title: 'Equipo',
+    lead: 'Cada persona configura su passkey una vez. Quien tiene una llave abierta puede dársela a otra persona: se cifra para la passkey de esa persona y el servidor no puede leerla.',
+    revokeNote:
+      'Quitar el acceso impide desbloqueos futuros, pero quien ya abrió la llave pudo haberla guardado. Para cortar el acceso de verdad hay que cambiar las llaves (docs/security.md).',
+    loading: 'Cargando el equipo…',
+    loadError: 'No se pudo cargar el equipo. Revise su conexión e inténtelo de nuevo.',
+    retry: 'Reintentar',
+    refresh: 'Actualizar',
+    empty: 'Nadie ha configurado su passkey todavía.',
+    you: 'Usted',
+    waiting: 'Esperando acceso',
+    enrolled: (date: string) => `Passkey configurada el ${date}`,
+    code: 'Código de verificación',
+    grantedBy: (who: string, date: string) => `por ${who}, ${date}`,
+    grant: (role: string) => `Dar acceso a ${role}`,
+    grantNeedsKey: (role: string) => `Para dar acceso a ${role}, primero desbloquee esa llave en esta sesión.`,
+    confirmGrant: (email: string, code: string) =>
+      `Confirme con ${email}, por un canal que no sea este portal (en persona, llamada o Signal), que su código es ${code}.`,
+    confirmChecked: 'Lo confirmé',
+    confirmGrantGo: 'Dar acceso',
+    codePending: 'Calculando el código…',
+    revoke: 'Quitar',
+    revokeAsk: (role: string, email: string) => `¿Quitar el acceso a ${role} a ${email}?`,
+    revokeGo: 'Sí, quitar',
+    remove: 'Quitar del equipo',
+    removeAsk: (email: string) => `¿Quitar a ${email} del equipo? Se borran su passkey y todos sus accesos.`,
+    removeGo: 'Sí, quitar del equipo',
+    cancel: 'Cancelar',
+    errors: {
+      not_a_holder:
+        'Solo quien tiene esa llave guardada a su nombre puede hacer este cambio. Si la abrió desde un archivo, guárdela primero en su passkey.',
+      not_enrolled: 'Esa persona ya no tiene passkey configurada. Se actualizó la lista.',
+      wrong_recipient: 'Esa persona configuró una passkey nueva. Se actualizó la lista: confirme su código nuevo e inténtelo otra vez.',
+      unreachable: 'No se pudo conectar con el servidor. Revise su conexión e inténtelo de nuevo.',
+      error: 'No se pudo completar. Inténtelo de nuevo.',
+    } as Record<string, string>,
+    activity: 'Actividad reciente',
+    activityEmpty: 'Todavía no hay cambios de acceso.',
+    activityError: 'No se pudo cargar la actividad.',
+    when: 'Cuándo',
+    who: 'Quién',
+    what: 'Qué',
+  },
+  en: {
+    title: 'Team',
+    lead: 'Each person sets up their passkey once. Whoever has a key open can grant it to someone else: it is encrypted for that person’s passkey and the server cannot read it.',
+    revokeNote:
+      'Removing access stops future unlocks, but someone who already opened the key could have kept it. A real cut-off means rotating the keys (docs/security.md).',
+    loading: 'Loading the team…',
+    loadError: 'Could not load the team. Check your connection and try again.',
+    retry: 'Try again',
+    refresh: 'Refresh',
+    empty: 'Nobody has set up a passkey yet.',
+    you: 'You',
+    waiting: 'Waiting for access',
+    enrolled: (date: string) => `Passkey set up on ${date}`,
+    code: 'Verification code',
+    grantedBy: (who: string, date: string) => `by ${who}, ${date}`,
+    grant: (role: string) => `Grant ${role}`,
+    grantNeedsKey: (role: string) => `To grant ${role}, unlock that key in this session first.`,
+    confirmGrant: (email: string, code: string) =>
+      `Confirm with ${email}, over a channel other than this portal (in person, a call or Signal), that their code is ${code}.`,
+    confirmChecked: 'I confirmed it',
+    confirmGrantGo: 'Grant access',
+    codePending: 'Working out the code…',
+    revoke: 'Remove',
+    revokeAsk: (role: string, email: string) => `Remove ${email}’s access to ${role}?`,
+    revokeGo: 'Yes, remove',
+    remove: 'Remove from team',
+    removeAsk: (email: string) => `Remove ${email} from the team? Their passkey and all their access are deleted.`,
+    removeGo: 'Yes, remove from team',
+    cancel: 'Cancel',
+    errors: {
+      not_a_holder: 'Only someone who has that key saved in their name can make this change. If you opened it from a file, save it to your passkey first.',
+      not_enrolled: 'That person no longer has a passkey set up. The list was refreshed.',
+      wrong_recipient: 'That person set up a new passkey. The list was refreshed: confirm their new code and try again.',
+      unreachable: 'Could not reach the server. Check your connection and try again.',
+      error: 'Could not finish. Try again.',
+    } as Record<string, string>,
+    activity: 'Recent activity',
+    activityEmpty: 'No access changes yet.',
+    activityError: 'Could not load the activity.',
+    when: 'When',
+    who: 'Who',
+    what: 'What',
+  },
+};

@@ -5,6 +5,7 @@ import {
   type CaseWorkPayload,
   type EvidenceItem,
   type Locale,
+  type PrivateKeyFile,
 } from '@legalpuente/schema';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { AdminApiError, adminApi } from './api';
@@ -25,8 +26,8 @@ interface AdminState {
   setLocale(locale: Locale): void;
   session: Session;
   keys: SessionKeys;
-  /** Loads a private key file into memory. Throws KeyFileError('wrong_role') if the file holds the other key. */
-  loadKey(file: File, role: 'testimony' | 'identity'): Promise<void>;
+  /** Installs keys from any source (passkey grants); refused with SessionLockedError if locked meanwhile. */
+  unlock(load: () => Promise<readonly PrivateKeyFile[]>): Promise<void>;
   /** Forgets keys and every decrypted case, including anything still being fetched or decrypted. */
   lock(): void;
   cases: OpenedCase[];
@@ -93,7 +94,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       setLocale,
       session,
       ...state,
-      loadKey: (file, role) => cases.loadKey(file, role),
+      unlock: (load) => cases.unlock(load),
       lock: () => cases.lock(),
       refresh: () => cases.refresh(),
       saveWork: (code, work) => cases.saveWork(code, work, author()),
