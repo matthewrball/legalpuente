@@ -123,11 +123,21 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* The box sits low on the page: its popovers open upward. */
-.ask-composer .lib-pop {
+/*
+ * Docked under a conversation, the box sits at the bottom of the window: its popovers open upward. On the start
+ * screen it sits near the top, so they open downward over the suggestions instead of off the top edge.
+ */
+.ask:not(.ask-empty) .ask-composer .lib-pop {
   top: auto;
   bottom: calc(100% + 8px);
   left: 0;
+}
+.ask-empty .ask-composer .lib-pop {
+  left: 0;
+}
+.ask-empty .ask-scope .icon:last-child,
+.ask-empty .ask-model .icon {
+  transform: rotate(90deg);
 }
 .ask-keys {
   flex: 1;
@@ -211,10 +221,12 @@
   white-space: nowrap;
 }
 .ask-model-wrap .lib-pop {
-  top: auto;
-  bottom: calc(100% + 6px);
   right: 0;
   width: min(400px, calc(100vw - 32px));
+}
+.ask:not(.ask-empty) .ask-model-wrap .lib-pop {
+  top: auto;
+  bottom: calc(100% + 6px);
 }
 .ask-model-pop fieldset {
   border: 0;
