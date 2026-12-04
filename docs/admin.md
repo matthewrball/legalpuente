@@ -9,6 +9,7 @@ Submissions arrive sealed. The server stores them as received and cannot read th
 | Staff portal | `apps/admin` | Same project as the admin API |
 | Case store | D1 database `legalpuente` (`packages/server/migrations`) | Shared by both projects |
 | Evidence blobs | R2 bucket `legalpuente-evidence` | Shared by both projects |
+| OTS cron Worker | `workers/ots` | Worker `legalpuente-ots`, hourly; shares the D1 database and R2 bucket |
 
 ```mermaid
 flowchart LR
@@ -60,7 +61,8 @@ The timestamping part of the [evidence verifiability proposal](evidence-verifiab
 - **The loop is hardened:** `attested` is terminal (its proof holds its attestation claim; the loop stops touching it), each writer claims its batch so a staff upgrade and a cron run never race on the same proof, and real failures back off from one hour up to a day. A calendar answering 404 on an upgrade is *waiting*, not failure: it is recorded as a row and never backs the batch off. Every cron invocation writes one `ots_runs` heartbeat row (shown as `lastRun` in the batch list), so a dead Worker is a stopped clock and a misconfigured one a visible reason — both pruned after a week.
 - **Configuration:** the `OTS_CALENDARS` secret of the `legalpuente-admin` project (comma-separated exact HTTPS calendar bases). Until it is set, every OTS endpoint answers 503, like evidence storage before R2 is enabled. There are no defaults: whatever calendars are listed there are the only ones contacted, for submissions and for URLs found inside proofs.
 - **Retention:** proofs sit in the evidence bucket under `ots/`, but they must outlive their cases' evidence (other cases' inclusion paths can pass through shared tree material, and disclosed proofs cannot be recalled). When evidence is deleted per the retention policy, the `ots/` prefix is retained.
-- **Scheduling:** upgrades run on demand from staff today. The seam for the planned cron Worker (`runOtsUpgrades`) is exported from `packages/server`; the Worker itself is not built yet.
+- **Scheduling (D2c):** upgrades run hourly in the `legalpuente-ots` Worker (`workers/ots`). It is a dumb, scheduled, zero-HTTP shell around `runOtsUpgrades` — its bundle contains no admin routes, no auth and no HTTP surface, only the loop (verify with `esbuild --bundle` before believing that). It writes no audit rows (it has no actor); its record is the failures in `ots_attempts` and one `ots_runs` heartbeat row per invocation, shown as `lastRun` in the batch list. `OTS_CALENDARS` is a secret **on the Worker too**, and must be the same list as the admin project's: a calendar missing from the Worker's list simply means that path never anchors (the proof honestly keeps its pending path), but the lists should never drift. Until that secret is set, each hourly invocation records one `ots_runs` row with reason `ots_unavailable` and nothing else happens.
+- The loop never submits (D-C): no public commitment is ever created without a human, so a batch stuck `registered` waits for a staff resume, and stuck registrations are counted in the heartbeat row.
 
 ## Cloudflare account and access
 
