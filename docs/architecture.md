@@ -39,6 +39,37 @@ Consequences: the server cannot sort by urgency, filter by violation type, or al
 
 Every answer key is `<instrument>.<section>.<number>` (for example `general.D.1`), so a lawyer can open the source PDF at that exact question. `ref` holds the printed numbering.
 
+## Evidence commitments and OTS
+
+The OTS pipeline is deployed but was **not activated** at the last recorded production check (Dec 4, 2026). Intake and changed sealed-work saves register private, append-only manifests over exact stored ciphertext bytes. They do not contact calendars or change the phone contract.
+
+```mermaid
+flowchart LR
+  Intake["Intake + sealed-work saves"] --> Manifests[("D1: case manifests")]
+  Manifests --> Close["Configured 04:00 UTC close<br/>tree + chained record + Ed25519 signature"]
+  Close --> Commit[("One D1 transaction:<br/>leaf order + R + signature + D + nonce")]
+  Commit --> Submit["OTS adapter<br/>SHA-256(D || nonce)"]
+  Submit --> Calendars["Approved calendars"]
+  Calendars -->|"proof responses"| Store["Server: preserve/merge proofs"]
+  Store --> Proofs[("R2: private .ots proofs")]
+  Upgrade["Hourly upgrade loop<br/>pending only"] --> Calendars
+```
+
+| Boundary | Implementation |
+|---|---|
+| Stored-byte digests, canonical manifests and RFC 6962 tree | `packages/server/src/batch.ts` |
+| Daily close, empty batches, chained record, signature and atomic registration | `packages/server/src/close.ts` |
+| Blinded transport and structural proof inspection, no storage or signing | `packages/ots` |
+| D1/R2 proof lifecycle, failures, heartbeat and Access-protected staff endpoints | `packages/server/src/ots.ts` |
+| Zero-HTTP cron dispatch, sharing the existing database/bucket | `workers/ots` |
+| Manifest and batch record types/constants | `packages/schema/src/manifest.ts`, `batch.ts` |
+
+`D = SHA-256(R || signature)` covers the exact canonical record and raw 64-byte signature. The Worker submits only its blinded derivative, never manifests or individual object digests. A failed close transaction leaves no closed batch; an interruption after commit leaves a resumable registered D/nonce. The hourly loop never submits it on its own.
+
+The batch-signing key is separate from the two case-decryption keys. `attested` / `bitcoin_attestation_present` reports only a claim in stored proof bytes, not Bitcoin verification or factual truth. RFC 3161, full proof-bundle export, independent checkpoints and deletion/tombstone handling are not implemented; the fuller proposal is not a claim of shipped functionality.
+
+See [design and current implementation status](evidence-verifiability.md), [security limits](security.md#evidence-commitments-ots), and [activation, monitoring and recovery](admin.md#opentimestamps).
+
 ## Instruments
 
 | Id | Source PDF | Respondent questions | Route code |

@@ -6,7 +6,16 @@ Three workstreams run in parallel against one contract: `packages/schema` plus `
 
 | Area | Owner | Scope |
 |---|---|---|
-| OpenTimestamps adapter | @SaamoCha | Batch-digest submission, proof upgrades and export; adapter in `packages/ots`, server integration behind the admin API. Digest still registered by hand; batch construction, signing and verification are open. |
+| Evidence commitments / OpenTimestamps | @SaamoCha | Ciphertext manifests, RFC 6962 batch tree, chained Ed25519 records, atomic D/nonce registration, 04:00 UTC close and hourly proof upgrades. Adapter in `packages/ots`, logic in `packages/server`, scheduled shell in `workers/ots`. Deployed dark on Dec 4; activation and production cron observation remain pending. Bitcoin verification and full proof-bundle export are not implemented. |
+
+### OTS handoff (Dec 4)
+
+- **Implemented and deployed:** migrations 0005–0008, intake/work-save manifest hooks, the signed daily-close pipeline (empty batches included), OTS proof storage and Access-protected operations. The Worker has no HTTP handler; only blinded batch commitments go to calendars when enabled.
+- **Checked locally:** fictional-data adapter/server tests and local workerd/D1/R2 smoke tests, including crash rollback, preserved nonces on resume, key rotation, redirect rejection and synthetic attestation presence. These checks do not establish Bitcoin anchoring or automatic production cron delivery.
+- **Before activation:** restore deployment-account access for `samo_chat@proton.me`, observe a natural cron heartbeat, approve calendars, settle signing-key custody/public-key retention, and check plan limits against expected batch load. Production Worker secrets were unset at deployment; leave them unset until deliberate activation.
+- **Separate work:** fix the [concurrent identical-work-save revision edge](admin.md#case-manifests), then independent checkpoints, complete proof-bundle export, retention/tombstones and missed-cutoff response. RFC 3161, Bitcoin verification and phone changes remain outside the current implementation scope.
+
+The [operator guide and deployment record](admin.md#opentimestamps) are the source for operational status; the [design record](evidence-verifiability.md) distinguishes implemented OTS support from the fuller original proposal.
 
 ```mermaid
 flowchart TB
@@ -49,5 +58,5 @@ The demo flow follows the brief. A person submits a fictional complaint on the p
 3. Decide where the AI pipeline runs with the testimony key (today: a model on the staff member's own computer), and who holds the identity key.
 4. Translations: Miskito, Mayangna, Creole English.
 5. Evaluate HURIDOCS Uwazi as the admin and case store before building more custom infrastructure (concept note, ref 12).
-6. Optional: OpenTimestamps anchoring of submission hashes; Nostr only for public reports.
+6. OTS pipeline is implemented and deployed dark: activate only after the OTS handoff prerequisites above. It submits blinded signed-batch commitments, never individual submission hashes. Full verification/checkpoint/disclosure work remains separate; Nostr is only for public reports.
 7. Future work: evaluate TLSNotary or similar tools alongside archiving to preserve verifiable records of public web content while sources remain accessible, before widespread website shutdowns make collection impossible.
