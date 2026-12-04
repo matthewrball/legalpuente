@@ -74,7 +74,7 @@ const S = {
     emptyTitle: 'Busque un tema, un lugar o un documento',
     start: 'Los resultados aparecen aquí, cada uno con su documento, su página y un enlace a la fuente original.',
     tryThese: 'Por ejemplo',
-    suggestions: ['presos políticos', 'despojo de la nacionalidad', 'libertad religiosa', 'medidas cautelares', 'El Chipote'],
+    suggestions: ['presos políticos', 'despojo de la nacionalidad', 'libertad religiosa', 'medidas cautelares'],
     ask: {
       title: 'Preguntar a la biblioteca',
       explain:
@@ -159,7 +159,7 @@ const S = {
     emptyTitle: 'Search for a topic, a place or a document',
     start: 'Results appear here, each with its document, its page and a link to the original source.',
     tryThese: 'For example',
-    suggestions: ['political prisoners', 'stripping of nationality', 'freedom of religion', 'precautionary measures', 'El Chipote'],
+    suggestions: ['political prisoners', 'stripping of nationality', 'freedom of religion', 'precautionary measures'],
     ask: {
       title: 'Ask the library',
       explain:

@@ -1,6 +1,8 @@
 /**
  * Settings and errors of the local OpenAI-compatible model, shared by assisted drafting and the Library's
- * question panel. Everything lives in React state of the view that uses it: never stored, gone on leaving.
+ * question panel. Address and model are remembered in this browser (they point at a server on this same computer
+ * and say nothing about any case); the API key only when the staff member ticks "remember". Prompts and answers
+ * are never stored.
  */
 import { Icon } from '@legalpuente/ui/Icon';
 import { useId, useState } from 'react';
@@ -17,7 +19,8 @@ const S = {
     findModels: 'Buscar modelos',
     noModels: 'El servidor no informó modelos.',
     apiKey: 'Clave de API (opcional)',
-    keyHelp: 'Nada de esto se guarda: se borra al salir de esta vista.',
+    rememberKey: 'Recordar la clave en este navegador',
+    keyHelp: 'La dirección y el modelo se recuerdan en este navegador; la clave, solo si marca la casilla. Las preguntas y respuestas no se guardan.',
     stopped: 'Generación detenida. El texto parcial se conserva.',
     errors: {
       invalid_url: 'La dirección no es válida. Ejemplo: http://127.0.0.1:8000/v1',
@@ -46,7 +49,8 @@ const S = {
     findModels: 'Find models',
     noModels: 'The server listed no models.',
     apiKey: 'API key (optional)',
-    keyHelp: 'None of this is saved: it is erased when you leave this view.',
+    rememberKey: 'Remember the key in this browser',
+    keyHelp: 'The address and model are remembered in this browser; the key only if you tick the box. Questions and answers are not saved.',
     stopped: 'Generation stopped. The partial text is kept.',
     errors: {
       invalid_url: 'That address is not valid. Example: http://127.0.0.1:8000/v1',
@@ -73,16 +77,59 @@ export interface LocalModelSettings {
   endpoint: string;
   model: string;
   apiKey: string;
+  rememberKey: boolean;
   setEndpoint(value: string): void;
   setModel(value: string): void;
   setApiKey(value: string): void;
+  setRememberKey(value: boolean): void;
+}
+
+const STORAGE_KEY = 'lp-admin-local-model';
+
+type Stored = Pick<LocalModelSettings, 'endpoint' | 'model' | 'apiKey' | 'rememberKey'>;
+
+function readStored(): Stored {
+  const fallback: Stored = { endpoint: DEFAULT_ENDPOINT, model: '', apiKey: '', rememberKey: false };
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Partial<Stored> | null;
+    if (!raw) return fallback;
+    const text = (value: unknown, otherwise: string) => (typeof value === 'string' ? value : otherwise);
+    const rememberKey = raw.rememberKey === true;
+    return {
+      endpoint: text(raw.endpoint, fallback.endpoint),
+      model: text(raw.model, ''),
+      apiKey: rememberKey ? text(raw.apiKey, '') : '',
+      rememberKey,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStored(settings: Stored): void {
+  const { apiKey, ...rest } = settings;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings.rememberKey ? settings : rest));
+  } catch {
+    // Storage full or blocked: the settings still work for this view.
+  }
 }
 
 export function useLocalModelSettings(): LocalModelSettings {
-  const [endpoint, setEndpoint] = useState(DEFAULT_ENDPOINT);
-  const [model, setModel] = useState('');
-  const [apiKey, setApiKey] = useState('');
-  return { endpoint, model, apiKey, setEndpoint, setModel, setApiKey };
+  const [stored, setStored] = useState(readStored);
+  const update = (patch: Partial<Stored>) =>
+    setStored((current) => {
+      const next = { ...current, ...patch };
+      writeStored(next);
+      return next;
+    });
+  return {
+    ...stored,
+    setEndpoint: (endpoint) => update({ endpoint }),
+    setModel: (model) => update({ model }),
+    setApiKey: (apiKey) => update({ apiKey }),
+    setRememberKey: (rememberKey) => update({ rememberKey }),
+  };
 }
 
 export const asLocalModelError = (error: unknown): LocalModelError =>
@@ -175,6 +222,10 @@ export function LocalModelFields({
         value={apiKey}
         onChange={(e) => settings.setApiKey(e.target.value)}
       />
+      <label className="assist-check">
+        <input type="checkbox" checked={settings.rememberKey} onChange={(e) => settings.setRememberKey(e.target.checked)} />
+        {s.rememberKey}
+      </label>
       <p className="assist-help" id={ids.keyHelp}>
         {s.keyHelp}
       </p>
