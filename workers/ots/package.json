@@ -7,12 +7,16 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",
+    "test:runtime": "node --test scripts/runtime-smoke.mjs",
     "deploy": "npx -y wrangler@4 deploy"
   },
   "dependencies": {
     "@legalpuente/server": "workspace:*"
   },
   "devDependencies": {
+    "@vitrified/typescript-opentimestamps": "0.2.2",
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261201.0-beta",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }

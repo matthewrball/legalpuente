@@ -28,9 +28,9 @@ type OtsAttemptKind = 'submit' | 'upgrade';
 type OtsBatchState = 'registered' | 'pending' | 'attested';
 
 /**
- * One row of `ots_batches`. Also the value the daily close (src/close.ts) works with: it calls
- * `registerBatch` / `submitBatch` directly, as the machine caller D-C was flipped (at A3, by decision) to
- * allow, under its own identity in `registered_by` — never in the audit log.
+ * One row of `ots_batches`. Also the value the daily close (src/close.ts) works with: it follows
+ * the same registration contract, then calls `submitBatch`: the machine caller D-C was flipped (at A3,
+ * by decision) to allow, under its own identity in `registered_by` — never in the audit log.
  */
 export interface OtsBatchRow {
   batch_id: string;
@@ -77,10 +77,13 @@ export function parseCalendars(env: Env): string[] | null {
   return env.OTS_CALENDARS.split(',').map((value) => value.trim()).filter(Boolean);
 }
 
-/** D1 maps a BLOB to ArrayBuffer and the node:sqlite fake to Uint8Array; accept a private copy of either. */
+/** D1's JSON results use number arrays for BLOBs; node:sqlite uses Uint8Array. Never coerce bad bytes. */
 function asBytes(value: unknown): Uint8Array<ArrayBuffer> {
   if (value instanceof Uint8Array) return new Uint8Array(value);
   if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  if (Array.isArray(value) && value.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255)) {
+    return Uint8Array.from(value);
+  }
   throw new OtsError('invalid_proof');
 }
 
@@ -153,8 +156,9 @@ async function recordFailures(
  * Register a digest (or find its existing batch) without any network access. The nonce is committed to D1 here,
  * before the first network byte, so every later attempt on this batch blinds D the same way (R3); re-registering
  * the same digest resumes (no accepted proof yet) or replays (proof exists) instead of submitting a second
- * blinded commitment of the same batch (R7). Called by the admin route (audited, staff actor) and by the daily
- * close (close.ts) with the closing machine's identity — the D-C flip's one machine caller.
+ * blinded commitment of the same batch (R7). Called by the admin route (audited, staff actor).
+ * The daily close writes the same row contract in its own atomic close transaction, so a
+ * committed signed record can never be stranded without its D and nonce in this registry.
  */
 export async function registerBatch(env: Env, digest: string, actor: string, at: string): Promise<{ row: OtsBatchRow; created: boolean }> {
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -172,7 +176,7 @@ export async function registerBatch(env: Env, digest: string, actor: string, at:
       const message = String(error);
       if (message.includes('ots_batches.batch_id')) continue; // 2^-122 per pair; retry with a new id.
       if (message.includes('ots_batches.digest')) {
-        const row = await env.DB.prepare('SELECT * FROM ots_batches WHERE digest = ?').bind(digest).first<OtsBatchRow>();
+        const row = await loadBatchByDigest(env, digest);
         if (row) return { row, created: false };
       }
       throw error;
@@ -183,6 +187,11 @@ export async function registerBatch(env: Env, digest: string, actor: string, at:
 
 async function loadBatch(env: Env, batchId: string): Promise<OtsBatchRow | null> {
   return env.DB.prepare('SELECT * FROM ots_batches WHERE batch_id = ?').bind(batchId).first<OtsBatchRow>();
+}
+
+/** Also used after the daily close atomically commits its record and OTS registration. */
+export async function loadBatchByDigest(env: Env, digest: string): Promise<OtsBatchRow | null> {
+  return env.DB.prepare('SELECT * FROM ots_batches WHERE digest = ?').bind(digest).first<OtsBatchRow>();
 }
 
 /**

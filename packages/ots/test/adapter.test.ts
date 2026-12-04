@@ -92,7 +92,7 @@ describe('submission', () => {
     expect(result.errors).toEqual([]);
     const [url, options] = fetcher.mock.calls[0]!;
     expect(url).toBe(`${CALENDAR}/digest`);
-    expect(options).toMatchObject({ method: 'POST', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer' });
+    expect(options).toMatchObject({ method: 'POST', redirect: 'manual', credentials: 'omit', referrerPolicy: 'no-referrer' });
     expect(options!.body).toEqual(await hash(new Uint8Array([...DIGEST, ...NONCE])));
     expect(options!.body).not.toEqual(DIGEST);
     expect(inspectOtsProof(DIGEST, result.proof!)).toEqual({
