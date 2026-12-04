@@ -10,6 +10,7 @@ export type OtsErrorCode =
   | 'request_failed'
   | 'timeout'
   | 'bad_response'
+  | 'not_found'
   | 'response_too_large';
 
 /** Deliberately excludes response bodies, proof contents and underlying fetch error messages. */

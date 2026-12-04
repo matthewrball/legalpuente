@@ -12,6 +12,7 @@ const MIGRATIONS = [
   '0003_confirmation_numbers.sql',
   '0004_drop_staff_messages.sql',
   '0005_ots_batches.sql',
+  '0006_ots_loop.sql',
 ].map((f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url).pathname, 'utf8'));
 
 export function fakeEnv(overrides: Partial<Env> = {}) {

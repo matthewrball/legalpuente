@@ -44,6 +44,12 @@ export async function requestCalendar(
       if (responseBody) void responseBody.cancel().catch(() => {});
       throw new OtsError('timeout');
     }
+    if (response.status === 404 && !body) {
+      // On an upgrade GET, calendars answer 404 while the commitment still waits on Bitcoin: that is
+      // waiting, not failure. The caller records it as a row and keeps its normal retry rhythm.
+      if (responseBody) void responseBody.cancel().catch(() => {});
+      throw new OtsError('not_found');
+    }
     if (response.status !== 200 || !response.body || response.redirected) throw new OtsError('bad_response');
     const length = response.headers.get('content-length');
     if (length && Number(length) > MAX_CALENDAR_RESPONSE_BYTES) throw new OtsError('response_too_large');
