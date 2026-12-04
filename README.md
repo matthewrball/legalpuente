@@ -75,6 +75,8 @@ pnpm --filter @legalpuente/ots-worker test:runtime  # fictional, intercepted cal
 
 See the [construction and implementation status](docs/evidence-verifiability.md), [operator guide](docs/admin.md#opentimestamps), [adapter API](packages/ots/README.md), [Worker boundary](workers/ots/README.md) and [security limits](docs/security.md#evidence-commitments-ots).
 
+**Deployment takeover:** [OTS handoff to Matt](docs/ots-deployment-handoff.md) — deployed artifact ids, read-only checks, known race, activation gates and acceptance checklist. Matt can continue with his own account access; restoring the previous collaborator's membership is optional.
+
 ## Ground rules
 
 - Use fictional data in local development and tests; never copy production keys into test tooling.

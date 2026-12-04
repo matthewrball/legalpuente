@@ -10,9 +10,11 @@ Three workstreams run in parallel against one contract: `packages/schema` plus `
 
 ### OTS handoff (Dec 4)
 
+The deployment/operations [handoff for Matt](ots-deployment-handoff.md) is prepared, with an acceptance checklist; @SaamoCha remains the implementation contact. Matt can continue using his own hosting-account access; restoring Samo's removed membership is optional for further collaboration.
+
 - **Implemented and deployed:** migrations 0005–0008, intake/work-save manifest hooks, the signed daily-close pipeline (empty batches included), OTS proof storage and Access-protected operations. The Worker has no HTTP handler; only blinded batch commitments go to calendars when enabled.
 - **Checked locally:** fictional-data adapter/server tests and local workerd/D1/R2 smoke tests, including crash rollback, preserved nonces on resume, key rotation, redirect rejection and synthetic attestation presence. These checks do not establish Bitcoin anchoring or automatic production cron delivery.
-- **Before activation:** restore deployment-account access for `samo_chat@proton.me`, observe a natural cron heartbeat, approve calendars, settle signing-key custody/public-key retention, and check plan limits against expected batch load. Production Worker secrets were unset at deployment; leave them unset until deliberate activation.
+- **Before activation:** Matt confirms his own hosting-account access, observes a natural cron heartbeat, approves calendars, settles signing-key custody/public-key retention with the team, and checks plan limits against expected batch load. Production Worker secrets were unset at deployment; leave them unset until deliberate activation.
 - **Separate work:** fix the [concurrent identical-work-save revision edge](admin.md#case-manifests), then independent checkpoints, complete proof-bundle export, retention/tombstones and missed-cutoff response. RFC 3161, Bitcoin verification and phone changes remain outside the current implementation scope.
 
 The [operator guide and deployment record](admin.md#opentimestamps) are the source for operational status; the [design record](evidence-verifiability.md) distinguishes implemented OTS support from the fuller original proposal.
