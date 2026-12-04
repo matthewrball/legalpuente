@@ -132,6 +132,15 @@ pnpm --filter @legalpuente/admin run deploy                       # apply the Pa
 
 Set the Worker signing secret last. Treat this sequence as activation, not a routine deploy step. Keep the custodian public key independently available to authorized reviewers, and retain old public keys and rotation records for old signed batches. See [the daily close](#the-daily-close-a3) for the secret format and key-generation command.
 
+**Pausing OTS:** unset `OTS_CALENDARS` on the Worker and the admin Pages project, then redeploy admin so its binding change applies. Every outbound path checks the calendar list: the daily close records `ots_unavailable` and closes nothing, the hourly loop stops upgrading, and staff register/upgrade answer 503. Keep `OTS_BATCH_SIGNING` set: deleting it stops only the daily close, leaves upgrades and staff requests running, and drops the live key binding. Resume by setting the same approved list again, in the activation order above.
+
+```sh
+export CLOUDFLARE_ACCOUNT_ID=e73218389ce199781c1676b3721ffaca
+(cd workers/ots && npx -y wrangler@4 secret delete OTS_CALENDARS)
+(cd apps/admin && npx -y wrangler@4 pages secret delete OTS_CALENDARS --project-name legalpuente-admin)
+pnpm --filter @legalpuente/admin run deploy
+```
+
 ### Deployment record (2026-12-04)
 
 **Deployed dark to the existing production resources**, as `samo_chat@proton.me` in account `e73218389ce199781c1676b3721ffaca`, from commit `34f5114`:
