@@ -35,7 +35,9 @@ export async function requestCalendar(
       headers: { accept: 'application/vnd.opentimestamps.v1', ...(body ? { 'content-type': 'application/octet-stream' } : {}) },
       body,
       credentials: 'omit',
-      redirect: 'error',
+      // workerd supports manual without an extra compatibility flag. Never follow a calendar redirect:
+      // the non-200 response is rejected below, before a request can leave the configured allowlist.
+      redirect: 'manual',
       referrerPolicy: 'no-referrer',
       signal: controller.signal,
     });

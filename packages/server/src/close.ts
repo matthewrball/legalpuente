@@ -25,7 +25,8 @@
  * records one ots_runs row with reason 'batch_signing_unavailable' and nothing is closed; without
  * OTS_CALENDARS, reason 'ots_unavailable' and nothing is closed (there is nothing honest a signed but
  * forever-unregisterable record would add). A close-time submit outage is the honest middle: the record
- * exists, D is registered, the failures are rows (R5) and D waits 'registered' for a staff resume.
+ * exists, D is registered, the failures are rows (R5) and D waits 'registered' for a staff resume. The record,
+ * leaf markings and registration (including the nonce) commit in one transaction before submission.
  */
 import {
   BATCH_LOG_ID,
@@ -36,7 +37,7 @@ import {
   type BatchRecord,
 } from '@legalpuente/schema/batch';
 import { canonicalJson, concat, merkleRoot, sha256, toHex, type Canonical } from './batch';
-import { parseCalendars, registerBatch, submitBatch, writeRun } from './ots';
+import { loadBatchByDigest, parseCalendars, submitBatch, writeRun } from './ots';
 import type { Env } from './env';
 
 /** The shape of the OTS_BATCH_SIGNING secret: exactly what the batch-key:generate script writes. */
@@ -120,7 +121,7 @@ function assertBatchRecord(record: BatchRecord): void {
   }
 }
 
-/** D1 maps a BLOB to ArrayBuffer and the node:sqlite fake to Uint8Array; accept a private copy of either. */
+/** Decode a lowercase-hex leaf digest to the exact bytes hashed by the tree. */
 function unhex(value: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(value.match(/../g)!, (byte) => parseInt(byte, 16));
 }
@@ -218,7 +219,9 @@ export async function closeBatch(env: Env, options: { slot: string; at?: string 
   //    concurrent close either read a stale previous number — then NOT EXISTS makes its marking a no-op
   //    and the count guard or a unique constraint aborts its record — or it read a fresh one and won a
   //    different number outright; the loser of every interleaving is a complete no-op, and no path marks
-  //    rows without a record.
+  //    rows without a record. The final statement registers D and its nonce in the same transaction,
+  //    guarded by this exact record's presence: a failed registration rolls everything back, and a
+  //    process stop after commit leaves a visible, resumable 'registered' D rather than an orphan record.
   const statements = open.map(
     (row, index) =>
       env.DB
@@ -228,6 +231,7 @@ export async function closeBatch(env: Env, options: { slot: string; at?: string 
         )
         .bind(batchNumber, index, row.id, batchNumber),
   );
+  const recordInsertIndex = statements.length;
   statements.push(
     env.DB
       .prepare(
@@ -251,25 +255,38 @@ export async function closeBatch(env: Env, options: { slot: string; at?: string 
         open.length,
       ),
   );
+  const batchId = crypto.randomUUID();
+  const nonce = crypto.getRandomValues(new Uint8Array(32));
+  statements.push(
+    env.DB.prepare(
+      `INSERT INTO ots_batches (batch_id, digest, state, nonce, registered_at, registered_by, updated_at)
+       SELECT ?, ?, 'registered', ?, ?, ?, ? FROM ots_batch_records WHERE batch_number = ? AND d = ?
+       ON CONFLICT (digest) DO NOTHING`,
+    ).bind(batchId, d, nonce, at, CLOSE_ACTOR, at, batchNumber, d),
+  );
   let inserted: unknown;
   try {
     const results = await env.DB.batch(statements);
-    // The record INSERT is last; earlier results belong to leaf UPDATEs, not evidence of a closed record.
-    inserted = results[results.length - 1];
+    // Inspect the signed record INSERT, not a leaf UPDATE or the final OTS registration result.
+    inserted = results[recordInsertIndex];
   } catch (error) {
     // Another close won this slot (or this batch number): it rolled this whole transaction back, marking
     // included, so nothing of this attempt exists — say so and record why.
-    if (String(error).includes('ots_batch_records')) return recordRun('close_lost_race');
+    if (/UNIQUE constraint failed: ots_batch_records\.(batch_number|slot|d)\b/.test(String(error))) {
+      return recordRun('close_lost_race');
+    }
     throw error;
   }
   if (changed(inserted) !== 1) return recordRun('close_lost_race');
 
-  // 4. The machine registers D (the D-C flip) and submits the blinded commitment. This is the OTS layer's
+  // 4. D and its nonce are already registered (the D-C flip); submit the blinded commitment. The nonce
+  //    was committed atomically with the record before any network byte. This is the OTS layer's
   //    staff path exactly: the nonce is committed to D1 before the first network byte (R3), only
   //    SHA-256(D || nonce) ever leaves (R2), a total outage leaves D 'registered' with the reasons in
   //    ots_attempts (R5), and re-encountering D resumes or replays instead of ever submitting a second
   //    blinded commitment of the same record (R7).
-  const { row } = await registerBatch(env, d, CLOSE_ACTOR, at);
+  const row = await loadBatchByDigest(env, d);
+  if (!row) throw new Error('closed batch missing OTS registration');
   if (row.state !== 'registered') {
     // Replay (R7): D already has a proof lifecycle; return it without any network access.
     await writeRun(env, { at, upgraded: 0, failed: 0, busy: 0, stuck_registered: await countStuckRegistered(env) });

@@ -15,6 +15,7 @@ import { inclusionPath, merkleRoot, verifyInclusion } from '../src/batch';
 import { closeBatch, slotFor } from '../src/close';
 import { createAdminApp } from '../src/admin';
 import { createPublicApp } from '../src/public';
+import { runOtsUpgrades } from '../src/ots';
 import { fakeEnv } from './fakes';
 
 const CALENDAR = 'https://calendar.example';
@@ -167,6 +168,43 @@ function setup(over: Partial<Parameters<typeof fakeEnv>[0]> = {}) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('the daily close, recomputed from the frozen construction text', () => {
+  it.each([false, true])('handles D1 JSON-array nonces without coercing invalid bytes (invalid=%s)', async (invalid) => {
+    const t = setup();
+    const { fetcher, calls } = stubCalendars();
+    await t.sent();
+    const realPrepare = t.env.DB.prepare.bind(t.env.DB);
+    t.env.DB.prepare = (query) => {
+      const st = realPrepare(query);
+      if (query !== 'SELECT * FROM ots_batches WHERE digest = ?') return st;
+      return {
+        ...st,
+        bind: (...values: unknown[]) => {
+          const bound = st.bind(...values);
+          return {
+            ...bound,
+            first: async () => {
+              const row = await bound.first();
+              if (!row) return null;
+              const nonce = Array.from(row.nonce as Uint8Array);
+              if (invalid) nonce[0] = 256; // Uint8Array.from alone would silently truncate this to zero
+              return { ...row, nonce };
+            },
+          };
+        },
+      } as typeof st;
+    };
+    const result = await closeBatch(t.env, { slot: '2026-12-03' });
+    if (invalid) {
+      expect(result).toMatchObject({ closed: true, state: 'registered', reason: 'close_submit_failed' });
+      expect(fetcher).not.toHaveBeenCalled();
+    } else {
+      expect(result).toMatchObject({ closed: true, state: 'pending' });
+      const record = t.batchRecord(1);
+      const nonce = new Uint8Array(t.otsBatch(record.d)!.nonce);
+      expect(calls[0]!.body).toEqual(await sha256(concatBytes([unhex(record.d), nonce])));
+    }
+  });
+
   it('signs the day\'s leaf set: R over the open revisions, s and D recomputed here, D registered by the machine', async () => {
     const t = setup();
     const { fetcher, calls } = stubCalendars();
@@ -275,9 +313,43 @@ describe('the daily close, recomputed from the frozen construction text', () => 
     expect(() => t.sqlite.prepare("UPDATE ots_batch_records SET r = 'x' WHERE batch_number = 1").run()).toThrow(/append-only/);
     expect(() => t.sqlite.prepare('DELETE FROM ots_batch_records WHERE batch_number = 1').run()).toThrow(/append-only/);
   });
+
+  it('rotates to a new kid without changing old signed bytes or breaking the previous-D chain', async () => {
+    const t = setup();
+    stubCalendars();
+    await t.sent();
+    await closeBatch(t.env, { slot: '2026-12-03' });
+    const first = t.batchRecord(1);
+    const rotated = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify']);
+    t.env.OTS_BATCH_SIGNING = JSON.stringify({ kid: 'fictional-rotated-kid', jwk: await crypto.subtle.exportKey('jwk', rotated.privateKey) });
+    await closeBatch(t.env, { slot: '2026-12-04' });
+    const second = t.batchRecord(2);
+    expect(second.key_id).toBe('fictional-rotated-kid');
+    expect(second.previous_d).toBe(first.d);
+    expect(t.batchRecord(1)).toEqual(first);
+    const message = concatBytes([enc.encode(BATCH_SIGNATURE_CONTEXT), new Uint8Array([0]), enc.encode(second.r)]);
+    expect(await crypto.subtle.verify('Ed25519', rotated.publicKey, second.s, message)).toBe(true);
+    const previousKey = await crypto.subtle.importKey('jwk', {
+      ...WRONG_PUBLIC_JWK, x: SIGN_SECRET.jwk.x,
+    }, 'Ed25519', false, ['verify']);
+    expect(await crypto.subtle.verify('Ed25519', previousKey, second.s, message)).toBe(false);
+  });
 });
 
 describe('a close that closes nothing is a visible reason, never silence (R8)', () => {
+  it.each(['not-json', '{}', JSON.stringify({ ...SIGN_SECRET, kid: '' }), JSON.stringify({
+    kid: SIGN_KID, jwk: { ...WRONG_PUBLIC_JWK, key_ops: ['sign'] },
+  })])('stays dark for a malformed or non-private signing secret (%#)', async (secret) => {
+    const t = setup({ OTS_BATCH_SIGNING: secret });
+    const { fetcher } = stubCalendars();
+    await t.sent();
+    expect(await closeBatch(t.env, { slot: '2026-12-03' })).toEqual({ closed: false, reason: 'batch_signing_unavailable' });
+    expect(t.batchRecords()).toEqual([]);
+    expect(t.manifests().every((row) => row.batch_number === null)).toBe(true);
+    expect(t.runs().map((run) => run.reason)).toEqual(['batch_signing_unavailable']);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it('records batch_signing_unavailable without the signing secret, and nothing else happens', async () => {
     const t = setup({ OTS_BATCH_SIGNING: undefined });
     const { fetcher } = stubCalendars();
@@ -318,23 +390,99 @@ describe('a close that closes nothing is a visible reason, never silence (R8)', 
     // The close's run row counts its failed submit; D waits 'registered' for a staff resume (R5).
     expect(t.runs().map((run) => [run.failed, run.reason])).toEqual([[1, null]]);
   });
+
+  it('keeps a proof-storage outage resumable with the original nonce and immutable record', async () => {
+    const t = setup();
+    const { calls } = stubCalendars();
+    await t.sent();
+    vi.spyOn(t.env.EVIDENCE!, 'put').mockRejectedValueOnce(new Error('fictional_proof_storage_outage'));
+    const result = await closeBatch(t.env, { slot: '2026-12-03' });
+    expect(result).toMatchObject({ closed: true, state: 'registered', reason: 'close_submit_failed' });
+    const record = t.batchRecord(1);
+    const registration = t.otsBatch(record.d)!;
+    expect(t.runs().map((run) => run.reason)).toEqual(['close_submit_failed']);
+    expect(t.objects.has(`ots/${registration.batch_id}.ots`)).toBe(false);
+    const resume = await t.call(createAdminApp(), '/api/ots/batches', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ digest: record.d }),
+    });
+    expect(resume.status).toBe(200);
+    expect(await resume.json()).toMatchObject({ state: 'pending' });
+    expect(t.batchRecord(1)).toEqual(record);
+    expect(t.otsBatch(record.d)!.nonce).toEqual(registration.nonce);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]!.body).toEqual(calls[1]!.body);
+    expect(t.objects.has(`ots/${registration.batch_id}.ots`)).toBe(true);
+  });
 });
 
 describe('one close per slot, never a partial anything', () => {
-  it('checks the final record INSERT result, never a leaf UPDATE result, before registering D', async () => {
+  it('rolls the signed record and leaf markings back when OTS registration cannot be committed', async () => {
+    const t = setup();
+    const { fetcher } = stubCalendars();
+    await t.sent();
+    t.sqlite.exec(`CREATE TRIGGER fictional_registration_outage BEFORE INSERT ON ots_batches
+      BEGIN SELECT RAISE(ABORT, 'fictional_registration_outage'); END;`);
+
+    await expect(closeBatch(t.env, { slot: '2026-12-03' })).rejects.toThrow('fictional_registration_outage');
+    expect(t.batchRecords()).toEqual([]);
+    expect(t.manifests().map((row) => [row.batch_number, row.leaf_index])).toEqual([[null, null]]);
+    expect(t.sqlite.prepare('SELECT COUNT(*) AS n FROM ots_batches').get()).toEqual({ n: 0 });
+    expect(fetcher).not.toHaveBeenCalled();
+
+    t.sqlite.exec('DROP TRIGGER fictional_registration_outage');
+    expect(await closeBatch(t.env, { slot: '2026-12-03' })).toMatchObject({ closed: true, batchNumber: 1, state: 'pending' });
+  });
+
+  it('keeps D and its nonce recoverable when the close commits but its acknowledgement is lost', async () => {
+    const t = setup();
+    const { fetcher, calls } = stubCalendars();
+    await t.sent();
+    const realBatch = t.env.DB.batch.bind(t.env.DB);
+    vi.spyOn(t.env.DB, 'batch').mockImplementationOnce(async (statements) => {
+      await realBatch(statements); // the complete close committed; the caller never receives the reply
+      throw new Error('fictional_commit_reply_lost');
+    });
+    const at = new Date(Date.now() - 2 * 3_600_000).toISOString();
+    await expect(closeBatch(t.env, { slot: '2026-12-03', at })).rejects.toThrow('fictional_commit_reply_lost');
+
+    const record = t.batchRecord(1);
+    expect(record.leaf_count).toBe(1);
+    const registered = t.otsBatch(record.d);
+    expect(registered).toMatchObject({ state: 'registered', registered_by: 'worker:legalpuente-ots' });
+    const nonce = new Uint8Array(registered!.nonce);
+    expect(nonce).toHaveLength(32);
+    expect(fetcher).not.toHaveBeenCalled();
+
+    // A duplicate close cannot recreate the record or nonce, and the loop only counts the stuck D — it
+    // does not submit. Staff resume remains the one recovery action, using the already committed nonce.
+    expect(await closeBatch(t.env, { slot: '2026-12-03' })).toEqual({ closed: false, reason: 'close_lost_race' });
+    expect(await runOtsUpgrades(t.env)).toMatchObject({ stuckRegistered: 1, upgraded: 0 });
+    expect(fetcher).not.toHaveBeenCalled();
+    const response = await t.call(createAdminApp(), '/api/ots/batches', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ digest: record.d }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ batchId: registered!.batch_id, state: 'pending' });
+    expect(t.otsBatch(record.d)!.nonce).toEqual(nonce);
+    expect(t.batchRecords()).toHaveLength(1);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.body).toEqual(await sha256(concatBytes([unhex(record.d), nonce])));
+  });
+
+  it('checks the record INSERT result, never a leaf UPDATE or OTS registration result, before submitting D', async () => {
     const t = setup();
     const { fetcher } = stubCalendars();
     await t.sent();
     // Pin the D1 batch-result boundary: the leaf statement reports one change, but the guarded record
-    // INSERT reports none. This stub performs no writes; the close must inspect the final statement,
-    // report the lost race, and never register or submit a digest based on a leaf statement's result.
+    // INSERT reports none. This stub performs no writes; the close must inspect the record statement,
+    // not the preceding leaf statement or the following OTS registration statement.
     const batch = vi.spyOn(t.env.DB, 'batch').mockImplementationOnce(async (statements) =>
-      statements.map((_, index) => ({ results: [], meta: { changes: index === statements.length - 1 ? 0 : 1 } })),
+      statements.map((_, index) => ({ results: [], meta: { changes: index === statements.length - 2 ? 0 : 1 } })),
     );
 
     expect(await closeBatch(t.env, { slot: '2026-12-03' })).toEqual({ closed: false, reason: 'close_lost_race' });
     expect(batch).toHaveBeenCalledTimes(1);
-    expect(batch.mock.calls[0]![0]).toHaveLength(2); // one leaf UPDATE followed by the record INSERT
+    expect(batch.mock.calls[0]![0]).toHaveLength(3); // leaf UPDATE, record INSERT, OTS registration
     expect(t.batchRecords()).toEqual([]);
     expect(t.sqlite.prepare('SELECT COUNT(*) AS n FROM ots_batches').get()).toEqual({ n: 0 });
     expect(t.manifests().every((row) => row.batch_number === null)).toBe(true);
