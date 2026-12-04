@@ -4,6 +4,7 @@
  */
 import {
   CASE_STATUSES,
+  MANIFEST_PROTOCOL_VERSION,
   SaveWorkRequestSchema,
   SealedBoxSchema,
   SetStatusRequestSchema,
@@ -13,6 +14,7 @@ import {
 } from '@legalpuente/schema';
 import { Hono, type Context } from 'hono';
 import { authenticate } from './access';
+import { buildCaseManifest, collectManifestObjects, ManifestError } from './batch';
 import { now, type Env } from './env';
 import { registerOtsRoutes } from './ots';
 import { CASE_CODE } from './secret';
@@ -137,11 +139,82 @@ export function createAdminApp() {
     if (!parsed.success) return c.json({ error: 'invalid_work' }, 400);
     if (!(await caseExists(c, code))) return c.json({ error: 'not_found' }, 404);
     const at = now();
-    await c.env.DB.prepare('UPDATE cases SET work = ?, work_updated_at = ?, work_updated_by = ? WHERE case_code = ?')
-      .bind(JSON.stringify(parsed.data.work), at, c.get('actor'), code)
-      .run();
-    await audit(c, 'save_work', code);
-    return c.json({ workUpdatedAt: at, workUpdatedBy: c.get('actor') });
+    const work = JSON.stringify(parsed.data.work);
+    // Saving sealed work also appends a manifest revision (A2): the new work text joins the case's full
+    // object set, and the revision registers the digests of exactly these bytes. Revisions are append-only —
+    // an earlier revision keeps the digests of the work bytes it registered (the column itself keeps only
+    // the latest text), corrections are new revisions, and saving the same bytes again changes nothing.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const row = await c.env.DB.prepare('SELECT testimony, consent_signature, identity, work FROM cases WHERE case_code = ?')
+        .bind(code)
+        .first<{ testimony: string; consent_signature: string; identity: string | null; work: string | null }>();
+      if (!row) return c.json({ error: 'not_found' }, 404);
+      if (row.work === work) {
+        await c.env.DB.prepare('UPDATE cases SET work = ?, work_updated_at = ?, work_updated_by = ? WHERE case_code = ?')
+          .bind(work, at, c.get('actor'), code)
+          .run();
+        await audit(c, 'save_work', code);
+        return c.json({ workUpdatedAt: at, workUpdatedBy: c.get('actor') });
+      }
+      // Cases that predate the manifest table (and every intake since it exists) already carry revision 0;
+      // for a case that has none yet, its next work save registers the current object set as revision 0 —
+      // a registration of the stored bytes at that moment, whenever it happens.
+      let objects;
+      try {
+        const { results: evidenceRows } = await c.env.DB.prepare('SELECT upload_id FROM evidence WHERE case_code = ?')
+          .bind(code)
+          .all<{ upload_id: string }>();
+        objects = await collectManifestObjects(c.env, evidenceRows.map((e) => e.upload_id), {
+          testimony: row.testimony,
+          consent: row.consent_signature,
+          identity: row.identity,
+          work,
+        });
+      } catch (error) {
+        // Stored objects unreadable: nothing is saved and nothing is registered (no partial revision).
+        if (error instanceof ManifestError) return c.json({ error: error.reason }, 503);
+        throw error;
+      }
+      const max = await c.env.DB.prepare('SELECT MAX(revision) AS r FROM case_manifests WHERE case_code = ?')
+        .bind(code)
+        .first<{ r: number | null }>();
+      const revision = (max?.r ?? -1) + 1;
+      const manifest = await buildCaseManifest({
+        version: MANIFEST_PROTOCOL_VERSION,
+        caseCode: code,
+        revision,
+        objects,
+      });
+      try {
+        // The update guards on the work text this revision was built from, and the manifest insert follows
+        // in the same transaction. A D1 batch runs every statement — an UPDATE that matched no rows is not
+        // an error — so the insert is itself conditional on the update having taken: it selects from
+        // `cases` (as the transaction now sees it) only when the column already holds exactly these new
+        // bytes. A save that lost the race therefore registers nothing: whose update matched no row also
+        // inserts none, its next attempt re-reads (matching bytes become bookkeeping), and one that keeps
+        // losing ends in a conflict nothing was written for. Two saves racing with the same bytes both
+        // reach the insert; one commits revision N and the other rolls the whole batch back on the
+        // unique (case_code, revision), re-reads, and lands in the bookkeeping branch.
+        const [updated] = await c.env.DB.batch([
+          c.env.DB
+            .prepare('UPDATE cases SET work = ?, work_updated_at = ?, work_updated_by = ? WHERE case_code = ? AND work IS ?')
+            .bind(work, at, c.get('actor'), code, row.work),
+          c.env.DB
+            .prepare(
+              `INSERT INTO case_manifests (case_code, revision, m, leaf, built_at, built_by)
+               SELECT ?, ?, ?, ?, ?, ? FROM cases WHERE case_code = ? AND work = ?`,
+            )
+            .bind(code, revision, manifest.m, manifest.leafHex, at, c.get('actor'), code, work),
+        ]);
+        if (Number((updated as { meta?: { changes?: number } })?.meta?.changes ?? 0) !== 1) continue;
+        await audit(c, 'save_work', code);
+        return c.json({ workUpdatedAt: at, workUpdatedBy: c.get('actor') });
+      } catch (error) {
+        if (String(error).includes('case_manifests')) continue;
+        throw error;
+      }
+    }
+    return c.json({ error: 'work_changed' }, 409);
   });
 
   app.post('/api/cases/:code/status', async (c) => {

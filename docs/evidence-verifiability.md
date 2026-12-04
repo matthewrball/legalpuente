@@ -2,7 +2,7 @@
 
 December 3, 2026 · @Matseoi
 
-Status: proposal, not an implementation or security assessment. Fictional data only.
+Status: proposal. The parts that exist in code are listed in [Implementation status](#implementation-status); none of this is a security assessment. Fictional data only.
 
 ## Summary
 
@@ -95,7 +95,7 @@ A tombstone proves that a deletion statement was registered, not that all copies
 1. Who holds the custodian signing key, how reviewers establish trust in it, and how rotation, revocation and compromise history are recorded.
 2. The batch interval and operational response to missed cutoffs. Shorter intervals reduce normal delay but can expose finer registration timing when proofs are disclosed.
 3. Which RFC 3161 authorities, accuracy policies and validation material are acceptable to the intended legal mechanisms. Legal advisers must assess the evidentiary requirements.
-4. Exact manifest field schemas, object roles, revision links and leaf ordering, with cross-implementation test vectors for canonicalization and proofs.
+4. Exact manifest field schemas, object roles, revision links and leaf ordering, with cross-implementation test vectors for canonicalization and proofs. The schemas, roles (`evidence`, `testimony`, `consent`, `identity`, `work`), append-only revision links and leaf ordering (evidence by `objectId` ascending, then the sealed columns) are now fixed in code, tested against the RFC 8785 sample vectors and by literal recomputation; cross-implementation test vectors for canonicalization and proofs do not exist yet.
 5. Who independently retains checkpoints, how proof bundles survive loss of the primary host, and how retention and disclosure policies apply to verification artifacts.
 
 ## Next phases
@@ -107,11 +107,15 @@ A tombstone proves that a deletion statement was registered, not that all copies
 
 ## Implementation status
 
-Of the construction above, only the last link exists in code, and only as far as this text honestly allows:
+The first four steps of the construction (object digest through batch tree) and the last (OTS) link exist in code — nothing between them does, so no batch exists, nothing is signed, and no case is being timestamped. Each part only as far as this text honestly allows:
 
 - `packages/ots` is the OTS adapter: it accepts a precomputed 32-byte digest, submits only a blinded commitment, upgrades pending proofs, exports standard `.ots` bytes, and reports `pending` / `bitcoin_attestation_present` — never "verified".
-- `packages/server` (admin API) registers digests, persists the nonce before the first network byte, stores proofs and per-calendar failures, and exposes the operations behind Cloudflare Access. The digest `D` arrives as an opaque input: nothing computes it yet, so no case is being timestamped. The upgrade scheduling seam (`runOtsUpgrades`) exists; the cron Worker does not.
-- Nothing else exists: no intake hashing, no manifests, no tree, no signing, no key custody, no RFC 3161, no verification, no proof bundles. Deployment and configuration are in [admin.md](admin.md).
+- `packages/server` (admin API) registers digests, persists the nonce before the first network byte, stores proofs and per-calendar failures, and exposes the operations behind Cloudflare Access. The digest `D` arrives as an opaque input: nothing computes it yet. The hardened upgrade loop runs hourly in the `legalpuente-ots` Worker (`workers/ots`), a zero-HTTP shell that upgrades and never submits; without a human registering a digest, no public commitment is ever created.
+- `packages/schema` holds the manifest contract (types and constants only): protocol version, object roles, and the record shape.
+- `packages/server/src/batch.ts` builds the register material: digests over the exact stored bytes (R2 evidence objects and the stored text of the sealed columns), the canonical record `M` (RFC 8785, restricted to strings, non-negative safe integers, null, arrays and objects — the serializer was checked against the RFC's own sample vectors and rejects lone surrogates as 3.2.2.2 requires), the case leaf `L`, and the RFC 6962 section 2.1 tree with strict inclusion verification. No HTTP, no actor, nothing leaves the system.
+- Intake (`public.ts`) registers revision 0 of a case's manifest inside the case's insert transaction: if the stored objects cannot all be read back, nothing is stored (503) — a manifest can never list less than every sealed object the case has. A sealed work save (`admin.ts`) appends one revision covering the case's full object set, the new work text included: rows are append-only, an earlier revision is never replaced, cases predating the table get revision 0 at their first work save, and a save that loses a race stores and registers nothing. All of it lives in the append-only `case_manifests` table (migration 0007).
+- Everything above registers digests of stored ciphertext: a custody claim, never a truth claim. No digest of any sealed object is ever submitted anywhere, because `D` does not exist yet.
+- Nothing else exists: no batch record `R`, no signing, no key custody, no daily close, no RFC 3161, no verification, no proof bundles. Deployment and configuration are in [admin.md](admin.md).
 
 ## References
 

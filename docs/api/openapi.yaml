@@ -55,6 +55,7 @@ paths:
               schema: { $ref: '#/components/schemas/SubmissionReceipt' }
         '400': { description: Fails schema validation }
         '409': { description: '`clientSubmissionId` already used with another confirmation number, or for an addition' }
+        '503': { description: An already-stored evidence object could not be read back; nothing was stored, send again }
   /v1/additions/check:
     post:
       summary: Does this confirmation number open a case for additions?
@@ -96,6 +97,7 @@ paths:
         '404': { description: No case has this number (counts toward the rate limit) }
         '409': { description: '`clientSubmissionId` already used for something else' }
         '429': { description: Too many wrong numbers in the last hour, for everyone }
+        '503': { description: An already-stored evidence object could not be read back; nothing was stored, send again }
   /v1/keys/current:
     get:
       summary: Current organization public keys (informational; the PWA pins its keys at build time)

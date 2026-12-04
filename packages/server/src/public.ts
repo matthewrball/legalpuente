@@ -2,16 +2,21 @@
  * Public ingestion API used by the PWA (docs/api/openapi.yaml), served on the PWA's own origin under /v1.
  * Receives only sealed boxes; the plaintext it handles is the idempotency key, upload ids and the confirmation
  * number, which is hashed before storage. There is no way to read a case back through this API: a confirmation
- * number only authorizes adding information to its case.
+ * number only authorizes adding information to its case. At intake the server also hashes the exact stored
+ * bytes of every sealed object into a private case manifest (A2) — a registration of ciphertext digests that
+ * stays inside the system and changes nothing about what the API accepts or reveals.
  */
 import {
   ConfirmationCheckSchema,
+  MANIFEST_PROTOCOL_VERSION,
   SCHEMA_VERSION,
   SubmissionSchema,
+  type ManifestObject,
   type Submission,
   type SubmissionReceipt,
 } from '@legalpuente/schema';
 import { Hono, type Context } from 'hono';
+import { buildCaseManifest, collectManifestObjects, ManifestError } from './batch';
 import { MAX_EVIDENCE_BYTES, now, type D1Database, type Env } from './env';
 import { confirmationHash, newCaseCode } from './secret';
 
@@ -123,8 +128,9 @@ function refuse(c: PublicContext, status: 404 | 429) {
 }
 
 /**
- * Store a sealed submission and link its evidence, in one transaction. `isRetry` decides whether an existing row
- * with the same clientSubmissionId is this same submission sent again (same receipt) or a conflict.
+ * Store a sealed submission, link its evidence, and register the case's first manifest, in one transaction.
+ * `isRetry` decides whether an existing row with the same clientSubmissionId is this same submission sent
+ * again (same receipt) or a conflict; a retried submission never rebuilds the manifest (nothing changed).
  */
 async function insertCase(
   c: PublicContext,
@@ -159,8 +165,32 @@ async function insertCase(
   }
 
   const receivedAt = now();
+  // The case's first manifest (A2): hash the exact stored bytes of every sealed object — the R2 evidence
+  // objects and the sealed-column text exactly as the row will store it — and register the digests in the
+  // same transaction as the case itself. A client-provided hash proves nothing, so nothing here is trusted
+  // from the request but the sealed bytes we already hold. If the stored objects cannot all be read, nothing
+  // is stored (503): a manifest can never list less than every sealed object the case has, so the phone
+  // simply retries. Every digest stays private until the batch record and its stamp digest D exist.
+  const sealedText = {
+    testimony: JSON.stringify(submission.testimony),
+    consent: JSON.stringify(submission.consentSignature),
+    identity: submission.identity ? JSON.stringify(submission.identity) : null,
+  };
+  let objects: ManifestObject[];
+  try {
+    objects = await collectManifestObjects(c.env, uploadIds, sealedText);
+  } catch (error) {
+    if (error instanceof ManifestError) return c.json({ error: error.reason }, 503);
+    throw error;
+  }
   for (let attempt = 0; attempt < 5; attempt++) {
     const caseCode = newCaseCode();
+    const manifest = await buildCaseManifest({
+      version: MANIFEST_PROTOCOL_VERSION,
+      caseCode,
+      revision: 0,
+      objects,
+    });
     const statements = [
       db
         .prepare(
@@ -173,9 +203,9 @@ async function insertCase(
           submission.clientSubmissionId,
           receivedAt,
           SCHEMA_VERSION,
-          JSON.stringify(submission.testimony),
-          JSON.stringify(submission.consentSignature),
-          submission.identity ? JSON.stringify(submission.identity) : null,
+          sealedText.testimony,
+          sealedText.consent,
+          sealedText.identity,
           link.confirmationHash,
           link.appendsTo,
           receivedAt,
@@ -183,6 +213,9 @@ async function insertCase(
       ...uploadIds.map((id) =>
         db.prepare('UPDATE evidence SET case_code = ? WHERE upload_id = ? AND case_code IS NULL').bind(caseCode, id),
       ),
+      db
+        .prepare('INSERT INTO case_manifests (case_code, revision, m, leaf, built_at) VALUES (?, 0, ?, ?, ?)')
+        .bind(caseCode, manifest.m, manifest.leafHex, receivedAt),
     ];
     try {
       await db.batch(statements);
