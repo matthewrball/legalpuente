@@ -25,7 +25,7 @@ import {
   libraryQueries,
   MECHANISM_CONSENT,
 } from './caseFile';
-import { cleanModelText, draftingMessages, generateDraft, localEndpoint, LocalModelError, streamDelta } from './localModel';
+import { cleanModelText, draftingMessages, generateDraft, localEndpoint, LocalModelError, streamChat, streamDelta } from './localModel';
 
 const BOX: SealedBox = {
   alg: 'ECDH-ES-P256+HKDF-SHA256+A256GCM',
@@ -525,5 +525,30 @@ describe('localModel', () => {
     expect(streamDelta(': keep-alive')).toBeNull();
     expect(cleanModelText('<think>razonando</think>\n## 1. Resumen\n**Hechos** [D.1]')).toBe('1. Resumen\nHechos [D.1]');
     expect(cleanModelText('<think>todavía pensando')).toBe('');
+  });
+
+  it('rejects an answer the server breaks off with an error frame, keeping the partial text visible', async () => {
+    const sse = (...frames: string[]) =>
+      new Response(frames.map((f) => `data: ${f}\n\n`).join(''), { headers: { 'Content-Type': 'text/event-stream' } });
+    const delta = (content: string) => JSON.stringify({ choices: [{ delta: { content } }] });
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const seen: string[] = [];
+    const chat = () =>
+      streamChat({
+        endpoint: 'http://127.0.0.1:8300/v1',
+        model: 'local',
+        apiKey: '',
+        messages: [{ role: 'user', content: '¿Qué pasó?' }],
+        signal: new AbortController().signal,
+        onText: (text) => seen.push(text),
+      });
+
+    fetchSpy.mockResolvedValueOnce(sse(delta('Según el testimonio del caso'), JSON.stringify({ error: { message: 'Provider unavailable' } })));
+    await expect(chat()).rejects.toMatchObject({ code: 'interrupted', detail: 'Provider unavailable' });
+    expect(seen).toEqual(['Según el testimonio del caso']);
+
+    fetchSpy.mockResolvedValueOnce(sse(delta('Según el testimonio '), delta('del caso.'), '[DONE]'));
+    await expect(chat()).resolves.toBe('Según el testimonio del caso.');
+    fetchSpy.mockRestore();
   });
 });

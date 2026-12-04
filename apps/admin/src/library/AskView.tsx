@@ -646,7 +646,7 @@ function Turn({
                 {s.showSources(count)}
               </button>
             ) : null}
-            {paragraphs.length && !isBusy(turn) ? (
+            {paragraphs.length && (turn.phase === 'done' || turn.phase === 'stopped') ? (
               <button type="button" className="btn btn-quiet ask-a-copy" onClick={copyAnswer}>
                 <Icon name={copyState === 'copied' ? 'check' : 'copy'} small />
                 {copyState === 'copied' ? s.copied : s.copy}

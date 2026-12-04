@@ -10,7 +10,8 @@ export const DEFAULT_ENDPOINT = 'http://127.0.0.1:8300/v1';
 
 const LOCAL_HOSTS: readonly string[] = ['localhost', '127.0.0.1', '[::1]'];
 
-export type LocalModelErrorCode = 'invalid_url' | 'not_local' | 'unreachable' | 'http' | 'empty' | 'aborted';
+/** `interrupted`: the server sent part of an answer, then an error; the partial text must not pass as an answer. */
+export type LocalModelErrorCode = 'invalid_url' | 'not_local' | 'unreachable' | 'http' | 'empty' | 'aborted' | 'interrupted';
 
 export class LocalModelError extends Error {
   constructor(
@@ -189,6 +190,7 @@ export async function streamChat(options: ChatOptions): Promise<string> {
         const lines = buffer.split('\n');
         buffer = lines.pop() ?? '';
         for (const line of lines) {
+          failIfError(line);
           const delta = streamDelta(line);
           if (delta) {
             text += delta;
@@ -196,6 +198,7 @@ export async function streamChat(options: ChatOptions): Promise<string> {
           }
         }
       }
+      failIfError(buffer);
       text += streamDelta(buffer) ?? '';
     } else {
       // The server ignored `stream: true` and answered in one piece.
@@ -210,6 +213,26 @@ export async function streamChat(options: ChatOptions): Promise<string> {
   if (!cleanModelText(text)) throw new LocalModelError('empty');
   options.onText(text);
   return text;
+}
+
+/** Throws `interrupted` for a server-sent-events error frame (`data: {"error": …}`), sent after part of an answer. */
+function failIfError(line: string): void {
+  const message = streamError(line);
+  if (message !== null) throw new LocalModelError('interrupted', undefined, message || undefined);
+}
+
+/** Error message of one server-sent-events line (empty when the frame has none), or null if it is not an error. */
+function streamError(line: string): string | null {
+  const data = line.trim();
+  if (!data.startsWith('data:')) return null;
+  try {
+    const chunk = JSON.parse(data.slice(5).trim()) as { error?: unknown };
+    if (chunk.error === undefined || chunk.error === null) return null;
+    const message = typeof chunk.error === 'string' ? chunk.error : (chunk.error as { message?: unknown }).message;
+    return typeof message === 'string' ? message.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+  } catch {
+    return null;
+  }
 }
 
 /** Content delta of one server-sent-events line, or null. */

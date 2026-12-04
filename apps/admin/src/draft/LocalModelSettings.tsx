@@ -27,6 +27,7 @@ const S = {
       not_local:
         'Solo se permite un servidor en esta computadora (localhost, 127.0.0.1 o [::1]). El texto no puede enviarse a otra dirección.',
       empty: 'El modelo no devolvió texto. Pruebe con otro modelo o revise el servidor.',
+      interrupted: 'El modelo se detuvo con un error antes de terminar. La respuesta está incompleta: no la use, vuelva a intentarlo.',
       http: (status: number) => `El servidor local respondió con el error ${status}.`,
       http404: 'Revise que la dirección termine en /v1 y que el modelo exista en el servidor.',
       http401: 'El servidor pide una clave de API.',
@@ -58,6 +59,7 @@ const S = {
       not_local:
         'Only a server on this computer is allowed (localhost, 127.0.0.1 or [::1]). The text cannot be sent to any other address.',
       empty: 'The model returned no text. Try another model or check the server.',
+      interrupted: 'The model stopped with an error before finishing. The answer is incomplete: do not use it, try again.',
       http: (status: number) => `The local server answered with error ${status}.`,
       http404: 'Check that the address ends in /v1 and that the model exists on the server.',
       http401: 'The server asks for an API key.',
@@ -258,7 +260,7 @@ export function LocalModelErrorNote({ error, endpoint }: { error: LocalModelErro
       </p>
       {error.code === 'http' && error.status === 404 ? <p>{s.errors.http404}</p> : null}
       {error.code === 'http' && (error.status === 401 || error.status === 403) ? <p>{s.errors.http401}</p> : null}
-      {error.code === 'http' && error.detail ? <p className="assist-detail num">{error.detail}</p> : null}
+      {(error.code === 'http' || error.code === 'interrupted') && error.detail ? <p className="assist-detail num">{error.detail}</p> : null}
       {error.code === 'unreachable' ? (
         <ul className="assist-howto">
           {s.howTo(window.location.origin).map((line, i) =>

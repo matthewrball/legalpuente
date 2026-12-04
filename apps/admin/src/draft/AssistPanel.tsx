@@ -122,9 +122,11 @@ export function AssistPanel({ file, markdown, library }: { file: CaseFile; markd
     const err = asLocalModelError(e);
     setError(err);
     setPhase('error');
-    if (err.code !== 'empty') setConnected(false);
+    // The server answered, then ran out of text or broke off: the connection itself is fine.
+    const reached = err.code === 'empty' || err.code === 'interrupted';
+    if (!reached) setConnected(false);
     // Wrong address, refused or unreachable server: the fix is in the settings, so show them.
-    if (err.code !== 'empty' && err.code !== 'aborted') setSettingsOpen(true);
+    if (!reached && err.code !== 'aborted') setSettingsOpen(true);
   };
 
   const start = async (event: FormEvent) => {
@@ -273,7 +275,7 @@ export function AssistPanel({ file, markdown, library }: { file: CaseFile; markd
               <button
                 type="button"
                 className="btn btn-quiet draft-no-print"
-                disabled={running}
+                disabled={running || phase === 'error'}
                 onClick={() => copy(`${s.outputNotice}\n\n${paragraphs.join('\n\n')}`)}
               >
                 <Icon name={copyState === 'copied' ? 'check' : 'copy'} small />

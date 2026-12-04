@@ -223,8 +223,10 @@ async def chat(request: web.Request) -> web.StreamResponse:
             if isinstance(chunk, StreamChunk.TEXT_CHUNK) and chunk.text:
                 await send(payload({"content": chunk.text}))
             elif isinstance(chunk, StreamChunk.ERROR_CHUNK):
-                await send({"error": {"message": chunk.error.message}})
-                break
+                # A broken-off answer ends with the error alone: no "stop", no [DONE], so the portal cannot take
+                # the partial text for a finished answer.
+                await send({"error": {"message": chunk.error.message, "type": chunk.error.kind.name.lower()}})
+                return response
             chunk = await stream.next_chunk()
         await send(payload({}, "stop"))
         await response.write(b"data: [DONE]\n\n")
