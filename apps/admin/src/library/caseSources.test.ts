@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { makeCase, text } from '../similarity.fixtures';
 import { askMessages } from './ask';
-import { caseOverview, casePassages, embedCases, OVERVIEW_CASES, searchCases, type EmbedTexts } from './caseSources';
+import {
+  caseOverview,
+  casePassages,
+  embedCases,
+  OVERVIEW_CASES,
+  searchCases,
+  stopCaseEmbedding,
+  type EmbedTexts,
+} from './caseSources';
 
 /** Stand-in for e5: texts about a place point one way, everything else another. */
 const concept = (t: string) => (/dónde|sitio|lugar/i.test(t) ? Float32Array.of(1, 0) : Float32Array.of(0, 1));
@@ -71,6 +79,33 @@ describe('open cases as Ask sources', () => {
     await embedCases(cases, 'es', flaky);
     const [queryVector] = await fakeEmbed('query', [PLACE_QUESTION]);
     expect(searchCases(cases, PLACE_QUESTION, 'es', { queryVector })[0]?.ref).toBe('D.3');
+  });
+
+  it('locking during the first batch sends no second batch and keeps no vectors', async () => {
+    // About 40 pieces of 900 characters: two batches.
+    const long = Array.from({ length: 40 }, (_, i) => `Frase ${i} ${'a'.repeat(880)}.`).join(' ');
+    const cases = [
+      makeCase('LP-PPPP-0003', 'detention', { 'detention.D.3': { kind: 'choice', values: ['home'] }, 'detention.D.1': text(long) }),
+    ];
+    const batches: { texts: string[]; signal?: AbortSignal }[] = [];
+    const firstBatch = Promise.withResolvers<void>();
+    const gated: EmbedTexts = async (kind, texts, signal) => {
+      batches.push({ texts, signal });
+      await firstBatch.promise;
+      return fakeEmbed(kind, texts);
+    };
+    const running = embedCases(cases, 'es', gated);
+    await Promise.resolve();
+    expect(batches).toHaveLength(1);
+
+    stopCaseEmbedding();
+    expect(batches[0]!.signal?.aborted).toBe(true);
+    firstBatch.resolve();
+    await expect(running).rejects.toThrow();
+
+    expect(batches).toHaveLength(1);
+    const [queryVector] = await fakeEmbed('query', [PLACE_QUESTION]);
+    expect(searchCases(cases, PLACE_QUESTION, 'es', { queryVector })).toEqual([]);
   });
 
   it('lists every open case in the overview with its type, status, urgency and groups', () => {

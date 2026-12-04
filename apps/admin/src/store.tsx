@@ -11,6 +11,7 @@ import { AdminApiError, adminApi } from './api';
 import type { SessionKeys } from './keys';
 import type { OpenedCase, UnreadableCase } from './model';
 import { clearAskThread } from './library/askThread';
+import { stopCaseEmbedding } from './library/caseSources';
 import { CaseSession, SessionLockedError, type OpenedEvidence, type RevealedIdentity } from './session';
 
 /** Keys and decrypted cases are dropped after this long without any input. */
@@ -78,10 +79,14 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const unlocked = Boolean(state.keys.testimony || state.keys.identity);
-  // Locking (button or idle) also forgets the Ask conversation: questions may carry case details.
+  // Locking (button or idle) also forgets the Ask conversation, since questions may carry case details, and stops
+  // and forgets the embedding of the cases for Ask.
   const wasUnlocked = useRef(unlocked);
   useEffect(() => {
-    if (wasUnlocked.current && !unlocked) clearAskThread();
+    if (wasUnlocked.current && !unlocked) {
+      clearAskThread();
+      stopCaseEmbedding();
+    }
     wasUnlocked.current = unlocked;
   }, [unlocked]);
   useEffect(() => {

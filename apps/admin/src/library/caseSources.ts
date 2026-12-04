@@ -208,8 +208,21 @@ function windows(passage: CasePassage): string[] {
 /** For each passage of a case, the vectors of its pieces. */
 type CaseVectors = Float32Array[][];
 
-const vectorJobs = new WeakMap<OpenedCase, Map<Locale, Promise<CaseVectors>>>();
-const readyVectors = new WeakMap<OpenedCase, Map<Locale, CaseVectors>>();
+// One set per unlocked session: `stopCaseEmbedding` aborts the session's jobs and starts empty ones.
+let session = new AbortController();
+let vectorJobs = new WeakMap<OpenedCase, Map<Locale, Promise<CaseVectors>>>();
+let readyVectors = new WeakMap<OpenedCase, Map<Locale, CaseVectors>>();
+
+/**
+ * Called when the portal locks: aborts the batch in flight, sends no further batch, writes no late vectors, and
+ * forgets every vector, so neither decrypted text nor anything derived from it outlives the lock in this module.
+ */
+export function stopCaseEmbedding(): void {
+  session.abort();
+  session = new AbortController();
+  vectorJobs = new WeakMap();
+  readyVectors = new WeakMap();
+}
 
 function slot<T>(map: WeakMap<OpenedCase, Map<Locale, T>>, item: OpenedCase): Map<Locale, T> {
   let byLocale = map.get(item);
@@ -217,7 +230,7 @@ function slot<T>(map: WeakMap<OpenedCase, Map<Locale, T>>, item: OpenedCase): Ma
   return byLocale;
 }
 
-async function embedAll(cases: readonly OpenedCase[], locale: Locale, embed: EmbedTexts): Promise<CaseVectors[]> {
+async function embedAll(cases: readonly OpenedCase[], locale: Locale, embed: EmbedTexts, signal: AbortSignal): Promise<CaseVectors[]> {
   const texts: string[] = [];
   const owners: { c: number; p: number }[] = [];
   const out: CaseVectors[] = cases.map((item, c) =>
@@ -230,13 +243,15 @@ async function embedAll(cases: readonly OpenedCase[], locale: Locale, embed: Emb
     }),
   );
   for (let start = 0; start < texts.length; ) {
+    signal.throwIfAborted();
     let end = start;
     let chars = 0;
     while (end < texts.length && end - start < BATCH_TEXTS && (end === start || chars + texts[end]!.length <= BATCH_CHARS)) {
       chars += texts[end]!.length;
       end++;
     }
-    const vectors = await embed('passage', texts.slice(start, end));
+    const vectors = await embed('passage', texts.slice(start, end), signal);
+    signal.throwIfAborted();
     vectors.forEach((v, j) => {
       const { c, p } = owners[start + j]!;
       out[c]![p]!.push(v);
@@ -248,25 +263,30 @@ async function embedAll(cases: readonly OpenedCase[], locale: Locale, embed: Emb
 
 /**
  * Embeds the answers of every open case that has no vectors yet. The vectors stay in this tab's memory, tied to
- * the decrypted case object, and go with it when the portal locks. Concurrent calls share the work; a failed run
- * is retried by the next call.
+ * the decrypted case object and to the unlocked session; `stopCaseEmbedding` drops them when the portal locks.
+ * Concurrent calls share the work; a failed run is retried by the next call.
  */
 export async function embedCases(cases: readonly OpenedCase[], locale: Locale, embed: EmbedTexts): Promise<void> {
-  const missing = cases.filter((item) => !vectorJobs.get(item)?.has(locale));
+  const { signal } = session;
+  const jobs = vectorJobs;
+  const ready = readyVectors;
+  const missing = cases.filter((item) => !jobs.get(item)?.has(locale));
   if (missing.length) {
-    const job = embedAll(missing, locale, embed);
+    const job = embedAll(missing, locale, embed, signal);
     missing.forEach((item, i) => {
       const own = job.then((all) => all[i]!);
-      slot(vectorJobs, item).set(locale, own);
+      slot(jobs, item).set(locale, own);
       own.then(
-        (vectors) => slot(readyVectors, item).set(locale, vectors),
+        (vectors) => {
+          if (!signal.aborted) slot(ready, item).set(locale, vectors);
+        },
         () => {
-          if (vectorJobs.get(item)?.get(locale) === own) vectorJobs.get(item)!.delete(locale);
+          if (jobs.get(item)?.get(locale) === own) jobs.get(item)!.delete(locale);
         },
       );
     });
   }
-  await Promise.all(cases.map((item) => vectorJobs.get(item)?.get(locale)));
+  await Promise.all(cases.map((item) => jobs.get(item)?.get(locale)));
 }
 
 export interface CaseSearchOptions {
