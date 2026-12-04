@@ -24,7 +24,7 @@ flowchart LR
 
 ## What the server can and cannot see
 
-- **Sees:** case code, when it arrived, status, which case an addition belongs to, upload sizes, a SHA-256 of the confirmation number, the audit log (who did what, when).
+- **Sees:** case code (the "case reference" on the person's receipt), when it arrived, status, which case an addition belongs to, upload sizes, a SHA-256 of the person's private code (`confirmationNumber`), the audit log (who did what, when). The private code itself is never stored, so no one in the portal can see it; each case header says so, and that staff must never ask for it.
 - **Cannot see:** answers, urgency, violation type, consent answers, signature, identity sheet, evidence, staff notes, staff answers, groups. Staff work is sealed in the browser to the testimony key before it is saved.
 - **Never stores:** IP addresses, or the numbers people tried. Wrong confirmation numbers are rate limited for everyone at once (100 per hour, then additions pause until the hour passes; new cases are never affected), because a per-person limit would need IP addresses.
 - **Gives nothing back to the person:** there is no status check. A confirmation number only lets the person add information, stored as a new case linked to the original (`appendsTo` / `additions` in the case list). Status is for staff only; to reach the person, use the contact handles in the identity sheet.

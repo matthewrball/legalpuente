@@ -90,6 +90,7 @@ export function CaseHeader({ item, tab, counts, unsaved, onTab, onOpenDraft }: P
           </time>
         </span>
       </p>
+      <p className="case-ref-note">{s.referenceNote}</p>
       <div className="case-tabs" role="tablist" aria-label={s.tabs} ref={tabsRef} onKeyDown={onTabKey}>
         {CASE_TABS.map((k) => (
           <button

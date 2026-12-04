@@ -24,7 +24,7 @@ const S = {
     title: 'Enviar su relato',
     lede: 'Después de enviarlo no podrá verlo ni cambiarlo desde este teléfono.',
     points: [
-      point('key', 'Al enviar recibirá un número de confirmación. Es la única forma de añadir información a su caso más adelante.'),
+      point('key', 'Al enviar recibirá un código privado. Es la única forma de añadir información a su caso más adelante.'),
       point('pencil', 'Tenga papel y lápiz a mano para anotarlo. Se muestra una sola vez y no podremos recuperarlo.'),
       point('lock', 'En cuanto llegue, este teléfono borrará su relato y sus archivos.'),
     ],
@@ -32,7 +32,7 @@ const S = {
     addLede: 'Se sumará a su caso. Después de enviarlo no podrá verlo, cambiarlo ni borrarlo.',
     addPoints: [
       point('shield', 'Lo que envió antes no cambia. Nadie puede verlo desde este teléfono.'),
-      point('key', 'Su número de confirmación sigue siendo el mismo.'),
+      point('key', 'Su código privado sigue siendo el mismo.'),
       point('lock', 'En cuanto llegue, este teléfono borrará lo que escribió y sus archivos.'),
     ],
     send: 'Enviar mi relato',
@@ -44,8 +44,8 @@ const S = {
     offline: 'Sin conexión. Lo que escribió sigue guardado. Inténtelo de nuevo.',
     failed: 'No pudimos enviarlo. Lo que escribió sigue guardado. Inténtelo de nuevo en unos minutos.',
     notFound:
-      'Ya no podemos añadir información con ese número de confirmación. No se envió nada. Escriba al equipo por el medio que conozca.',
-    tooMany: 'Hubo demasiados intentos con números equivocados. No se envió nada. Inténtelo de nuevo en una hora.',
+      'Ya no podemos añadir información con ese código privado. No se envió nada. Escriba al equipo por el medio que conozca.',
+    tooMany: 'Hubo demasiados intentos con códigos equivocados. No se envió nada. Inténtelo de nuevo en una hora.',
     evidenceBlocked:
       'Hay archivos añadidos, pero usted no autorizó que recibamos pruebas. No se envió nada. Quite los archivos o cambie su consentimiento.',
     toEvidence: 'Ir a mis archivos',
@@ -65,7 +65,7 @@ const S = {
     title: 'Send your account',
     lede: 'Once it is sent, you cannot see or change it from this phone.',
     points: [
-      point('key', 'When you send it you will get a confirmation number. It is the only way to add information to your case later.'),
+      point('key', 'When you send it you will get a private code. It is the only way to add information to your case later.'),
       point('pencil', 'Have paper and a pen ready to write it down. It is shown only once and we cannot recover it.'),
       point('lock', 'As soon as it arrives, this phone erases your account and your files.'),
     ],
@@ -73,7 +73,7 @@ const S = {
     addLede: 'It will join your case. Once it is sent, you cannot see, change or delete it.',
     addPoints: [
       point('shield', 'What you sent before does not change. No one can see it from this phone.'),
-      point('key', 'Your confirmation number stays the same.'),
+      point('key', 'Your private code stays the same.'),
       point('lock', 'As soon as it arrives, this phone erases what you wrote and your files.'),
     ],
     send: 'Send my account',
@@ -85,8 +85,8 @@ const S = {
     offline: 'No connection. What you wrote is still saved. Please try again.',
     failed: 'We could not send it. What you wrote is still saved. Please try again in a few minutes.',
     notFound:
-      'We can no longer add information with that confirmation number. Nothing was sent. Contact the team through a channel you know.',
-    tooMany: 'There were too many attempts with wrong numbers. Nothing was sent. Please try again in an hour.',
+      'We can no longer add information with that private code. Nothing was sent. Contact the team through a channel you know.',
+    tooMany: 'There were too many attempts with wrong codes. Nothing was sent. Please try again in an hour.',
     evidenceBlocked:
       'Files are attached, but you did not authorize us to receive evidence. Nothing was sent. Remove the files or change your consent.',
     toEvidence: 'Go to my files',

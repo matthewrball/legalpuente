@@ -9,45 +9,49 @@ const S = {
   es: {
     title: 'Recibimos su relato.',
     label: 'Comprobante',
-    number: 'Número de confirmación',
-    copyWhat: 'número de confirmación',
+    number: 'Su código privado',
+    numberRole: 'Solo para usted',
+    copyWhat: 'código privado',
     saveImage: 'Guardar imagen',
     print: 'Imprimir o PDF',
-    imageFile: 'numero-de-confirmacion.png',
-    imageFailed: 'No se pudo crear la imagen. Anote el número a mano.',
+    imageFile: 'codigo-privado.png',
+    imageFailed: 'No se pudo crear la imagen. Anote el código a mano.',
     only: 'Es la única forma de añadir información a su caso más adelante. No podemos recuperarlo ni enviárselo.',
     paper: 'Lo más seguro es anotarlo en papel y guardarlo donde nadie más lo vea.',
     device: 'Una imagen o un PDF quedan guardados en este teléfono. Bórrelos si alguien podría revisarlo.',
-    share: 'Nadie del equipo le pedirá este número. No se lo dé a nadie.',
+    share: 'Nadie del equipo le pedirá este código. No se lo dé a nadie.',
     reference: 'Referencia del caso',
+    referenceRole: 'Para el equipo',
     referenceHelp: 'Si escribe al equipo, dé esta referencia. No sirve para añadir información ni para ver su caso.',
     status: 'Recibido',
-    saved: 'Ya guardé mi número de confirmación',
+    saved: 'Ya guardé mi código privado',
     done: 'Terminar',
     addTitle: 'Añadimos su información a su caso.',
-    addSame: 'Su número de confirmación sigue siendo el mismo. Úselo otra vez si quiere añadir algo más.',
+    addSame: 'Su código privado sigue siendo el mismo. Úselo otra vez si quiere añadir algo más.',
     addUnchanged: 'Lo que envió antes no cambió.',
   },
   en: {
     title: 'We received your account.',
     label: 'Receipt',
-    number: 'Confirmation number',
-    copyWhat: 'confirmation number',
+    number: 'Your private code',
+    numberRole: 'Only for you',
+    copyWhat: 'private code',
     saveImage: 'Save image',
     print: 'Print or PDF',
-    imageFile: 'confirmation-number.png',
-    imageFailed: 'Could not create the image. Please write the number down by hand.',
+    imageFile: 'private-code.png',
+    imageFailed: 'Could not create the image. Please write the code down by hand.',
     only: 'It is the only way to add information to your case later. We cannot recover it or send it to you.',
     paper: 'The safest is to write it on paper and keep it where no one else can see it.',
     device: 'An image or a PDF stays saved on this phone. Delete it if someone might inspect the phone.',
-    share: 'No one from the team will ask you for this number. Do not give it to anyone.',
+    share: 'No one from the team will ask you for this code. Do not give it to anyone.',
     reference: 'Case reference',
+    referenceRole: 'For the team',
     referenceHelp: 'If you write to the team, give this reference. It cannot add information or show your case.',
     status: 'Received',
-    saved: 'I have saved my confirmation number',
+    saved: 'I have saved my private code',
     done: 'Finish',
     addTitle: 'We added your information to your case.',
-    addSame: 'Your confirmation number stays the same. Use it again if you want to add something else.',
+    addSame: 'Your private code stays the same. Use it again if you want to add something else.',
     addUnchanged: 'What you sent before did not change.',
   },
 };
@@ -140,7 +144,9 @@ export function ReceiptScreen() {
       <section className="coupon end-receipt" aria-label={s.label}>
         <div className="end-receipt-row end-print">
           <p className="caps ink-2 end-receipt-cap">
-            <span>{s.number}</span>
+            <span>
+              {s.number} · <span className="end-role">{s.numberRole}</span>
+            </span>
             <time className="num" dateTime={receipt.receivedAt}>
               {date}
             </time>
@@ -185,7 +191,9 @@ export function ReceiptScreen() {
         <div className="perf" aria-hidden="true" />
         <div className="end-receipt-row end-reference">
           <p className="caps ink-2 end-receipt-cap">
-            <span>{s.reference}</span>
+            <span>
+              {s.reference} · <span className="end-role">{s.referenceRole}</span>
+            </span>
             <span className="carbon num">{receipt.caseCode}</span>
           </p>
           <p className="help end-help-below">{s.referenceHelp}</p>

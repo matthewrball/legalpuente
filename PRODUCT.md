@@ -29,8 +29,8 @@ The questions are the partner organization's own documentation instruments, buil
 ## Operating Context
 
 - Entry: the person picks what happened in plain language. That choice selects one of 9 instruments (general, detention and torture, persecution, forced displacement, gender-based violence, confiscation, environmental rights, DESCA, religious freedom).
-- Flow: informed consent (per-instrument forwarding options) → instrument sections one question at a time → optional reserved identity sheet → evidence upload → review → submit → confirmation number, shown once.
-- After sending: nothing can be read back from the app. With the confirmation number the person can add information to their case (append-only: never see, change or delete what was sent). To ask about the case they write to the team; email, Signal, WhatsApp and SMS handles travel sealed in the identity sheet.
+- Flow: informed consent (per-instrument forwarding options) → instrument sections one question at a time → optional reserved identity sheet → evidence upload → review → submit → private code, shown once.
+- After sending: nothing can be read back from the app. The receipt shows two codes, each labelled by who it is for: the **private code** ("Su código privado · Solo para usted"; `confirmationNumber` in the API), which lets the person add information to their case (append-only: never see, change or delete what was sent), and the **case reference** ("Referencia del caso · Para el equipo", LP-XXXX-XXXX), which they give when they write to the team. Staff see only the reference; nobody on the team can see the private code, so nobody can be asked for it. To ask about the case they write to the team; email, Signal, WhatsApp and SMS handles travel sealed in the identity sheet.
 - Organization side: review, approval, staff-only fields, report generation, and agentic legal research over the public library (≈352 catalogued documents, 2018–2026).
 - Live since December 4, 2026 (first presented at AI Hack for Freedom IV, San Francisco); real cases reach the partner organization, the library holds public documents only.
 

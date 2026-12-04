@@ -383,6 +383,11 @@
   justify-content: space-between;
   gap: 12px;
 }
+/* Who the code is for ("Solo para usted", "Para el equipo"): the part that tells the two codes apart. */
+.end-role {
+  color: var(--ink);
+  font-weight: 750;
+}
 .end-code {
   font-size: 2.125rem;
   line-height: 1.1;

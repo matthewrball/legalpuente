@@ -227,6 +227,14 @@
 .case-meta .num {
   white-space: nowrap;
 }
+/* What the case reference is to the person who sent it, and that staff never see their private code. */
+.case-ref-note {
+  max-width: 72ch;
+  margin-top: 4px;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
 .case-tabs {
   display: flex;
   gap: 0;

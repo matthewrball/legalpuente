@@ -15,7 +15,7 @@ const S = {
     start: 'Empezar',
     questions: (n: number) => `${n} preguntas · todas se pueden saltar`,
     add: 'Añadir información a un caso que ya envié',
-    addHelp: 'Necesitará su número de confirmación.',
+    addHelp: 'Necesitará su código privado.',
     note: 'Sus respuestas se guardan cifradas en este teléfono.',
   },
   en: {
@@ -26,7 +26,7 @@ const S = {
     start: 'Start',
     questions: (n: number) => `${n} questions · all can be skipped`,
     add: 'Add information to a case I already sent',
-    addHelp: 'You will need your confirmation number.',
+    addHelp: 'You will need your private code.',
     note: 'Your answers are stored encrypted on this phone.',
   },
 };

@@ -49,7 +49,7 @@ flowchart LR
   urgent --> sections["Instrument sections<br/>one question per screen"]
   sections --> identity["Identity sheet<br/>(optional, sealed)"] --> contact["How to hear back"]
   contact --> evidence["Evidence<br/>(metadata stripped, hashed, sealed)"] --> review["Review"]
-  review --> finish["Send"] --> receipt["Confirmation number<br/>(shown once)"]
+  review --> finish["Send"] --> receipt["Private code + case reference<br/>(shown once)"]
   receipt -.-> add["Add information to the case<br/>(append-only)"]
 ```
 

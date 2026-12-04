@@ -14,6 +14,7 @@ const es = {
   copied: 'Copiado',
   received: 'Recibido',
   version: (v: string) => `versión ${v}`,
+  referenceNote: 'La persona tiene esta referencia en su comprobante. Su código privado, que usa para añadir información, no lo ve nadie del equipo: nunca se lo pida.',
   status: 'Estado',
   statusSince: (at: string) => `desde ${at}`,
   urgent: 'Urgente: dice que su vida o seguridad corre peligro ahora',
@@ -53,7 +54,7 @@ const es = {
   additions: 'Información añadida',
   appendsTo: 'Este envío añade información al caso',
   addedLater: (n: number) => (n === 1 ? 'Se añadió información en otro envío' : `Se añadió información en ${n} envíos`),
-  additionsHelp: 'Añadido por la persona con su número de confirmación.',
+  additionsHelp: 'Añadido por la persona con su código privado.',
   openCase: (code: string) => `Abrir el caso ${code}`,
 
   answers: 'Relato',
@@ -204,6 +205,7 @@ const en: CaseStrings = {
   copied: 'Copied',
   received: 'Received',
   version: (v: string) => `version ${v}`,
+  referenceNote: 'The person has this reference on their receipt. Their private code, which they use to add information, is never shown to the team: never ask for it.',
   status: 'Status',
   statusSince: (at: string) => `since ${at}`,
   urgent: 'Urgent: says their life or safety is in danger now',
@@ -243,7 +245,7 @@ const en: CaseStrings = {
   additions: 'Added information',
   appendsTo: 'This submission adds information to case',
   addedLater: (n: number) => (n === 1 ? 'Information was added in another submission' : `Information was added in ${n} submissions`),
-  additionsHelp: 'Added by the person with their confirmation number.',
+  additionsHelp: 'Added by the person with their private code.',
   openCase: (code: string) => `Open case ${code}`,
 
   answers: 'Account',
