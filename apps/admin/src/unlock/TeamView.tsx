@@ -6,9 +6,11 @@ import { formatDateTime } from '../case/format';
 import { AUDIT_LABEL } from '../case/strings';
 import { sealGrant } from '../passkey';
 import { useAdmin, useStrings } from '../store';
-import { accessEvents, actionError, parseSubject, roleControls, sortMembers } from './logic';
+import { accessEvents, actionError, parseSubject, roleControls, selfCheck, sortMembers } from './logic';
+import { verifiedSelf } from './self';
 import { ROLE_LABEL, TEAM } from './strings';
 import { useLoad, useMemberCodes } from './useLoad';
+import { useVerifiedMember } from './verifiedMember';
 import './unlock.css';
 
 const day = (iso: string, locale: Locale) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(iso));
@@ -30,13 +32,22 @@ export function TeamView() {
   const [audit, reloadAudit] = useLoad(loadAudit);
   const members = useMemo(() => sortMembers(staff.value ?? []), [staff.value]);
   const [pending, setPending] = useState<Pending | null>(null);
+  const me = session.state === 'ready' ? session.email : '';
+  const verified = useVerifiedMember(me);
+  // Your own code comes only from the key your passkey opened in this tab, never from the server's listing.
+  const own = selfCheck(verified, me, members.find((m) => m.email === me) ?? null);
+  const [mismatchSeen, setMismatchSeen] = useState(false);
+  // The server lists another key for you than the one your passkey opens: no grant from here can be trusted.
+  const mismatch = own.state === 'mismatch' || mismatchSeen;
   // The confirm seals to the key it showed, even if a reload brought a different one.
-  const keyed = useMemo(() => (pending?.kind === 'grant' ? [...members, pending.target] : members), [members, pending]);
+  const keyed = useMemo(
+    () => [...members, ...(pending?.kind === 'grant' ? [pending.target] : []), ...(verified ? [verified] : [])],
+    [members, pending, verified],
+  );
   const codeOf = useMemberCodes(keyed);
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<{ email: string; code: string } | null>(null);
-  const me = session.state === 'ready' ? session.email : null;
 
   const ask = (next: Pending | null) => {
     setPending(next);
@@ -52,6 +63,7 @@ export function TeamView() {
       setPending(null);
     } catch (e) {
       const code = actionError(e) ?? 'error';
+      if (code === 'mismatch') setMismatchSeen(true);
       setError({ email, code });
       // The member's key changed under the confirm: the code shown no longer applies.
       if (code === 'not_enrolled' || code === 'wrong_recipient') setPending(null);
@@ -65,7 +77,14 @@ export function TeamView() {
     run(target.email, async () => {
       const key = keys[role];
       if (!key) return;
-      await adminApi.grant(target.email, role, await sealGrant(target, key));
+      // Your own row: seal only to the key your passkey opens (one prompt if not yet in this tab).
+      const recipient = target.email === me ? await verifiedSelf(me) : target;
+      await adminApi.grant(target.email, role, await sealGrant(recipient, key));
+    });
+
+  const showMyCode = () =>
+    run(me, async () => {
+      await verifiedSelf(me);
     });
 
   const events = accessEvents(audit.value ?? []);
@@ -106,7 +125,7 @@ export function TeamView() {
         {members.length ? (
           <ul className="team-list">
             {members.map((member) => {
-              const code = codeOf(member);
+              const code = member.email === me ? (own.state === 'verified' ? codeOf(own.member) : undefined) : codeOf(member);
               const self = member.email === me;
               const waiting = member.roles.length === 0;
               const open = pending && ('target' in pending ? pending.target.email : pending.email) === member.email ? pending : null;
@@ -122,10 +141,21 @@ export function TeamView() {
                       {waiting ? <span className="team-waiting">{t.waiting}</span> : null}
                     </p>
                     <p className="help">{t.enrolled(day(member.enrolledAt, locale))}</p>
-                    <p className="team-code">
-                      <span className="caps ink-2">{t.code}</span>
-                      <span className="num carbon">{code ?? '…'}</span>
-                    </p>
+                    {self && mismatch ? (
+                      <p className="unlock-notice team-mismatch" role="alert">
+                        <Icon name="alert" small />
+                        <span>{t.mismatch}</span>
+                      </p>
+                    ) : self && own.state !== 'verified' ? (
+                      <button type="button" className="unlock-redo team-show-code" onClick={() => void showMyCode()} disabled={working}>
+                        {t.showCode}
+                      </button>
+                    ) : (
+                      <p className="team-code">
+                        <span className="caps ink-2">{t.code}</span>
+                        <span className="num carbon">{code ?? '…'}</span>
+                      </p>
+                    )}
                   </div>
 
                   <ul className="team-roles" aria-label={member.email}>
@@ -152,7 +182,7 @@ export function TeamView() {
                           <button
                             type="button"
                             className="btn btn-line team-small"
-                            disabled={!canGrant || working}
+                            disabled={!canGrant || working || mismatch}
                             title={canGrant ? undefined : t.grantNeedsKey(roleLabel[role])}
                             aria-expanded={self ? undefined : open?.kind === 'grant' && open.role === role}
                             onClick={() => {
@@ -168,6 +198,9 @@ export function TeamView() {
                       </li>
                     ))}
                   </ul>
+                  {self && !mismatch && own.state !== 'verified' && roleControls(member, keys).some((c) => c.canGrant) ? (
+                    <p className="help">{t.verifyNote}</p>
+                  ) : null}
 
                   {open?.kind === 'grant' ? (
                     <div className="team-confirm" role="group" aria-label={t.grant(roleLabel[open.role])}>
@@ -239,10 +272,10 @@ export function TeamView() {
                       {t.remove}
                     </button>
                   )}
-                  {error?.email === member.email ? (
+                  {error?.email === member.email && error.code !== 'mismatch' ? (
                     <p className="gate-error team-error" role="alert">
                       <Icon name="alert" small />
-                      <span>{t.errors[error.code] ?? t.errors.error}</span>
+                      <span>{self && error.code === 'not_a_holder' ? t.notAuthorized : (t.errors[error.code] ?? t.errors.error)}</span>
                     </p>
                   ) : null}
                 </li>

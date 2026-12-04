@@ -30,6 +30,11 @@ export interface Env {
   ACCESS_AUD?: string;
   /** Local development only (`.dev.vars`): acts as this staff email for requests to localhost. */
   DEV_ADMIN_EMAIL?: string;
+  /**
+   * Comma-separated staff emails trusted to save the organization keys to their passkey the first time (from the
+   * key files) and to manage who else gets them. Set as a Pages secret, not in the repo. See docs/admin.md.
+   */
+  KEY_ADMINS?: string;
 }
 
 export const MAX_EVIDENCE_BYTES = 105 * 1024 * 1024;

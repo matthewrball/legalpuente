@@ -10,6 +10,8 @@ export interface FileKey {
   role: KeyRole;
   kid: string;
   saved: boolean;
+  /** The server refused the save (`not_a_holder`): this account may not save the key itself; retrying will not help. */
+  refused: boolean;
 }
 
 let current: readonly FileKey[] = [];

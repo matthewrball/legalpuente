@@ -1,15 +1,20 @@
 /**
  * Passkey unlock for staff. The server stores, per member, a public key and a private key encrypted under a key only
  * the member's passkey can derive, plus organization keys sealed to that public key by someone who holds them.
- * It can neither unwrap nor read any of it. Access rules:
+ * It can neither unwrap nor read any of it, and it cannot check what a sealed grant contains, so authority comes from
+ * who wrote it, never from the blob. Access rules:
  * - anyone signed in may enroll or re-enroll their own passkey (re-enrolling drops their grants: new member key);
- * - a grant for a role may be written by a member who already holds that role, or by a member for themselves
- *   (importing the key file on first setup); a grant must be sealed to the member's current key id;
- * - holders of a role may revoke it from anyone; anyone may drop their own.
+ * - a member is authorized for a role if they are a key admin (KEY_ADMINS, the trusted starting point) or a member
+ *   authorized for that role granted it to them;
+ * - only an authorized member may write a grant for that role, to anyone including themselves (saving a key file to
+ *   their passkey). A signed-in member without the role can never create authority by writing their own grant;
+ * - only authorized members may revoke a role from others or remove them, and only key admins may do so to a key
+ *   admin; anyone may drop their own.
  */
 import {
   GrantRequestSchema,
   KEY_ROLES,
+  memberKeyId,
   StaffEnrollmentSchema,
   type KeyRole,
   type StaffGrant,
@@ -18,7 +23,7 @@ import {
 } from '@legalpuente/schema';
 import type { Context, Hono } from 'hono';
 import type { AdminEnv, Audit } from './admin';
-import { now } from './env';
+import { now, type Env } from './env';
 
 interface MemberRow {
   email: string;
@@ -40,13 +45,24 @@ interface GrantRow {
 
 const isRole = (value: string): value is KeyRole => (KEY_ROLES as readonly string[]).includes(value);
 
+const keyAdmins = (env: Env) =>
+  new Set(
+    (env.KEY_ADMINS ?? '')
+      .split(',')
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean),
+  );
+
 export function registerStaffRoutes(app: Hono<AdminEnv>, audit: Audit) {
   const member = (c: Context<AdminEnv>, email: string) =>
     c.env.DB.prepare('SELECT * FROM staff_members WHERE email = ?').bind(email).first<MemberRow>();
 
-  const holds = async (c: Context<AdminEnv>, role: KeyRole) =>
-    (await c.env.DB.prepare('SELECT 1 AS held FROM staff_grants WHERE email = ? AND role = ?').bind(c.get('actor'), role).first()) !==
-    null;
+  const isKeyAdmin = (c: Context<AdminEnv>, email: string) => keyAdmins(c.env).has(email.toLowerCase());
+
+  /** Every grant row was written by someone authorized for its role (enforced below), so a row is authority. */
+  const authorized = async (c: Context<AdminEnv>, email: string, role: KeyRole) =>
+    isKeyAdmin(c, email) ||
+    (await c.env.DB.prepare('SELECT 1 AS held FROM staff_grants WHERE email = ? AND role = ?').bind(email, role).first()) !== null;
 
   app.get('/api/staff/me', async (c) => {
     const email = c.get('actor');
@@ -77,6 +93,7 @@ export function registerStaffRoutes(app: Hono<AdminEnv>, audit: Audit) {
     const parsed = StaffEnrollmentSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'invalid_enrollment' }, 400);
     const e = parsed.data;
+    if (e.kid !== (await memberKeyId(e.publicJwk))) return c.json({ error: 'bad_kid' }, 400);
     const email = c.get('actor');
     const db = c.env.DB;
     try {
@@ -127,7 +144,7 @@ export function registerStaffRoutes(app: Hono<AdminEnv>, audit: Audit) {
     const target = await member(c, email);
     if (!target) return c.json({ error: 'not_enrolled' }, 404);
     if (parsed.data.sealed.kid !== target.kid) return c.json({ error: 'wrong_recipient' }, 400);
-    if (email !== c.get('actor') && !(await holds(c, role))) return c.json({ error: 'not_a_holder' }, 403);
+    if (!(await authorized(c, c.get('actor'), role))) return c.json({ error: 'not_a_holder' }, 403);
     await c.env.DB.prepare(
       `INSERT INTO staff_grants (email, role, sealed, granted_by, granted_at) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT (email, role) DO UPDATE SET sealed = excluded.sealed, granted_by = excluded.granted_by, granted_at = excluded.granted_at`,
@@ -142,7 +159,10 @@ export function registerStaffRoutes(app: Hono<AdminEnv>, audit: Audit) {
     const email = c.req.param('email');
     const role = c.req.param('role');
     if (!isRole(role)) return c.json({ error: 'unknown_role' }, 404);
-    if (email !== c.get('actor') && !(await holds(c, role))) return c.json({ error: 'not_a_holder' }, 403);
+    if (email !== c.get('actor')) {
+      if (!(await authorized(c, c.get('actor'), role))) return c.json({ error: 'not_a_holder' }, 403);
+      if (isKeyAdmin(c, email) && !isKeyAdmin(c, c.get('actor'))) return c.json({ error: 'key_admin' }, 403);
+    }
     await c.env.DB.prepare('DELETE FROM staff_grants WHERE email = ? AND role = ?').bind(email, role).run();
     await audit(c, 'revoke_key', null, `${email}:${role}`);
     return c.json({ revoked: true });
@@ -150,7 +170,15 @@ export function registerStaffRoutes(app: Hono<AdminEnv>, audit: Audit) {
 
   app.delete('/api/staff/:email', async (c) => {
     const email = c.req.param('email');
-    if (email !== c.get('actor') && !(await holds(c, 'testimony'))) return c.json({ error: 'not_a_holder' }, 403);
+    const actor = c.get('actor');
+    if (email !== actor) {
+      // Removing someone takes away every role they have: the actor must have each of them, and at least Casos.
+      const { results } = await c.env.DB.prepare('SELECT role FROM staff_grants WHERE email = ?').bind(email).all<{ role: KeyRole }>();
+      for (const role of new Set<KeyRole>(['testimony', ...results.map((r) => r.role)])) {
+        if (!(await authorized(c, actor, role))) return c.json({ error: 'not_a_holder' }, 403);
+      }
+      if (isKeyAdmin(c, email) && !isKeyAdmin(c, actor)) return c.json({ error: 'key_admin' }, 403);
+    }
     const db = c.env.DB;
     await db.batch([
       db.prepare('DELETE FROM staff_grants WHERE email = ?').bind(email),

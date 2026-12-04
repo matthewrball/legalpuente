@@ -2,10 +2,21 @@ import type { AuditEntry, PrivateKeyFile, StaffGrant, StaffMe } from '@legalpuen
 import { describe, expect, it } from 'vitest';
 import { AdminApiError } from '../api';
 import { KeyFileError, type SessionKeys } from '../keys';
-import { PasskeyError } from '../passkey';
+import { memberIdentity, PasskeyError } from '../passkey';
 import { SessionLockedError } from '../session';
 import { memberCode } from './fingerprint';
-import { accessEvents, actionError, fileKeyNotice, parseSubject, pickKeys, roleControls, sortMembers, unlockView } from './logic';
+import {
+  accessEvents,
+  actionError,
+  fileKeyNotice,
+  parseSubject,
+  pickKeys,
+  roleControls,
+  selfCheck,
+  selfGrantRecipient,
+  sortMembers,
+  unlockView,
+} from './logic';
 
 const AT = '2026-12-01T10:00:00.000Z';
 const ENROLLMENT: NonNullable<StaffMe['enrollment']> = {
@@ -69,8 +80,8 @@ describe('pickKeys', () => {
 describe('fileKeyNotice', () => {
   it('only speaks about file keys still open in this session', () => {
     const loaded = [
-      { role: 'testimony' as const, kid: 'lp-testimony-1', saved: true },
-      { role: 'identity' as const, kid: 'lp-identity-1', saved: false },
+      { role: 'testimony' as const, kid: 'lp-testimony-1', saved: true, refused: false },
+      { role: 'identity' as const, kid: 'lp-identity-1', saved: false, refused: false },
     ];
     expect(fileKeyNotice(loaded, NO_KEYS)).toEqual({ unsaved: [], saved: [] });
     const open = fileKeyNotice(loaded, { testimony: key('testimony'), identity: key('identity') });
@@ -149,5 +160,38 @@ describe('memberCode', () => {
   it('is the first 8 bytes of SHA-256 over kid:x:y', async () => {
     // printf 'k:x:y' | shasum -a 256
     expect(await memberCode('k', { x: 'x', y: 'y' })).toBe('DFF2-E27A-EA26-1148');
+  });
+});
+
+describe('selfGrantRecipient', () => {
+  const EC = { name: 'ECDH', namedCurve: 'P-256' } as const;
+  const publicJwk = async () => {
+    const pair = (await crypto.subtle.generateKey(EC, true, ['deriveBits'])) as CryptoKeyPair;
+    return crypto.subtle.exportKey('jwk', pair.publicKey);
+  };
+
+  it('seals to the key the passkey opened, never to the server copy', async () => {
+    const verified = await memberIdentity('berta@x.org', await publicJwk());
+    const listed = { kid: verified.kid, publicJwk: { ...verified.publicJwk } };
+    const recipient = selfGrantRecipient(verified, 'berta@x.org', listed);
+    expect(recipient).toBe(verified);
+    expect(recipient).not.toBe(listed);
+  });
+
+  it('refuses when the server lists the same key id with another public key', async () => {
+    const verified = await memberIdentity('berta@x.org', await publicJwk());
+    const attacker = await publicJwk();
+    const substituted = { kid: verified.kid, publicJwk: { ...verified.publicJwk, x: attacker.x!, y: attacker.y! } };
+    // PasskeyError's message is its code.
+    expect(() => selfGrantRecipient(verified, 'berta@x.org', substituted)).toThrow(new PasskeyError('mismatch'));
+    expect(selfCheck(verified, 'berta@x.org', substituted)).toEqual({ state: 'mismatch' });
+  });
+
+  it('needs the passkey first when this tab has not verified this member', async () => {
+    const verified = await memberIdentity('ana@x.org', await publicJwk());
+    const listed = { kid: verified.kid, publicJwk: verified.publicJwk };
+    expect(selfGrantRecipient(null, 'berta@x.org', listed)).toBeNull();
+    // Verified as someone else (another account in this tab): not this member.
+    expect(selfGrantRecipient(verified, 'berta@x.org', listed)).toBeNull();
   });
 });

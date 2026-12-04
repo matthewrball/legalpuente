@@ -3,14 +3,16 @@ import { Icon } from '@legalpuente/ui/Icon';
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { adminApi } from '../api';
 import { readKeyFile } from '../keys';
-import { enrollPasskey, passkeySupport, sealGrant, unlockWithPasskey } from '../passkey';
+import { enrollPasskey, passkeySupport, sealGrant, unlockWithPasskey, type VerifiedMember } from '../passkey';
 import { format } from '../route';
 import { TopBar } from '../shell';
 import { useAdmin, useStrings } from '../store';
 import { fileKeys } from './fileKeys';
-import { actionError, pickKeys, unlockView, type Support } from './logic';
+import { actionError, pickKeys, selfCheck, unlockView, type SelfCheck, type Support } from './logic';
+import { verifiedSelf } from './self';
 import { S } from './strings';
 import { useLoad, useMemberCodes } from './useLoad';
+import { useVerifiedMember, verifiedMember } from './verifiedMember';
 import './unlock.css';
 
 const loadStatus = async (): Promise<{ me: StaffMe; support: Support }> => {
@@ -56,7 +58,7 @@ export function UnlockScreen() {
   );
 }
 
-type Busy = 'unlock' | 'enroll' | 'setup' | null;
+type Busy = 'unlock' | 'enroll' | 'setup' | 'verify' | null;
 
 function Ready({ me, support, reload }: { me: StaffMe; support: Support; reload: () => Promise<void> }) {
   const { unlock } = useAdmin();
@@ -67,6 +69,10 @@ function Ready({ me, support, reload }: { me: StaffMe; support: Support; reload:
   const [redo, setRedo] = useState(false);
   const view = unlockView(me, support);
   const enrollment = me.enrollment;
+  const self = selfCheck(useVerifiedMember(me.email), me.email, enrollment);
+  // The server lists another key than the one the passkey opens: nothing here may be trusted, and setting up
+  // again would not fix it.
+  const mismatch = self.state === 'mismatch' || notice === 'mismatch';
 
   const attempt = async (kind: Exclude<Busy, null>, action: () => Promise<void>) => {
     setBusy(kind);
@@ -86,7 +92,9 @@ function Ready({ me, support, reload }: { me: StaffMe; support: Support; reload:
       if (!enrollment) return;
       let opened: PrivateKeyFile[] = [];
       await unlock(async () => {
-        opened = await unlockWithPasskey(me.email, enrollment, me.grants);
+        const result = await unlockWithPasskey(me.email, enrollment, me.grants);
+        verifiedMember.set(result.member);
+        opened = result.keys;
         // Without the testimony key nothing opens; do not leave an identity key behind on this screen.
         return opened.some((k) => k.role === 'testimony') ? opened : [];
       });
@@ -96,17 +104,26 @@ function Ready({ me, support, reload }: { me: StaffMe; support: Support; reload:
   const enroll = () =>
     attempt('enroll', async () => {
       setRedo(false);
-      await adminApi.enroll(await enrollPasskey(me.email));
+      const created = await enrollPasskey(me.email);
+      await adminApi.enroll(created.enrollment);
+      verifiedMember.set(created.member);
       fileKeys.set([]);
       await reload();
     });
 
-  /** First setup: seals each key file to this member's own passkey, then opens the cases with it. */
+  const verify = () =>
+    attempt('verify', async () => {
+      if (enrollment) await verifiedSelf(me.email, enrollment);
+    });
+
+  /** First setup: seals each key file to this member's own verified key, then opens the cases with it. */
   const setup = (files: File[]) =>
     attempt('setup', async () => {
       if (!enrollment || !files.length) return;
+      // Already verified (the picker only shows then); never the server's copy of the enrollment.
+      const recipient = await verifiedSelf(me.email, enrollment);
       const keys = pickKeys(await Promise.all(files.map(readKeyFile)));
-      const grantSelf = async (key: PrivateKeyFile) => adminApi.grant(me.email, key.role, await sealGrant(enrollment, key));
+      const grantSelf = async (key: PrivateKeyFile) => adminApi.grant(me.email, key.role, await sealGrant(recipient, key));
       if (!keys.some((k) => k.role === 'testimony')) {
         // Only the identity key: save it, and keep waiting for the testimony key.
         await Promise.all(keys.map(grantSelf));
@@ -114,10 +131,20 @@ function Ready({ me, support, reload }: { me: StaffMe; support: Support; reload:
         setIdentitySaved(true);
         return;
       }
-      // The file opens the cases even if saving fails; the top bar then offers to save it again.
-      const saved = await Promise.allSettled(keys.map(grantSelf));
+      // The file opens the cases even if saving fails; the top bar then says why, or offers to save again.
+      const results = await Promise.allSettled(keys.map(grantSelf));
       await unlock(async () => keys);
-      fileKeys.set(keys.map((k, i) => ({ role: k.role, kid: k.kid, saved: saved[i]!.status === 'fulfilled' })));
+      fileKeys.set(
+        keys.map((k, i) => {
+          const result = results[i]!;
+          return {
+            role: k.role,
+            kid: k.kid,
+            saved: result.status === 'fulfilled',
+            refused: result.status === 'rejected' && actionError(result.reason) === 'not_a_holder',
+          };
+        }),
+      );
     });
 
   if (view === 'unsupported') return <p className="help">{s.unsupported}</p>;
@@ -141,6 +168,7 @@ function Ready({ me, support, reload }: { me: StaffMe; support: Support; reload:
 
   return (
     <>
+      {mismatch ? <MismatchAlert /> : null}
       {view === 'unlock' ? (
         <div className="unlock-go">
           <button type="button" className="btn unlock-primary" onClick={unlockNow} disabled={busy !== null}>
@@ -163,28 +191,47 @@ function Ready({ me, support, reload }: { me: StaffMe; support: Support; reload:
           {s.identitySaved}
         </p>
       ) : null}
-      {enrollment ? <MyCode enrollment={enrollment} /> : null}
-      <SetupFromFile
-        summary={view === 'unlock' ? s.setupSummaryUnlock : s.setupSummaryWaiting}
-        open={view === 'waiting' && identitySaved}
-        busy={busy}
-        onFiles={setup}
-      />
-      <Redo
-        open={redo}
-        warn={me.grants.length > 0}
-        busy={busy}
-        onAsk={() => (me.grants.length > 0 ? setRedo(true) : void enroll())}
-        onCancel={() => setRedo(false)}
-        onConfirm={enroll}
-      />
+      {mismatch ? null : (
+        <>
+          <MyCode self={self} busy={busy} onVerify={verify} />
+          <SetupFromFile
+            summary={view === 'unlock' ? s.setupSummaryUnlock : s.setupSummaryWaiting}
+            open={view === 'waiting' && identitySaved}
+            verified={self.state === 'verified'}
+            busy={busy}
+            onVerify={verify}
+            onFiles={setup}
+          />
+          <Redo
+            open={redo}
+            warn={me.grants.length > 0}
+            busy={busy}
+            onAsk={() => (me.grants.length > 0 ? setRedo(true) : void enroll())}
+            onCancel={() => setRedo(false)}
+            onConfirm={enroll}
+          />
+        </>
+      )}
     </>
+  );
+}
+
+function MismatchAlert() {
+  const s = useStrings(S);
+  return (
+    <div className="unlock-notice unlock-mismatch" role="alert">
+      <p>
+        <Icon name="shield" small />
+        <span>{s.notice.mismatch}</span>
+      </p>
+    </div>
   );
 }
 
 function Notice({ code, email, onRedo }: { code: string | null; email: string; onRedo?: () => void }) {
   const s = useStrings(S);
-  if (!code) return null;
+  // A mismatch has its own alert, without the re-setup offer.
+  if (!code || code === 'mismatch') return null;
   if (code === 'cancelled') {
     return (
       <p className="help" role="status">
@@ -209,10 +256,23 @@ function Notice({ code, email, onRedo }: { code: string | null; email: string; o
   );
 }
 
-function MyCode({ enrollment }: { enrollment: NonNullable<StaffMe['enrollment']> }) {
+/** The member's own code, only ever from the key their passkey opened in this tab. */
+function MyCode({ self, busy, onVerify }: { self: SelfCheck; busy: Busy; onVerify: () => void }) {
   const s = useStrings(S);
-  const members = useMemo(() => [enrollment], [enrollment]);
-  const code = useMemberCodes(members)(enrollment);
+  if (self.state !== 'verified') {
+    return (
+      <button type="button" className="unlock-redo" onClick={onVerify} disabled={busy !== null}>
+        {busy === 'verify' ? s.verifying : s.showCode}
+      </button>
+    );
+  }
+  return <VerifiedCode member={self.member} />;
+}
+
+function VerifiedCode({ member }: { member: VerifiedMember }) {
+  const s = useStrings(S);
+  const members = useMemo(() => [member], [member]);
+  const code = useMemberCodes(members)(member);
   return (
     <div className="unlock-code">
       <p>
@@ -226,12 +286,16 @@ function MyCode({ enrollment }: { enrollment: NonNullable<StaffMe['enrollment']>
 function SetupFromFile({
   summary,
   open,
+  verified,
   busy,
+  onVerify,
   onFiles,
 }: {
   summary: string;
   open: boolean;
+  verified: boolean;
   busy: Busy;
+  onVerify: () => void;
   onFiles: (files: File[]) => void;
 }) {
   const s = useStrings(S);
@@ -245,20 +309,33 @@ function SetupFromFile({
     <details className="unlock-setup" open={open || undefined}>
       <summary>{summary}</summary>
       <p className="help">{s.setupBody}</p>
-      <input
-        ref={input}
-        type="file"
-        multiple
-        accept=".json,application/json"
-        className="sr-only"
-        tabIndex={-1}
-        aria-hidden="true"
-        onChange={onChange}
-      />
-      <button type="button" className="btn btn-line" onClick={() => input.current?.click()} disabled={busy !== null}>
-        <Icon name="key" small />
-        {busy === 'setup' ? s.setupSaving : s.setupPick}
-      </button>
+      {verified ? (
+        <>
+          <input
+            ref={input}
+            type="file"
+            multiple
+            accept=".json,application/json"
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={onChange}
+          />
+          <button type="button" className="btn btn-line" onClick={() => input.current?.click()} disabled={busy !== null}>
+            <Icon name="key" small />
+            {busy === 'setup' ? s.setupSaving : s.setupPick}
+          </button>
+        </>
+      ) : (
+        <>
+          {/* Confirm the member key first, in its own click: a passkey prompt needs a fresh user gesture. */}
+          <p className="help">{s.verifyNote}</p>
+          <button type="button" className="btn btn-line" onClick={onVerify} disabled={busy !== null}>
+            <Icon name="shield" small />
+            {busy === 'verify' ? s.verifying : s.setupVerify}
+          </button>
+        </>
+      )}
     </details>
   );
 }

@@ -406,3 +406,22 @@
     flex-wrap: wrap;
   }
 }
+
+/* ---------- Key mismatch: the server lists another key than the member's passkey opens ---------- */
+.team-mismatch {
+  flex-direction: row;
+  align-items: flex-start;
+  font-weight: 600;
+}
+.team-mismatch .icon {
+  margin-top: 2px;
+  color: var(--signal);
+}
+.team-show-code {
+  justify-self: start;
+}
+.key-banner-alert {
+  background: color-mix(in srgb, var(--signal) 40%, var(--navy));
+  border-bottom-color: var(--signal);
+  font-weight: 600;
+}

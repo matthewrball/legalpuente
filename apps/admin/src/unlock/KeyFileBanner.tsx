@@ -3,22 +3,27 @@ import { useEffect, useState } from 'react';
 import { adminApi } from '../api';
 import { sealGrant } from '../passkey';
 import { useAdmin, useStrings } from '../store';
-import { fileKeys, useFileKeys } from './fileKeys';
-import { fileKeyNotice } from './logic';
+import { fileKeys, useFileKeys, type FileKey } from './fileKeys';
+import { actionError, fileKeyNotice } from './logic';
+import { verifiedSelf } from './self';
 import { BANNER, ROLE_LABEL } from './strings';
+import { useVerifiedMember } from './verifiedMember';
 import './unlock.css';
 
 /**
  * Under the top bar after first setup: confirms that a key opened from a file is now saved to the passkey (so the
- * file is no longer needed), or offers to save it if that failed.
+ * file is no longer needed), says the account may not save it, or offers to save it again if that failed.
  */
 export function KeyFileBanner() {
-  const { keys, locale } = useAdmin();
+  const { keys, locale, session } = useAdmin();
   const b = useStrings(BANNER);
   const loaded = useFileKeys();
+  const verified = useVerifiedMember(session.state === 'ready' ? session.email : '');
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<'failed' | 'mismatch' | null>(null);
   const { unsaved, saved } = fileKeyNotice(loaded, keys);
+  const retry = unsaved.filter((f) => !f.refused);
+  const refused = unsaved.filter((f) => f.refused);
 
   // Locking forgets the keys; the notice goes with them.
   const anyKey = Boolean(keys.testimony || keys.identity);
@@ -28,41 +33,71 @@ export function KeyFileBanner() {
 
   if (!unsaved.length && !saved.length) return null;
 
+  const dismiss = (gone: readonly FileKey[]) => fileKeys.set(fileKeys.get().filter((f) => !gone.includes(f)));
+
   const save = async () => {
     setBusy(true);
-    setFailed(false);
+    setFailure(null);
     try {
       const me = await adminApi.staffMe();
-      const enrollment = me.enrollment;
-      if (!enrollment) throw new Error('not_enrolled');
+      // Sealed only to the key this member's passkey opens, never to the server's copy of it.
+      const recipient = await verifiedSelf(me.email, me.enrollment);
       const results = await Promise.allSettled(
-        unsaved.map(async (f) => {
+        retry.map(async (f) => {
           const key = keys[f.role];
           if (key?.kid !== f.kid) throw new Error('locked');
-          await adminApi.grant(me.email, f.role, await sealGrant(enrollment, key));
+          await adminApi.grant(me.email, f.role, await sealGrant(recipient, key));
         }),
       );
-      const done = new Set(unsaved.filter((_, i) => results[i]!.status === 'fulfilled'));
-      fileKeys.set(fileKeys.get().map((f) => (done.has(f) ? { ...f, saved: true } : f)));
-      setFailed(done.size < unsaved.length);
-    } catch {
-      setFailed(true);
+      const outcome = new Map(retry.map((f, i) => [f, results[i]!]));
+      fileKeys.set(
+        fileKeys.get().map((f) => {
+          const result = outcome.get(f);
+          if (!result) return f;
+          return result.status === 'fulfilled'
+            ? { ...f, saved: true }
+            : { ...f, refused: actionError(result.reason) === 'not_a_holder' };
+        }),
+      );
+      if (results.some((r) => r.status === 'rejected' && actionError(r.reason) !== 'not_a_holder')) setFailure('failed');
+    } catch (error) {
+      setFailure(actionError(error) === 'mismatch' ? 'mismatch' : 'failed');
     } finally {
       setBusy(false);
     }
   };
 
-  if (unsaved.length) {
-    const roles = unsaved.map((f) => ROLE_LABEL[locale][f.role]).join(', ');
+  if (failure === 'mismatch') {
+    return (
+      <div className="key-banner key-banner-alert" role="alert">
+        <Icon name="shield" small />
+        <p>{b.mismatch}</p>
+      </div>
+    );
+  }
+  if (retry.length) {
+    const roles = retry.map((f) => ROLE_LABEL[locale][f.role]).join(', ');
     return (
       <div className="key-banner" role="status">
         <Icon name="key" small />
         <p>
           {b.unsaved(roles)}
-          {failed ? ` ${b.failed}` : null}
+          {verified ? null : ` ${b.verifyNote}`}
+          {failure ? ` ${b.failed}` : null}
         </p>
         <button type="button" className="btn btn-primary key-banner-btn" onClick={save} disabled={busy}>
           {busy ? b.saving : b.save}
+        </button>
+      </div>
+    );
+  }
+  if (refused.length) {
+    return (
+      <div className="key-banner" role="status">
+        <Icon name="alert" small />
+        <p>{b.notAuthorized}</p>
+        <button type="button" className="btn btn-ghost key-banner-btn" onClick={() => dismiss(refused)}>
+          {b.dismiss}
         </button>
       </div>
     );
@@ -71,11 +106,7 @@ export function KeyFileBanner() {
     <div className="key-banner" role="status">
       <Icon name="check" small />
       <p>{b.saved}</p>
-      <button
-        type="button"
-        className="btn btn-ghost key-banner-btn"
-        onClick={() => fileKeys.set(fileKeys.get().filter((f) => !saved.includes(f)))}
-      >
+      <button type="button" className="btn btn-ghost key-banner-btn" onClick={() => dismiss(saved)}>
         {b.dismiss}
       </button>
     </div>

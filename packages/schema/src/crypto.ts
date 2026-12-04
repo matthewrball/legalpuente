@@ -29,6 +29,14 @@ export async function sha256Hex(data: BufferSource): Promise<string> {
   return hex;
 }
 
+/**
+ * A staff member's key id, derived from their public key so anyone holding the key can recompute it: the server
+ * cannot pair a member's id with a different key without the mismatch showing.
+ */
+export async function memberKeyId(publicJwk: { x: string; y: string }): Promise<string> {
+  return `member-${(await sha256Hex(new TextEncoder().encode(`${publicJwk.x}.${publicJwk.y}`))).slice(0, 16)}`;
+}
+
 async function deriveAesKey(privateKey: CryptoKey, publicKey: CryptoKey, usage: KeyUsage): Promise<CryptoKey> {
   const shared = await crypto.subtle.deriveBits({ name: 'ECDH', public: publicKey }, privateKey, 256);
   const ikm = await crypto.subtle.importKey('raw', shared, 'HKDF', false, ['deriveKey']);

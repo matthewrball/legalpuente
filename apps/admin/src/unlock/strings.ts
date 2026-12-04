@@ -5,6 +5,17 @@ const UNSUPPORTED_ES =
 const UNSUPPORTED_EN =
   'This browser cannot open the cases with a passkey. Use an up-to-date Chrome or Safari with an Apple (iCloud) or Google passkey. Some security keys and password managers cannot derive the keys this needs.';
 
+const MISMATCH_ES =
+  'El servidor muestra una llave distinta de la que abre su passkey. No dé ni pida acceso y avise al equipo: alguien pudo alterar el portal.';
+const MISMATCH_EN =
+  'The server shows a different key from the one your passkey opens. Do not grant or ask for access, and tell the team: someone may have tampered with the portal.';
+const NOT_AUTHORIZED_ES =
+  'Su cuenta no está autorizada para guardar esta llave. La primera vez solo puede hacerlo la persona responsable de las llaves; luego ella le da acceso desde Equipo.';
+const NOT_AUTHORIZED_EN =
+  'Your account is not authorized to save this key. The first time, only the person responsible for the keys can do it; they then grant you access from Team.';
+const VERIFY_NOTE_ES = 'Se le pedirá su passkey para confirmar que la llave es suya.';
+const VERIFY_NOTE_EN = 'You will be asked for your passkey to confirm the key is yours.';
+
 export const S = {
   es: {
     title: 'Abrir los casos',
@@ -24,6 +35,10 @@ export const S = {
     waitingTell: 'Dígale este correo a quien ya tenga acceso:',
     myCode: 'Su código de verificación:',
     myCodeHelp: 'Quien le dé acceso le pedirá que lo confirme por otro medio.',
+    showCode: 'Mostrar mi código de verificación',
+    verifying: 'Esperando la passkey…',
+    setupVerify: 'Confirmar con mi passkey',
+    verifyNote: VERIFY_NOTE_ES,
     memoryNote:
       'Las llaves se quedan solo en la memoria de esta pestaña: se borran al cerrarla, al bloquear o tras 15 minutos sin actividad.',
     setupSummaryWaiting: 'Configuración inicial: tengo el archivo de la llave',
@@ -46,6 +61,8 @@ export const S = {
       stale:
         'Su passkey funciona, pero el acceso guardado era para una passkey anterior y ya no abre la llave. Pida a alguien del equipo con acceso que se lo dé otra vez.',
       unsupported: UNSUPPORTED_ES,
+      mismatch: MISMATCH_ES,
+      not_a_holder: NOT_AUTHORIZED_ES,
       failed: 'No se pudo usar la passkey. Inténtelo de nuevo.',
       not_a_key_file: 'Ese archivo no es una llave de LegalPuente.',
       unusable_key: 'La llave está dañada o incompleta.',
@@ -73,6 +90,10 @@ export const S = {
     waitingTell: 'Give this email to someone who already has access:',
     myCode: 'Your verification code:',
     myCodeHelp: 'Whoever grants you access will ask you to confirm it some other way.',
+    showCode: 'Show my verification code',
+    verifying: 'Waiting for the passkey…',
+    setupVerify: 'Confirm with my passkey',
+    verifyNote: VERIFY_NOTE_EN,
     memoryNote: 'Keys stay only in this tab’s memory: they are erased when you close it, lock, or after 15 minutes without activity.',
     setupSummaryWaiting: 'First setup: I have the key file',
     setupSummaryUnlock: 'I have a key file to save to my passkey',
@@ -93,6 +114,8 @@ export const S = {
       stale:
         'Your passkey works, but the saved access was for an earlier passkey and no longer opens the key. Ask someone on the team with access to grant it again.',
       unsupported: UNSUPPORTED_EN,
+      mismatch: MISMATCH_EN,
+      not_a_holder: NOT_AUTHORIZED_EN,
       failed: 'Could not use the passkey. Try again.',
       not_a_key_file: 'That file is not a LegalPuente key.',
       unusable_key: 'The key is damaged or incomplete.',
@@ -117,6 +140,9 @@ export const BANNER = {
     saved: 'Guardada en su passkey. Ya no necesita el archivo de la llave en esta computadora.',
     dismiss: 'Entendido',
     failed: 'No se pudo guardar. Inténtelo de nuevo.',
+    verifyNote: VERIFY_NOTE_ES,
+    notAuthorized: NOT_AUTHORIZED_ES,
+    mismatch: MISMATCH_ES,
   },
   en: {
     unsaved: (roles: string) => `${roles}: opened from a file and not saved to your passkey yet.`,
@@ -125,6 +151,9 @@ export const BANNER = {
     saved: 'Saved to your passkey. You no longer need the key file on this computer.',
     dismiss: 'Got it',
     failed: 'Could not save. Try again.',
+    verifyNote: VERIFY_NOTE_EN,
+    notAuthorized: NOT_AUTHORIZED_EN,
+    mismatch: MISMATCH_EN,
   },
 };
 
@@ -151,6 +180,10 @@ export const TEAM = {
     confirmChecked: 'Lo confirmé',
     confirmGrantGo: 'Dar acceso',
     codePending: 'Calculando el código…',
+    showCode: 'Mostrar mi código de verificación',
+    verifyNote: VERIFY_NOTE_ES,
+    mismatch: MISMATCH_ES,
+    notAuthorized: NOT_AUTHORIZED_ES,
     revoke: 'Quitar',
     revokeAsk: (role: string, email: string) => `¿Quitar el acceso a ${role} a ${email}?`,
     revokeGo: 'Sí, quitar',
@@ -165,6 +198,9 @@ export const TEAM = {
       wrong_recipient: 'Esa persona configuró una passkey nueva. Se actualizó la lista: confirme su código nuevo e inténtelo otra vez.',
       unreachable: 'No se pudo conectar con el servidor. Revise su conexión e inténtelo de nuevo.',
       error: 'No se pudo completar. Inténtelo de nuevo.',
+      mismatch: MISMATCH_ES,
+      cancelled: 'Se canceló. Puede intentarlo de nuevo cuando quiera.',
+      wrong_passkey: 'Esa passkey no es la que tiene registrada para este portal. Use la que configuró.',
     } as Record<string, string>,
     activity: 'Actividad reciente',
     activityEmpty: 'Todavía no hay cambios de acceso.',
@@ -195,6 +231,10 @@ export const TEAM = {
     confirmChecked: 'I confirmed it',
     confirmGrantGo: 'Grant access',
     codePending: 'Working out the code…',
+    showCode: 'Show my verification code',
+    verifyNote: VERIFY_NOTE_EN,
+    mismatch: MISMATCH_EN,
+    notAuthorized: NOT_AUTHORIZED_EN,
     revoke: 'Remove',
     revokeAsk: (role: string, email: string) => `Remove ${email}’s access to ${role}?`,
     revokeGo: 'Yes, remove',
@@ -208,6 +248,9 @@ export const TEAM = {
       wrong_recipient: 'That person set up a new passkey. The list was refreshed: confirm their new code and try again.',
       unreachable: 'Could not reach the server. Check your connection and try again.',
       error: 'Could not finish. Try again.',
+      mismatch: MISMATCH_EN,
+      cancelled: 'Cancelled. You can try again whenever you like.',
+      wrong_passkey: 'That passkey is not the one on file for this portal. Use the one you set up.',
     } as Record<string, string>,
     activity: 'Recent activity',
     activityEmpty: 'No access changes yet.',

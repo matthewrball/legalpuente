@@ -1,7 +1,15 @@
-import { KEY_ROLES, type AuditEntry, type KeyRole, type PrivateKeyFile, type StaffMe, type StaffMember } from '@legalpuente/schema';
+import {
+  KEY_ROLES,
+  type AuditEntry,
+  type KeyRole,
+  type PrivateKeyFile,
+  type StaffEnrollment,
+  type StaffMe,
+  type StaffMember,
+} from '@legalpuente/schema';
 import { AdminApiError } from '../api';
 import { KeyFileError, type SessionKeys } from '../keys';
-import { PasskeyError } from '../passkey';
+import { assertListed, PasskeyError, type VerifiedMember } from '../passkey';
 import { SessionLockedError } from '../session';
 import type { FileKey } from './fileKeys';
 
@@ -27,6 +35,42 @@ export function actionError(error: unknown): string | null {
   if (error instanceof KeyFileError) return error.message;
   if (error instanceof AdminApiError) return error.code;
   return 'unreachable';
+}
+
+export type SelfCheck = { state: 'unverified' } | { state: 'verified'; member: VerifiedMember } | { state: 'mismatch' };
+
+/**
+ * The member's own key as far as this tab knows: unverified until their passkey opened it here; a mismatch when the
+ * server now lists another key for them. Only a verified member may be shown as their code or sealed to.
+ */
+export function selfCheck(
+  verified: VerifiedMember | null,
+  email: string,
+  listed: Pick<StaffEnrollment, 'kid' | 'publicJwk'> | null,
+): SelfCheck {
+  if (!verified || verified.email !== email) return { state: 'unverified' };
+  if (!listed) return { state: 'verified', member: verified };
+  try {
+    assertListed(verified, listed);
+    return { state: 'verified', member: verified };
+  } catch {
+    return { state: 'mismatch' };
+  }
+}
+
+/**
+ * Whom a self-grant is sealed to: the verified member, never the server's copy. Null when this tab has not verified
+ * the member yet (open the key with the passkey first); throws PasskeyError('mismatch') when the server lists
+ * another key.
+ */
+export function selfGrantRecipient(
+  verified: VerifiedMember | null,
+  email: string,
+  listed: Pick<StaffEnrollment, 'kid' | 'publicJwk'> | null,
+): VerifiedMember | null {
+  const check = selfCheck(verified, email, listed);
+  if (check.state === 'mismatch') throw new PasskeyError('mismatch');
+  return check.state === 'verified' ? check.member : null;
 }
 
 /** One key per role from the chosen files (the last file wins), testimony first. */

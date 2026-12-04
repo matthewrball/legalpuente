@@ -1,4 +1,15 @@
-import { AdminCaseListSchema, AuditListSchema, CaseStatusSchema, openJson, sealJson, StaffMeSchema, type OrgPublicKey, type Submission } from '@legalpuente/schema';
+import {
+  AdminCaseListSchema,
+  AuditListSchema,
+  CaseStatusSchema,
+  memberKeyId,
+  openJson,
+  sealJson,
+  StaffListSchema,
+  StaffMeSchema,
+  type OrgPublicKey,
+  type Submission,
+} from '@legalpuente/schema';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createAdminApp } from '../src/admin';
 import { createPublicApp } from '../src/public';
@@ -159,81 +170,133 @@ describe('admin API', () => {
 });
 
 describe('staff passkeys', () => {
-  const enrollment = (kid: string) => ({
-    credentialId: 'Y3JlZA',
-    prfSalt: 'c2FsdA',
-    kid,
-    publicJwk: testimonyKey.jwk,
-    wrappedKey: { iv: 'aXY', ct: 'Y3Q' },
-  });
+  /** A member enrollment with its own key pair; the key id is derived from the public key. */
+  async function enrollment() {
+    const pair = (await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])) as CryptoKeyPair;
+    const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+    const publicJwk = { kty: 'EC' as const, crv: 'P-256' as const, x: jwk.x!, y: jwk.y! };
+    return { credentialId: 'Y3JlZA', prfSalt: 'c2FsdA', kid: await memberKeyId(publicJwk), publicJwk, wrappedKey: { iv: 'aXY', ct: 'Y3Q' } };
+  }
   const sealedFor = (kid: string) => sealJson({ kid, jwk: testimonyKey.jwk }, { kid: 'org-key', role: 'testimony' });
 
-  function staffSetup() {
-    const s = setup({ DEV_ADMIN_EMAIL: 'holder@example.org' });
+  /** holder@example.org is the configured key admin; everyone else starts with no authority. */
+  async function staffSetup() {
+    const s = setup({ DEV_ADMIN_EMAIL: 'holder@example.org', KEY_ADMINS: 'Holder@example.org' });
     const as = (email: string) => {
       s.env.DEV_ADMIN_EMAIL = email;
     };
     const send = (method: string, path: string, body?: unknown) =>
       s.call(s.admin, path, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
-    return { ...s, as, send };
+    const kids: Record<string, string> = {};
+    const enroll = async (email: string) => {
+      as(email);
+      const e = await enrollment();
+      expect((await send('PUT', '/api/staff/me', e)).status).toBe(200);
+      kids[email] = e.kid;
+    };
+    const grant = async (email: string, role: string) =>
+      (await send('PUT', `/api/staff/${encodeURIComponent(email)}/grants/${role}`, { sealed: await sealedFor(kids[email]!) })).status;
+    const roles = async () => {
+      const { members } = StaffListSchema.parse(await (await s.call(s.admin, '/api/staff')).json());
+      return Object.fromEntries(members.map((m) => [m.email, m.roles.map((r) => r.role).sort()]));
+    };
+    return { ...s, as, send, enroll, grant, roles, kids };
   }
 
-  it('lets the first holder grant themselves, then grant others; non-holders cannot grant', async () => {
-    const { as, send, call, admin } = staffSetup();
-    as('holder@example.org');
-    expect((await send('PUT', '/api/staff/me', enrollment('member-0000000000000001'))).status).toBe(200);
-    as('new@example.org');
-    expect((await send('PUT', '/api/staff/me', enrollment('member-0000000000000002'))).status).toBe(200);
-
-    // A member without the role cannot hand it to someone else.
-    expect((await send('PUT', '/api/staff/holder%40example.org/grants/testimony', { sealed: await sealedFor('member-0000000000000001') })).status).toBe(403);
+  it('lets the key admin save their key, then grant others; members without the role cannot', async () => {
+    const { as, send, call, admin, enroll, grant, kids } = await staffSetup();
+    await enroll('holder@example.org');
+    await enroll('new@example.org');
 
     as('holder@example.org');
-    expect((await send('PUT', '/api/staff/holder%40example.org/grants/testimony', { sealed: await sealedFor('member-0000000000000001') })).status).toBe(200);
+    expect(await grant('holder@example.org', 'testimony')).toBe(200);
     // Sealed to someone else's key id: refused, so a grant can never be unreadable by its recipient.
-    expect((await send('PUT', '/api/staff/new%40example.org/grants/testimony', { sealed: await sealedFor('member-0000000000000001') })).status).toBe(400);
-    expect((await send('PUT', '/api/staff/new%40example.org/grants/testimony', { sealed: await sealedFor('member-0000000000000002') })).status).toBe(200);
+    expect((await send('PUT', '/api/staff/new%40example.org/grants/testimony', { sealed: await sealedFor(kids['holder@example.org']!) })).status).toBe(400);
+    expect(await grant('new@example.org', 'testimony')).toBe(200);
     expect((await send('PUT', '/api/staff/nobody%40example.org/grants/testimony', { sealed: await sealedFor('member-0000000000000002') })).status).toBe(404);
 
     as('new@example.org');
     const me = StaffMeSchema.parse(await (await call(admin, '/api/staff/me')).json());
     expect(me.grants.map((g) => [g.role, g.grantedBy])).toEqual([['testimony', 'holder@example.org']]);
-    // Holding testimony does not allow granting identity to others.
-    expect((await send('PUT', '/api/staff/holder%40example.org/grants/identity', { sealed: await sealedFor('member-0000000000000001') })).status).toBe(403);
+    // Granted Casos, a member may save it again for themselves, but cannot hand out Identidades.
+    expect(await grant('new@example.org', 'testimony')).toBe(200);
+    expect(await grant('new@example.org', 'identity')).toBe(403);
+    expect(await grant('holder@example.org', 'identity')).toBe(403);
 
     const audit = AuditListSchema.parse(await (await call(admin, '/api/audit')).json());
-    expect(audit.entries.find((e) => e.action === 'grant_key' && e.subject === 'new@example.org:testimony')?.actor).toBe('holder@example.org');
+    expect(audit.entries.find((e) => e.action === 'grant_key' && e.subject === 'new@example.org:testimony' && e.actor === 'holder@example.org')).toBeDefined();
   });
 
-  it('drops a member’s grants when they enroll a new passkey', async () => {
-    const { as, send, call, admin } = staffSetup();
+  it('never lets a member without the role create authority by saving a grant for themselves', async () => {
+    const { as, send, enroll, grant, roles } = await staffSetup();
+    await enroll('holder@example.org');
     as('holder@example.org');
-    await send('PUT', '/api/staff/me', enrollment('member-0000000000000001'));
-    await send('PUT', '/api/staff/holder%40example.org/grants/testimony', { sealed: await sealedFor('member-0000000000000001') });
-    await send('PUT', '/api/staff/me', enrollment('member-0000000000000003'));
+    expect(await grant('holder@example.org', 'testimony')).toBe(200);
+    expect(await grant('holder@example.org', 'identity')).toBe(200);
+    await enroll('berta@example.org');
+    as('holder@example.org');
+    expect(await grant('berta@example.org', 'testimony')).toBe(200);
+
+    await enroll('intruder@example.org');
+    expect(await grant('intruder@example.org', 'testimony')).toBe(403);
+    expect(await grant('intruder@example.org', 'identity')).toBe(403);
+    // Still no authority over anyone else's access.
+    expect(await grant('berta@example.org', 'testimony')).toBe(403);
+    expect((await send('DELETE', '/api/staff/berta%40example.org/grants/testimony')).status).toBe(403);
+    expect((await send('DELETE', '/api/staff/berta%40example.org')).status).toBe(403);
+    expect((await send('DELETE', '/api/staff/holder%40example.org')).status).toBe(403);
+    expect(await roles()).toEqual({
+      'berta@example.org': ['testimony'],
+      'holder@example.org': ['identity', 'testimony'],
+      'intruder@example.org': [],
+    });
+  });
+
+  it('drops a member’s grants, and with them their authority, when they enroll a new passkey', async () => {
+    const { as, call, admin, enroll, grant, kids } = await staffSetup();
+    await enroll('holder@example.org');
+    await enroll('berta@example.org');
+    as('holder@example.org');
+    expect(await grant('berta@example.org', 'testimony')).toBe(200);
+    await enroll('berta@example.org');
     const me = StaffMeSchema.parse(await (await call(admin, '/api/staff/me')).json());
-    expect(me.enrollment?.kid).toBe('member-0000000000000003');
+    expect(me.enrollment?.kid).toBe(kids['berta@example.org']);
     expect(me.grants).toEqual([]);
+    expect(await grant('berta@example.org', 'testimony')).toBe(403);
   });
 
-  it('lets only holders revoke others, and anyone drop their own access', async () => {
-    const { as, send } = staffSetup();
+  it('limits revoking and removing to members who hold every role at stake, and protects key admins', async () => {
+    const { as, send, enroll, grant, roles } = await staffSetup();
+    await enroll('holder@example.org');
+    await enroll('berta@example.org');
+    await enroll('ana@example.org');
     as('holder@example.org');
-    await send('PUT', '/api/staff/me', enrollment('member-0000000000000001'));
-    await send('PUT', '/api/staff/holder%40example.org/grants/testimony', { sealed: await sealedFor('member-0000000000000001') });
-    as('new@example.org');
-    await send('PUT', '/api/staff/me', enrollment('member-0000000000000002'));
+    expect(await grant('berta@example.org', 'testimony')).toBe(200);
+    expect(await grant('ana@example.org', 'testimony')).toBe(200);
+    expect(await grant('ana@example.org', 'identity')).toBe(200);
+
+    as('berta@example.org');
+    // Casos only: cannot take Identidades from Ana or remove her, nor touch the key admin.
+    expect((await send('DELETE', '/api/staff/ana%40example.org/grants/identity')).status).toBe(403);
+    expect((await send('DELETE', '/api/staff/ana%40example.org')).status).toBe(403);
     expect((await send('DELETE', '/api/staff/holder%40example.org/grants/testimony')).status).toBe(403);
     expect((await send('DELETE', '/api/staff/holder%40example.org')).status).toBe(403);
-    expect((await send('DELETE', '/api/staff/new%40example.org')).status).toBe(200);
+    expect((await send('DELETE', '/api/staff/ana%40example.org/grants/testimony')).status).toBe(200);
+
+    as('ana@example.org');
+    expect((await send('DELETE', '/api/staff/berta%40example.org')).status).toBe(403);
+    // Anyone may drop their own access.
+    expect((await send('DELETE', '/api/staff/ana%40example.org')).status).toBe(200);
     as('holder@example.org');
-    expect((await send('DELETE', '/api/staff/holder%40example.org/grants/testimony')).status).toBe(200);
+    expect((await send('DELETE', '/api/staff/berta%40example.org')).status).toBe(200);
+    expect(await roles()).toEqual({ 'holder@example.org': [] });
   });
 
-  it('rejects an enrollment that carries anything beyond the wrapped key', async () => {
-    const { as, send } = staffSetup();
+  it('rejects an enrollment whose key id is not derived from its public key, or that carries anything else', async () => {
+    const { as, send } = await staffSetup();
     as('holder@example.org');
-    const res = await send('PUT', '/api/staff/me', { ...enrollment('member-0000000000000001'), privateJwk: { d: 'secret' } });
-    expect(res.status).toBe(400);
+    const e = await enrollment();
+    expect((await send('PUT', '/api/staff/me', { ...e, kid: 'member-0000000000000001' })).status).toBe(400);
+    expect((await send('PUT', '/api/staff/me', { ...e, privateJwk: { d: 'secret' } })).status).toBe(400);
   });
 });

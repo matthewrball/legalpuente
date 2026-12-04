@@ -7,6 +7,7 @@
  */
 import {
   fromBase64Url,
+  memberKeyId,
   openJson,
   PrivateKeyFileSchema,
   sealJson,
@@ -20,12 +21,41 @@ import {
 const EC = { name: 'ECDH', namedCurve: 'P-256' } as const;
 const encoder = new TextEncoder();
 
+/**
+ * `mismatch`: the public key the server lists for this member is not the one their passkey opens, i.e. someone
+ * changed it so that new grants would be sealed to another key.
+ */
 export class PasskeyError extends Error {
   constructor(
-    readonly code: 'unsupported' | 'no_prf' | 'cancelled' | 'wrong_passkey' | 'failed',
+    readonly code: 'unsupported' | 'no_prf' | 'cancelled' | 'wrong_passkey' | 'mismatch' | 'failed',
     cause?: unknown,
   ) {
     super(code, { cause });
+  }
+}
+
+/**
+ * This member's own key id and public key, computed in this browser from a key it generated or unwrapped with the
+ * passkey. Self-grants are sealed to it and the member's own verification code comes from it, never from the
+ * server's copy.
+ */
+export interface VerifiedMember {
+  email: string;
+  kid: string;
+  publicJwk: StaffEnrollment['publicJwk'];
+}
+
+/** Derives the member identity from a member key (private or public JWK; both carry x and y). */
+export async function memberIdentity(email: string, jwk: JsonWebKey): Promise<VerifiedMember> {
+  if (!jwk.x || !jwk.y) throw new PasskeyError('failed');
+  const publicJwk = { kty: 'EC' as const, crv: 'P-256' as const, x: jwk.x, y: jwk.y };
+  return { email, kid: await memberKeyId(publicJwk), publicJwk };
+}
+
+/** Throws `mismatch` unless the server's copy of the enrollment names exactly this member key. */
+export function assertListed(member: VerifiedMember, listed: Pick<StaffEnrollment, 'kid' | 'publicJwk'>): void {
+  if (listed.kid !== member.kid || listed.publicJwk.x !== member.publicJwk.x || listed.publicJwk.y !== member.publicJwk.y) {
+    throw new PasskeyError('mismatch');
   }
 }
 
@@ -138,10 +168,11 @@ async function evaluate(credentialId: string, prfSalt: string): Promise<BufferSo
 }
 
 /**
- * Creates the member's passkey and member key pair. Returns what the server stores; the private key leaves this
- * function only encrypted. Throws PasskeyError ('no_prf' when the passkey provider cannot derive keys).
+ * Creates the member's passkey and member key pair. Returns what the server stores (the private key leaves this
+ * function only encrypted) and the verified identity to keep in this tab. Throws PasskeyError ('no_prf' when the
+ * passkey provider cannot derive keys).
  */
-export async function enrollPasskey(email: string): Promise<StaffEnrollment> {
+export async function enrollPasskey(email: string): Promise<{ enrollment: StaffEnrollment; member: VerifiedMember }> {
   const prfSalt = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
   let created: PublicKeyCredential | null;
   try {
@@ -168,25 +199,41 @@ export async function enrollPasskey(email: string): Promise<StaffEnrollment> {
   const prf = prfOutput(created) ?? (await evaluate(credentialId, prfSalt));
 
   const pair = (await crypto.subtle.generateKey(EC, true, ['deriveBits'])) as CryptoKeyPair;
-  const publicJwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+  const member = await memberIdentity(email, await crypto.subtle.exportKey('jwk', pair.publicKey));
   const privateJwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
-  const kid = `member-${Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('')}`;
   return {
-    credentialId,
-    prfSalt,
-    kid,
-    publicJwk: { kty: 'EC', crv: 'P-256', x: publicJwk.x!, y: publicJwk.y! },
-    wrappedKey: await wrapMemberKey(prf, credentialId, email, privateJwk),
+    enrollment: {
+      credentialId,
+      prfSalt,
+      kid: member.kid,
+      publicJwk: member.publicJwk,
+      wrappedKey: await wrapMemberKey(prf, credentialId, email, privateJwk),
+    },
+    member,
   };
 }
 
-/** One Touch ID / Face ID prompt: returns the organization keys granted to this member. */
+/**
+ * One Touch ID / Face ID prompt: unwraps the member key and checks that the server lists this very key for the
+ * member (`mismatch` otherwise).
+ */
+export async function openMember(
+  email: string,
+  enrollment: Omit<StaffEnrollment, 'enrolledAt'>,
+): Promise<{ privateJwk: JsonWebKey; member: VerifiedMember }> {
+  const prf = await evaluate(enrollment.credentialId, enrollment.prfSalt);
+  const privateJwk = await unwrapMemberKey(prf, enrollment.credentialId, email, enrollment.wrappedKey);
+  const member = await memberIdentity(email, privateJwk);
+  assertListed(member, enrollment);
+  return { privateJwk, member };
+}
+
+/** One prompt: the organization keys granted to this member, plus their verified identity. */
 export async function unlockWithPasskey(
   email: string,
-  enrollment: Pick<StaffEnrollment, 'credentialId' | 'prfSalt' | 'wrappedKey'>,
+  enrollment: Omit<StaffEnrollment, 'enrolledAt'>,
   grants: readonly StaffGrant[],
-): Promise<PrivateKeyFile[]> {
-  const prf = await evaluate(enrollment.credentialId, enrollment.prfSalt);
-  const memberKey = await unwrapMemberKey(prf, enrollment.credentialId, email, enrollment.wrappedKey);
-  return openGrants(memberKey, grants);
+): Promise<{ keys: PrivateKeyFile[]; member: VerifiedMember }> {
+  const { privateJwk, member } = await openMember(email, enrollment);
+  return { keys: await openGrants(privateJwk, grants), member };
 }

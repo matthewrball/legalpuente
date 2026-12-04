@@ -1,6 +1,6 @@
 import type { PrivateKeyFile, StaffGrant } from '@legalpuente/schema';
 import { describe, expect, it } from 'vitest';
-import { openGrants, PasskeyError, relyingPartyId, sealGrant, unwrapMemberKey, wrapMemberKey } from './passkey';
+import { assertListed, memberIdentity, openGrants, PasskeyError, relyingPartyId, sealGrant, unwrapMemberKey, wrapMemberKey } from './passkey';
 
 const EC = { name: 'ECDH', namedCurve: 'P-256' } as const;
 
@@ -55,5 +55,24 @@ describe('relyingPartyId', () => {
     expect(relyingPartyId('legalpuente-admin.pages.dev')).toBe('legalpuente-admin.pages.dev');
     expect(relyingPartyId('3f2a1b.legalpuente-admin.pages.dev')).toBe('legalpuente-admin.pages.dev');
     expect(relyingPartyId('localhost')).toBe('localhost');
+  });
+});
+
+describe('verified member identity', () => {
+  it('derives the identity from the member key and refuses a listing with substituted coordinates', async () => {
+    const me = await memberPair();
+    const other = await memberPair();
+    const verified = await memberIdentity('berta@example.org', me.privateJwk);
+    expect(verified.publicJwk).toEqual(me.publicJwk);
+    expect(await memberIdentity('berta@example.org', me.publicJwk)).toEqual(verified);
+    expect(() => assertListed(verified, { kid: verified.kid, publicJwk: me.publicJwk })).not.toThrow();
+
+    // Same key id, someone else's key: what a tampered server would list to receive new grants.
+    const swapped = { kid: verified.kid, publicJwk: other.publicJwk };
+    expect(() => assertListed(verified, swapped)).toThrow(PasskeyError);
+    expect(() => assertListed(verified, { ...swapped, publicJwk: { ...me.publicJwk, y: other.publicJwk.y } })).toThrow(PasskeyError);
+    // The key id itself must be the one derived from this key.
+    const otherKid = (await memberIdentity('x', other.publicJwk)).kid;
+    expect(() => assertListed(verified, { kid: otherKid, publicJwk: me.publicJwk })).toThrow(PasskeyError);
   });
 });

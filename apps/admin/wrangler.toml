@@ -1,5 +1,6 @@
 # Cloudflare Pages project for the staff portal and the admin API (functions/api), behind Cloudflare Access.
 # Without ACCESS_TEAM_DOMAIN and ACCESS_AUD the API refuses every request (see docs/admin.md).
+# KEY_ADMINS (who may first save the key files to a passkey and manage access) is a Pages secret, not set here.
 name = "legalpuente-admin"
 pages_build_output_dir = "./dist"
 compatibility_date = "2026-12-01"
