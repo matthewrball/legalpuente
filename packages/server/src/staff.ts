@@ -145,6 +145,8 @@ export function registerStaffRoutes(app: Hono<AdminEnv>, audit: Audit) {
     if (!target) return c.json({ error: 'not_enrolled' }, 404);
     if (parsed.data.sealed.kid !== target.kid) return c.json({ error: 'wrong_recipient' }, 400);
     if (!(await authorized(c, c.get('actor'), role))) return c.json({ error: 'not_a_holder' }, 403);
+    // Overwriting a key admin's grant would lock them out as surely as revoking it.
+    if (email !== c.get('actor') && isKeyAdmin(c, email) && !isKeyAdmin(c, c.get('actor'))) return c.json({ error: 'key_admin' }, 403);
     await c.env.DB.prepare(
       `INSERT INTO staff_grants (email, role, sealed, granted_by, granted_at) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT (email, role) DO UPDATE SET sealed = excluded.sealed, granted_by = excluded.granted_by, granted_at = excluded.granted_at`,

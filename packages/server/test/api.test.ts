@@ -292,6 +292,21 @@ describe('staff passkeys', () => {
     expect(await roles()).toEqual({ 'holder@example.org': [] });
   });
 
+  it('does not let a role holder overwrite a key admin’s saved grant', async () => {
+    const { as, call, admin, enroll, grant } = await staffSetup();
+    await enroll('holder@example.org');
+    expect(await grant('holder@example.org', 'testimony')).toBe(200);
+    const saved = StaffMeSchema.parse(await (await call(admin, '/api/staff/me')).json()).grants;
+    await enroll('berta@example.org');
+    as('holder@example.org');
+    expect(await grant('berta@example.org', 'testimony')).toBe(200);
+
+    as('berta@example.org');
+    expect(await grant('holder@example.org', 'testimony')).toBe(403);
+    as('holder@example.org');
+    expect(StaffMeSchema.parse(await (await call(admin, '/api/staff/me')).json()).grants).toEqual(saved);
+  });
+
   it('rejects an enrollment whose key id is not derived from its public key, or that carries anything else', async () => {
     const { as, send } = await staffSetup();
     as('holder@example.org');

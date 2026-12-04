@@ -193,7 +193,8 @@ export const TEAM = {
     cancel: 'Cancelar',
     errors: {
       not_a_holder:
-        'Solo quien tiene esa llave guardada a su nombre puede hacer este cambio. Si la abrió desde un archivo, guárdela primero en su passkey.',
+        'No tiene autorización para este cambio. Hace falta que alguien del equipo le haya dado esa llave; para quitar a alguien del equipo, todas las que esa persona tiene.',
+      key_admin: 'El acceso de una persona responsable de las llaves solo lo puede cambiar otra persona responsable de las llaves.',
       not_enrolled: 'Esa persona ya no tiene passkey configurada. Se actualizó la lista.',
       wrong_recipient: 'Esa persona configuró una passkey nueva. Se actualizó la lista: confirme su código nuevo e inténtelo otra vez.',
       unreachable: 'No se pudo conectar con el servidor. Revise su conexión e inténtelo de nuevo.',
@@ -243,7 +244,9 @@ export const TEAM = {
     removeGo: 'Yes, remove from team',
     cancel: 'Cancel',
     errors: {
-      not_a_holder: 'Only someone who has that key saved in their name can make this change. If you opened it from a file, save it to your passkey first.',
+      not_a_holder:
+        'You are not authorized for this change. Someone on the team must have given you that key; to remove someone from the team, every key that person has.',
+      key_admin: 'Only another key admin can change a key admin’s access.',
       not_enrolled: 'That person no longer has a passkey set up. The list was refreshed.',
       wrong_recipient: 'That person set up a new passkey. The list was refreshed: confirm their new code and try again.',
       unreachable: 'Could not reach the server. Check your connection and try again.',
