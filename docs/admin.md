@@ -90,6 +90,8 @@ The signing step of the same proposal. Once a day, at 04:00 UTC, `closeBatch` (`
 
 Everything runs in the project lead's personal Cloudflare account, not an organization's. Deploying or changing settings needs a Cloudflare login with access to that account.
 
+The hosting account is `e73218389ce199781c1676b3721ffaca` (display name `Matt@coinsure.io's Account`), pinned by `account_id` in all three Wrangler configurations. Deployment access for this work uses `samo_chat@proton.me`. An exported `CLOUDFLARE_ACCOUNT_ID` must match that id; do not target a member's personal account instead. Account and resource ids are not secrets.
+
 - **R2:** bucket `legalpuente-evidence`, bound as `EVIDENCE` in the two Pages configurations and the OTS Worker configuration.
 - **D1:** database `legalpuente`; its id is in all three `wrangler.toml` files. Apply new migrations with `cd apps/pwa && npx wrangler@4 d1 migrations apply legalpuente --remote`.
 - **Cloudflare Access:** application *LegalPuente staff portal* covers `legalpuente-admin.pages.dev` and `*.legalpuente-admin.pages.dev` (preview deployments). Sessions last 12 hours. Login: a one-time code by email, or Google. The team domain and the application's AUD tag are `[vars]` in `apps/admin/wrangler.toml`; neither is secret. The admin API verifies the Access token on every request and refuses everything if they are missing.
@@ -114,11 +116,19 @@ npx wrangler@4 secret put OTS_BATCH_SIGNING  --name legalpuente-ots   # the batc
 
 The OTS migrations (0005–0008) apply like every other migration, from `apps/pwa` (`d1 migrations apply legalpuente --remote`).
 
-### Deployment attempt (2026-12-04)
+### Deployment record (2026-12-04)
 
-Production deployment is **not confirmed**. This session was authenticated to account `61c18464d6685ff58fe2f72ee1032d18` (`matseoi@dragonmen.org`), which had neither LegalPuente Pages project nor the configured D1 database, and had R2 disabled. PR #6 incorrectly replaced the existing database id instead of treating that mismatch as a blocker; the original bindings are restored.
+**Deployed dark to the existing production resources**, as `samo_chat@proton.me` in account `e73218389ce199781c1676b3721ffaca`, from commit `34f5114`:
 
-The attempt created a separate D1 database (`0e9fd248-073a-4607-a75a-06db96139944`, migrations 0001–0008 applied) and a `legalpuente-ots` Worker (version `36b00b8c-def9-46bd-b7dd-362592449212`) in that account, without R2 or secrets. Two manual remote-preview invocations wrote `ots_unavailable` and `batch_signing_unavailable` to that separate database; these are **not production smoke tests**, nor proof of automatic cron delivery or successful signing/anchoring. Those resources remain separate and dark; they were not deleted. Continue production deployment only with access to the project lead's hosting account and its existing resources.
+- Applied pending D1 migrations 0005–0008 to `dc7c73c5-aa26-4f71-a964-91f0aac17c73`; subsequent listing reported no pending migrations, and a metadata query confirmed both append-only triggers. No case contents were read or synthetic cases submitted.
+- Worker `legalpuente-ots`: version `96f4e458-26eb-4aa7-b12d-a285791288c5`, uploaded at 17:58 UTC with the existing D1 database and `legalpuente-evidence` R2 bucket bound. Cloudflare accepted both schedules (`0 * * * *`, `0 4 * * *`).
+- Public Pages deployment: `https://a110e747.legalpuente.pages.dev`; production alias `https://legalpuente.pages.dev` returned 200.
+- Admin Pages deployment: `https://9796262f.legalpuente-admin.pages.dev`; production portal and `/api/ots/batches` returned 302 for unauthenticated requests, preserving the Access boundary. Authorized staff operations were not exercised by these checks.
+- Worker secret list was `[]`; initial post-deploy metadata showed zero closed batches, OTS registrations and heartbeat rows. Calendars and signing key were not configured. Deployment acceptance and routing checks do not establish automatic cron delivery or successful signing/anchoring; observe a natural heartbeat after schedule propagation before relying on it.
+- At 18:01 UTC, a follow-up heartbeat query returned D1 authorization error 7403. A subsequent `whoami` still identified `samo_chat@proton.me` but no longer listed the hosting account, and its database listing returned authentication error 10000. No natural cron heartbeat was observed before this access change. Restore account membership before continuing authenticated checks; these later authorization failures do not undo the completed migrations/deployments or establish that the running Worker failed.
+- Pre-deploy typecheck, all 296 tests (including four local workerd checks), and both builds passed. Unit suites were run serially after the known unrelated admin timing assertion flaked under parallel load; no test thresholds or code were changed.
+
+**Earlier wrong-account attempt:** before access was granted, the session used account `61c18464d6685ff58fe2f72ee1032d18` (`matseoi@dragonmen.org`), which had neither LegalPuente Pages project nor the configured database. PR #6 incorrectly changed the database id; PR #7 restored the original bindings. That attempt created a separate D1 database (`0e9fd248-073a-4607-a75a-06db96139944`, migrations 0001–0008 applied) and Worker version `36b00b8c-def9-46bd-b7dd-362592449212` without R2 or secrets. Two manual remote-preview reason rows there are not production tests. Those separate resources were not deleted and are not used by the production deployment above.
 
 ## Local development
 

@@ -11,6 +11,7 @@
 # records reason 'batch_signing_unavailable' and nothing is closed. The feature is off until deliberately
 # enabled, like evidence storage.
 name = "legalpuente-ots"
+account_id = "e73218389ce199781c1676b3721ffaca"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
