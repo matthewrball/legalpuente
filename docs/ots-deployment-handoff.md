@@ -105,14 +105,14 @@ Not implemented: Bitcoin verification, RFC 3161, complete proof-bundle export, i
 ## Acceptance checklist
 
 **Takeover while dark:**
-- [ ] Matt confirms ownership of deployment/monitoring and access to the correct account/resources.
-- [ ] Compare current versions, pending migrations and secret names with the snapshot; do not overwrite unexplained changes.
-- [ ] Observe and record a natural hourly heartbeat with secrets still unset; a daily dark reason can be checked at the next 04:00 UTC slot.
+- [x] Matt confirms ownership of deployment/monitoring and access to the correct account/resources.
+- [x] Compare current versions, pending migrations and secret names with the snapshot; do not overwrite unexplained changes.
+- [x] Observe and record a natural hourly heartbeat with secrets still unset (`19:00:58Z`, `ots_unavailable`); the daily dark reason was not observed before activation.
 - [x] Fix the manifest race with a deterministic regression; activation remains a separate, explicit decision.
-- [ ] Keep OTS disabled until calendar, custody, public-key retention and capacity decisions are recorded.
+- [x] Keep OTS disabled until calendar, custody, public-key retention and capacity decisions are recorded.
 
 **Only after approved activation:**
-- [ ] Record the signing `kid`, public-key provenance and custodian arrangements without exposing the private key.
-- [ ] Apply the approved secret settings in the documented order.
+- [x] Record the signing `kid`, public-key provenance and custodian arrangements without exposing the private key.
+- [x] Apply the approved secret settings in the documented order.
 - [ ] Observe a natural daily close, its persisted D/nonce and proof lifecycle; record failures honestly.
 - [ ] Confirm staff recovery and retention responsibilities. Do not report a verified Bitcoin timestamp from attestation presence alone.

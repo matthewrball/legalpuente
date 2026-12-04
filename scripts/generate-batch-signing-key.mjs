@@ -8,10 +8,10 @@
 // Rotation is a new key and a new kid: run this again, set the new secret on the Worker, and record the old
 // and new kids together in the custodian records. Old records keep the keyId that actually signed them.
 //
-// The public key is deliberately NOT written into the repo (org-keys.json is for the phone's sealing keys):
-// the proposal's Verify step has a verifier obtain the custodian public key independently of the host, so
-// where it lives is the organization's key-custody decision (the proposal's open decision 1), not a repo
-// artifact. Never commit anything in .secrets/.
+// This script writes neither file into the repo (org-keys.json is for the phone's sealing keys). Where the
+// public key lives is the organization's key-custody decision (the proposal's open decision 1): it is
+// published per kid under apps/pwa/public/keys/batch-signing/, and the custodian keeps an independent copy
+// (docs/admin.md, "The signing key"). Never commit anything in .secrets/.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
