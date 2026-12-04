@@ -32,7 +32,8 @@ const origins = allowedOrigins();
 const server = Bun.serve({
   hostname: '127.0.0.1',
   port,
-  maxRequestBodySize: 64 * 1024,
-  fetch: createHandler({ getIndex, embed: embedder.query, origins }),
+  // An /embed batch: up to 64 texts of 2,000 characters.
+  maxRequestBodySize: 256 * 1024,
+  fetch: createHandler({ getIndex, embed: embedder.query, embedPassages: embedder.passages, origins }),
 });
 console.log(`brain listening on http://127.0.0.1:${server.port} (origins: ${[...origins].join(', ')})`);

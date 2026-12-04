@@ -9,8 +9,10 @@ beforeAll(async () => ({ index, cleanup } = await buildFixture()));
 afterAll(() => cleanup());
 
 const PORTAL = 'https://legalpuente-admin.pages.dev';
+/** Stand-in passage embedder: two dimensions, each text's length and its position in the batch. */
+const fakeEmbedPassages = async (texts: string[]) => Float32Array.from(texts.flatMap((t, i) => [t.length, i]));
 const handler = (getIndex: () => LoadedIndex | null = () => index, origins = allowedOrigins('')) =>
-  createHandler({ getIndex, embed: fakeEmbed, origins });
+  createHandler({ getIndex, embed: fakeEmbed, embedPassages: fakeEmbedPassages, origins });
 const call = (path: string, init: RequestInit = {}, h = handler()) => h(new Request(`http://127.0.0.1:8100${path}`, init));
 const searchInit = (body: unknown, origin = PORTAL): RequestInit => ({
   method: 'POST',
@@ -70,5 +72,17 @@ describe('routes', () => {
     expect((await call('/search', searchInit({ query: 'chipote', k: 99 }))).status).toBe(400);
     expect((await call('/search', { method: 'POST', body: '{not json' })).status).toBe(400);
     expect((await call('/health', {}, handler(() => null))).status).toBe(503);
+  });
+
+  test('embeds passages without needing an index, and refuses oversized batches', async () => {
+    const h = handler(() => null);
+    const response = await call('/embed', searchInit({ kind: 'passage', texts: ['uno', 'dos tres'] }), h);
+    expect(response.status).toBe(200);
+    const { dims, vectors } = await response.json();
+    const floats = new Float32Array(new Uint8Array(Buffer.from(vectors, 'base64')).buffer);
+    expect(dims).toBe(2);
+    expect([...floats]).toEqual([3, 0, 8, 1]);
+    expect((await call('/embed', searchInit({ kind: 'passage', texts: Array(65).fill('x') }), h)).status).toBe(400);
+    expect((await call('/embed', searchInit({ kind: 'passage', texts: [] }), h)).status).toBe(400);
   });
 });

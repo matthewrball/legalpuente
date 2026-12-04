@@ -1,16 +1,16 @@
 /**
  * The Ask conversation, outside React so it survives moving between Ask and Library (an answer keeps writing in
  * the background). Memory only: gone on reload, cleared when the portal locks, since it holds passages of the
- * open cases. Nothing is stored or sent anywhere but the library and the local model on this computer.
+ * open cases. Nothing is stored or sent anywhere but the brain and the local model on this computer.
  */
-import type { BrainFilters, Locale } from '@legalpuente/schema';
+import { BRAIN_EMBED_CHARS, type BrainFilters, type Locale } from '@legalpuente/schema';
 import { useSyncExternalStore } from 'react';
 import { LocalModelError, streamChat } from '../draft/localModel';
 import { asLocalModelError } from '../draft/LocalModelSettings';
 import type { OpenedCase } from '../model';
 import { ASK_PASSAGES, ASK_PASSAGES_WITH_CASES, askMessages, HISTORY_TURNS, retrievalQuery } from './ask';
 import { brainSearch, BrainError } from './brainClient';
-import { caseOverview, searchCases, type AskSource } from './caseSources';
+import { brainEmbedder, caseOverview, embedCases, searchCases, type AskSource, type EmbedTexts } from './caseSources';
 
 export type AskPhase = 'searching' | 'generating' | 'done' | 'stopped' | 'empty' | 'error';
 
@@ -32,6 +32,8 @@ export interface AskTurn {
   error: BrainError | LocalModelError | null;
   /** The library could not be searched, but the open cases answered. */
   libraryError: BrainError | null;
+  /** How the open cases were searched: by meaning and words, or by words alone when the brain could not embed. */
+  caseSearch: 'meaning' | 'words' | null;
   /** When the sources came back and the model was asked (for the elapsed time while it reasons). */
   askedAt: number | null;
 }
@@ -93,6 +95,25 @@ export interface AskInput {
   locale: Locale;
 }
 
+/** Case passages for the question: by meaning and words when the brain can embed, by words alone when it cannot. */
+async function findInCases(
+  cases: readonly OpenedCase[],
+  query: string,
+  locale: Locale,
+  embed: EmbedTexts,
+  signal: AbortSignal,
+): Promise<{ sources: AskSource[]; caseSearch: 'meaning' | 'words' }> {
+  let queryVector: Float32Array | undefined;
+  try {
+    await embedCases(cases, locale, embed);
+    [queryVector] = await embed('query', [query.slice(0, BRAIN_EMBED_CHARS)], signal);
+  } catch (e) {
+    if (signal.aborted) throw e;
+  }
+  const passages = searchCases(cases, query, locale, { queryVector });
+  return { sources: passages.map((passage) => ({ kind: 'case', passage })), caseSearch: queryVector ? 'meaning' : 'words' };
+}
+
 /** Finds sources for the question in the open cases and the library, then streams the cited answer into a new turn. */
 export async function ask(input: AskInput): Promise<void> {
   controller?.abort();
@@ -105,32 +126,46 @@ export async function ask(input: AskInput): Promise<void> {
   emit({
     turns: [
       ...state.turns,
-      { id, question: input.question.trim(), scope, phase: 'searching', sources: [], text: '', error: null, libraryError: null, askedAt: null },
+      {
+        id,
+        question: input.question.trim(),
+        scope,
+        phase: 'searching',
+        sources: [],
+        text: '',
+        error: null,
+        libraryError: null,
+        caseSearch: null,
+        askedAt: null,
+      },
     ],
     selected: id,
   });
   try {
     const query = retrievalQuery(input.question, previous?.question);
     const useCases = scope.cases && cases.length > 0;
-    const caseSources: AskSource[] = useCases ? searchCases(cases, query, locale).map((passage) => ({ kind: 'case', passage })) : [];
-    let librarySources: AskSource[] = [];
-    let libraryError: BrainError | null = null;
-    if (scope.library) {
+    const findInLibrary = async (): Promise<{ sources: AskSource[]; error: BrainError | null }> => {
+      if (!scope.library) return { sources: [], error: null };
       try {
         const k = useCases ? ASK_PASSAGES_WITH_CASES : ASK_PASSAGES;
         const passages = await brainSearch(input.brainEndpoint, { query, k, filters: scope.filters }, abort.signal);
-        librarySources = passages.map((passage) => ({ kind: 'library', passage }));
+        return { sources: passages.map((passage) => ({ kind: 'library', passage })), error: null };
       } catch (e) {
         // With the cases in scope, a library that is down only narrows the answer; alone, it is the error.
         if (!useCases || abort.signal.aborted || !(e instanceof BrainError)) throw e;
-        libraryError = e;
+        return { sources: [], error: e };
       }
-    }
+    };
+    const [fromCases, fromLibrary] = await Promise.all([
+      useCases ? findInCases(cases, query, locale, brainEmbedder(input.brainEndpoint), abort.signal) : null,
+      findInLibrary(),
+    ]);
     if (abort.signal.aborted) return patch(id, { phase: 'stopped' });
-    const sources = [...caseSources, ...librarySources];
+    const sources = [...(fromCases?.sources ?? []), ...fromLibrary.sources];
+    const found = { sources, libraryError: fromLibrary.error, caseSearch: fromCases?.caseSearch ?? null };
     // The overview alone can answer questions about the list ("¿cuáles son urgentes?"), so a case scope always asks.
-    if (!sources.length && !useCases) return patch(id, { sources, libraryError, phase: 'empty' });
-    patch(id, { sources, libraryError, phase: 'generating', askedAt: Date.now() });
+    if (!sources.length && !useCases) return patch(id, { ...found, phase: 'empty' });
+    patch(id, { ...found, phase: 'generating', askedAt: Date.now() });
     const history = answered.slice(-HISTORY_TURNS).map((t) => ({ question: t.question, answer: t.text }));
     await streamChat({
       ...input.model,

@@ -1,12 +1,16 @@
 /**
- * Client for the organization brain: retrieval over the public documentary library, served by
- * services/brain on the staff member's own computer. Queries built from case files go only to localhost; any
- * other host is refused here (same rule as the local drafting model), and the page CSP blocks it again.
+ * Client for the organization brain, served by services/brain on the staff member's own computer: retrieval over
+ * the public documentary library, and embeddings for searching the open cases by meaning. Queries and case
+ * passages go only to localhost; any other host is refused here (same rule as the local drafting model), and the
+ * page CSP blocks it again.
  */
 import {
+  BrainEmbedRequestSchema,
+  BrainEmbedResponseSchema,
   BrainHealthSchema,
   BrainSearchRequestSchema,
   BrainSearchResponseSchema,
+  type BrainEmbedRequest,
   type BrainHealth,
   type BrainPassage,
   type BrainSearchRequest,
@@ -100,4 +104,35 @@ export async function brainSearch(endpoint: string, request: BrainSearchRequest,
   );
   if (!parsed.success) throw new BrainError('invalid_response');
   return parsed.data.passages;
+}
+
+/**
+ * POST /embed: L2-normalized vectors for `texts`, one row of `dims` per text. The brain keeps nothing; the
+ * vectors live only where the caller keeps them.
+ */
+export async function brainEmbed(
+  endpoint: string,
+  request: BrainEmbedRequest,
+  signal?: AbortSignal,
+): Promise<{ dims: number; vectors: Float32Array }> {
+  const base = brainEndpoint(endpoint);
+  const body = BrainEmbedRequestSchema.safeParse(request);
+  if (!body.success) throw new BrainError('invalid_request');
+  const parsed = BrainEmbedResponseSchema.safeParse(
+    await call(`${base}/embed`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body.data),
+      signal,
+    }),
+  );
+  if (!parsed.success) throw new BrainError('invalid_response');
+  let bytes: Uint8Array;
+  try {
+    bytes = Uint8Array.from(atob(parsed.data.vectors), (c) => c.charCodeAt(0));
+  } catch {
+    throw new BrainError('invalid_response');
+  }
+  if (bytes.byteLength !== body.data.texts.length * parsed.data.dims * 4) throw new BrainError('invalid_response');
+  return { dims: parsed.data.dims, vectors: new Float32Array(bytes.buffer) };
 }

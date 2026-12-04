@@ -1,7 +1,8 @@
 /**
- * Contract between the staff portal and the organization brain: retrieval over the public documentary library
- * (services/brain). The brain runs on the staff member's own computer, so queries built from case files never
- * leave it; it only searches public documents and returns passages with page references.
+ * Contract between the staff portal and the organization brain (services/brain): retrieval over the public
+ * documentary library, and embeddings for searching the open cases by meaning. The brain runs on the staff
+ * member's own computer, so queries and case text sent to it never leave it. It indexes only public documents;
+ * texts sent to /embed are turned into vectors and forgotten, never stored or logged.
  */
 import { z } from 'zod';
 
@@ -28,6 +29,26 @@ export const BrainSearchRequestSchema = z
   })
   .strict();
 export type BrainSearchRequest = z.input<typeof BrainSearchRequestSchema>;
+
+/** Texts at most per /embed call, and characters per text (e5 reads about 512 tokens anyway). */
+export const BRAIN_EMBED_TEXTS = 64;
+export const BRAIN_EMBED_CHARS = 2_000;
+
+export const BrainEmbedRequestSchema = z
+  .object({
+    /** e5 embeds questions and the passages that answer them differently. */
+    kind: z.enum(['query', 'passage']),
+    texts: z.array(z.string().trim().min(1).max(BRAIN_EMBED_CHARS)).min(1).max(BRAIN_EMBED_TEXTS),
+  })
+  .strict();
+export type BrainEmbedRequest = z.input<typeof BrainEmbedRequestSchema>;
+
+/** L2-normalized vectors, row-major `texts.length × dims`, as little-endian float32 in base64. */
+export const BrainEmbedResponseSchema = z.object({
+  dims: z.number().int().positive(),
+  vectors: z.string(),
+});
+export type BrainEmbedResponse = z.infer<typeof BrainEmbedResponseSchema>;
 
 /** One passage of one library document. */
 export const BrainPassageSchema = z.object({

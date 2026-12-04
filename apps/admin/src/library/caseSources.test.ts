@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { makeCase, text } from '../similarity.fixtures';
 import { askMessages } from './ask';
-import { caseOverview, casePassages, OVERVIEW_CASES, searchCases } from './caseSources';
+import { caseOverview, casePassages, embedCases, OVERVIEW_CASES, searchCases, type EmbedTexts } from './caseSources';
+
+/** Stand-in for e5: texts about a place point one way, everything else another. */
+const concept = (t: string) => (/dónde|sitio|lugar/i.test(t) ? Float32Array.of(1, 0) : Float32Array.of(0, 1));
+const fakeEmbed: EmbedTexts = async (_kind, texts) => texts.map(concept);
+const placeCase = (code: string) =>
+  makeCase(code, 'detention', {
+    // "¿Dónde le detuvieron?" → "Vivienda": nothing in it shares a word with "¿En qué sitio pasó?".
+    'detention.D.3': { kind: 'choice', values: ['home'] },
+    'detention.D.1': text('Me golpearon con un tubo.'),
+  });
+const PLACE_QUESTION = '¿En qué sitio pasó?';
 
 const ARREST = makeCase(
   'LP-AAAA-0001',
@@ -39,6 +50,27 @@ describe('open cases as Ask sources', () => {
       'detention.G.1': text('Una celda sin luz.'),
     });
     expect(casePassages(partial, 'es').map((p) => p.ref)).toEqual(['G.1']);
+  });
+
+  it('finds an answer by meaning when no word matches, once the cases are embedded', async () => {
+    const cases = [placeCase('LP-PPPP-0001'), CONFISCATION];
+    expect(searchCases(cases, PLACE_QUESTION, 'es').map((p) => p.ref)).not.toContain('D.3');
+    await embedCases(cases, 'es', fakeEmbed);
+    const [queryVector] = await fakeEmbed('query', [PLACE_QUESTION]);
+    expect(searchCases(cases, PLACE_QUESTION, 'es', { queryVector })[0]).toMatchObject({ code: 'LP-PPPP-0001', ref: 'D.3' });
+  });
+
+  it('embeds again after a failed run instead of keeping the failure', async () => {
+    const cases = [placeCase('LP-PPPP-0002')];
+    let calls = 0;
+    const flaky: EmbedTexts = async (kind, texts) => {
+      if (++calls === 1) throw new Error('brain down');
+      return fakeEmbed(kind, texts);
+    };
+    await expect(embedCases(cases, 'es', flaky)).rejects.toThrow('brain down');
+    await embedCases(cases, 'es', flaky);
+    const [queryVector] = await fakeEmbed('query', [PLACE_QUESTION]);
+    expect(searchCases(cases, PLACE_QUESTION, 'es', { queryVector })[0]?.ref).toBe('D.3');
   });
 
   it('lists every open case in the overview with its type, status, urgency and groups', () => {

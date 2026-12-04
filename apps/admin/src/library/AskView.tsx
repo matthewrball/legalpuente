@@ -10,7 +10,7 @@ import './ask.css';
 import { ask, clearAskThread, isBusy, selectTurn, stopAsking, useAskThread, type AskTurn } from './askThread';
 import { BrainError } from './brainClient';
 import { useBrain } from './brainContext';
-import { CASE_CODE, type AskSource, type CasePassage } from './caseSources';
+import { brainEmbedder, CASE_CODE, embedCases, type AskSource, type CasePassage } from './caseSources';
 import './library.css';
 import { BrainProblem, BrainStatus, FilterFields, filterChips, NO_FILTERS, Popover, toFilters, type FilterValues } from './parts';
 import { PassageMeta, PassageText, revealPassage, SourceActions } from './Passage';
@@ -52,6 +52,8 @@ const S = {
     stopped: 'Respuesta detenida. El texto parcial se conserva.',
     empty: 'No se encontraron fuentes para esta pregunta, así que no se consultó al modelo. Pruebe con otras palabras o amplíe dónde buscar.',
     libraryDown: 'La biblioteca no respondió: esta respuesta usa solo los casos abiertos.',
+    brainDown: 'El servicio de búsqueda local no respondió: esta respuesta usa solo los casos abiertos, buscados por palabras.',
+    wordsOnly: 'Los casos se buscaron solo por palabras, no por significado: el servicio de búsqueda local no respondió.',
     answerReady: 'Respuesta lista.',
     sources: 'Fuentes',
     showSources: (n: number) => (n === 1 ? '1 fuente' : `${n} fuentes`),
@@ -109,6 +111,8 @@ const S = {
     stopped: 'Answer stopped. The partial text is kept.',
     empty: 'No sources were found for this question, so the model was not asked. Try other words or look in more places.',
     libraryDown: 'The library did not answer: this answer uses the open cases only.',
+    brainDown: 'The local search service did not answer: this answer uses the open cases only, searched by words.',
+    wordsOnly: 'The cases were searched by words only, not by meaning: the local search service did not answer.',
     answerReady: 'Answer ready.',
     sources: 'Sources',
     showSources: (n: number) => (n === 1 ? '1 source' : `${n} sources`),
@@ -180,6 +184,12 @@ export function AskView({ intent }: { intent: Extract<Route, { view: 'ask' }> })
   const busy = isBusy(last);
   const shown = turns.find((t) => t.id === selected) ?? last;
   useElapsedTick(busy);
+
+  // Embed the open cases before the first question, so it does not wait for them. The brain keeps nothing; the
+  // vectors stay in this tab with the decrypted cases. If it is down, Ask retries and otherwise searches by words.
+  useEffect(() => {
+    if (cases.length) embedCases(cases, locale, brainEmbedder(brain.endpoint)).catch(() => undefined);
+  }, [cases, locale, brain.endpoint]);
 
   const submit = (question: string) => {
     const q = question.trim();
@@ -579,6 +589,16 @@ function Turn({
   const count = turn.sources.length;
   const writing = turn.phase === 'generating' && !paragraphs.length;
   const elapsed = turn.askedAt ? Math.max(0, Math.round((Date.now() - turn.askedAt) / 1000)) : 0;
+  const searchNote =
+    turn.phase === 'searching'
+      ? null
+      : turn.libraryError
+        ? turn.caseSearch === 'words'
+          ? s.brainDown
+          : s.libraryDown
+        : turn.caseSearch === 'words'
+          ? s.wordsOnly
+          : null;
 
   const copyAnswer = () => {
     const sources = turn.sources
@@ -600,7 +620,7 @@ function Turn({
             {turn.phase === 'searching' ? s.finding : s.reading(count, elapsed)}
           </p>
         ) : null}
-        {turn.libraryError && turn.phase !== 'searching' ? <p className="ask-a-note">{s.libraryDown}</p> : null}
+        {searchNote ? <p className="ask-a-note">{searchNote}</p> : null}
         {paragraphs.length ? (
           <div className="ask-a-text">
             {paragraphs.map((p, i) => (
