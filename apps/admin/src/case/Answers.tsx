@@ -113,6 +113,8 @@ export function AnswersPanel({ instrument, answers, staff, recordings, onStaffCh
                         answer={answers[q.id]}
                         locale={locale}
                         teamTranscribed={(recordings.get(q.id) ?? NO_RECORDINGS).some((r) => saved[r.uploadId]?.text.trim())}
+                        // A checklist left blank in a section the person answered: they saw it and marked nothing.
+                        nothingMarked={q.input === 'multi' && respondentAnswered}
                       />
                       {(recordings.get(q.id) ?? NO_RECORDINGS).map((r) => (
                         <RecordingPlayer key={r.id} item={r} />
@@ -165,20 +167,25 @@ function QuestionHead({ question, locale, htmlFor, staff }: { question: Question
   );
 }
 
-/** `teamTranscribed`: staff saved a transcript of the answer's recording, shown with the recording instead of "pending". */
+/**
+ * `teamTranscribed`: staff saved a transcript of the answer's recording, shown with the recording instead of "pending".
+ * `nothingMarked`: a blank checklist reads as nothing marked rather than no answer.
+ */
 export function AnswerView({
   question,
   answer,
   locale,
   teamTranscribed = false,
+  nothingMarked = false,
 }: {
   question: Question;
   answer: Answer | undefined;
   locale: Locale;
   teamTranscribed?: boolean;
+  nothingMarked?: boolean;
 }) {
   const s = useStrings(S);
-  if (!answer) return <p className="case-answer case-muted">{s.noAnswer}</p>;
+  if (!answer) return <p className="case-answer case-muted">{nothingMarked ? s.nothingMarked : s.noAnswer}</p>;
   switch (answer.kind) {
     case 'declined':
       return (

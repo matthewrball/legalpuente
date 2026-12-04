@@ -75,7 +75,7 @@ pnpm --filter @legalpuente/admin api    # admin API + built portal on :8789, loc
 pnpm --filter @legalpuente/admin dev    # portal with hot reload on :5174, proxies /api to :8789
 ```
 
-Example cases for the portal (fictional): `pnpm --filter @legalpuente/server seed -- --api <PWA origin> [--only <key>,<key>]` seals and submits them with the public keys in `apps/pwa/src/org-keys.json`, and writes the case codes and confirmation numbers to `.secrets/seeded-cases.json`.
+Example cases for the portal (fictional): `pnpm --filter @legalpuente/server seed -- --api <PWA origin> [--only <key>,<key>]` seals and submits them with the public keys in `apps/pwa/src/org-keys.json`, and writes the case codes and confirmation numbers to `.secrets/seeded-cases.json`. Some examples include dictated answers: the script speaks them with a macOS voice (`say`), so staff can listen to the recording and transcribe it. Other options: `--dry-run --gaps` lists unanswered questions; `--org-keys .secrets/dev-keys/org-keys.dev.json --record <file>` seeds local data; `--rewrite-sql <file>` updates cases already seeded in place (same codes, staff work and status) through SQL applied with `wrangler d1 execute --file`.
 
 ## Transcribing voice recordings
 

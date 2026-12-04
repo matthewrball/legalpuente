@@ -3,14 +3,25 @@
  * compare. Every person, alias and handle below is invented; only public places and institutions are real.
  *
  *   bun packages/server/scripts/seed-demo-cases.ts --dry-run       validate and seal everything, no network
+ *   ... --dry-run --gaps                                           also list each case's unanswered questions
  *   bun packages/server/scripts/seed-demo-cases.ts --api <base>    POST {base}/v1/submissions for each case
  *   ... --only <key>,<key>                                         only these cases (keys from the dry-run table)
+ *   ... --org-keys <file> --record <file>                          seal to other public keys (local data:
+ *                                                                  .secrets/dev-keys/org-keys.dev.json) and keep
+ *                                                                  numbers and codes in another record file
+ *   ... --api <base> --rewrite-sql <file>                          cases already seeded: upload their recordings
+ *                                                                  and write SQL that replaces each sealed testimony
+ *                                                                  in place (same case code, staff work, status);
+ *                                                                  run it with `wrangler d1 execute --file`
  *
  * Each case has a fixed clientSubmissionId, so re-running returns the same receipts instead of duplicating.
  * Confirmation numbers are made on the first live run and kept only in .secrets/seeded-cases.json (gitignored),
  * keyed by clientSubmissionId, together with the case codes; later runs reuse them. The server stores only a hash,
  * so a lost file means additions can no longer be sent to already-seeded cases. Cases seeded before confirmation
  * numbers existed have none; the API answers 409 for them and they are reported as such.
+ *
+ * Dictated answers (`recordings`) are spoken on this computer by a macOS voice (`say`, then `afconvert` to AAC),
+ * from the answer's own text, and sent the way the PWA sends them: sealed audio evidence tied to the question.
  *
  * Clusters built on purpose for the similar-case finder:
  *   chipote-2018     three detentions in Managua, July 2018: DOEP + armed civilians in a white Hilux without
@@ -22,10 +33,15 @@
  *   los-ficticios    two displacements from the same comarca (San Rafael del Norte, Jinotega) to Costa Rica after
  *                    threats from the same party secretary, alias "Don Ficticio", and the local police.
  */
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   AnswerSchema,
+  COMMON_CONSENT,
   CONFIRMATION_NUMBER,
   ConsentSignaturePayloadSchema,
   IDENTITY_SHEET,
@@ -39,10 +55,13 @@ import {
   VIOLATION_CATEGORIES,
   isVisible,
   respondentSections,
+  sealBytes,
   sealJson,
+  sha256Hex,
   type Answer,
   type Answers,
   type ContactChannel,
+  type EvidenceItem,
   type IdentityPayload,
   type Question,
   type Submission,
@@ -121,6 +140,12 @@ interface DemoCase {
   answers: Record<string, Spec>;
   /** Keys are identity ids without the "identity." prefix. Absent = the person left no identity sheet. */
   identity?: { answers: Record<string, Spec>; contact: IdentityPayload['contact'] };
+  /**
+   * Answers the person dictated (question ids as in `answers`). The audio speaks that answer's text. `on_device`:
+   * the phone transcribed it, so the text stays; `pending`: it could not, so the answer is empty until staff
+   * transcribe the recording. `voice` is a macOS `say` voice.
+   */
+  recordings?: { question: string; voice: string; transcription: 'on_device' | 'pending' }[];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -136,7 +161,26 @@ const CASES: DemoCase[] = [
     started: { daysAgo: 20, hour: 15, minutes: 95 },
     contactChannels: ['signal'],
     signer: 'Persona Ficticia Uno',
+    recordings: [
+      { question: 'D.1', voice: 'Reed (Spanish (Mexico))', transcription: 'on_device' },
+      { question: 'H.1', voice: 'Reed (Spanish (Mexico))', transcription: 'pending' },
+    ],
     answers: {
+      'B.2b': 'Hombre',
+      'B.2c': 'Él',
+      'B.6': 'Católico',
+      'G.5':
+        'No del todo. En El Chipote éramos cuatro en la celda, pero no nos dejaban hablar y nos sacaban de uno en uno. Nunca estuve solo más de un día seguido.',
+      'G.9':
+        'En El Chipote no nos dejaban tener nada. Rezábamos en voz baja entre los cuatro. En La Modelo un pastor pudo entrar una vez, en diciembre. Los custodios se burlaban cuando nos veían rezar.',
+      'G.11': 'Sí. A los estudiantes nos trataban peor que a los presos comunes: nos decían golpistas y nos daban menos comida.',
+      'H.3.detalles':
+        'Los golpes eran con los puños y las manos abiertas, casi siempre en la cara y las costillas. Dejaban la luz encendida toda la noche y no me dejaban dormir antes de los interrogatorios.',
+      'I.2': 'No perdí el conocimiento, pero después de la primera noche tuve dolores de cabeza fuertes y mareos durante varios días.',
+      'I.3': 'Creo que tuve una costilla fisurada, porque me dolía mucho al respirar. Sangré de la ceja. No perdí dientes.',
+      'L.2':
+        'Sí. En la primera audiencia le mostré al juez los moretones de la cara y no dijo nada. El médico de El Chipote me vio y escribió que estaba sano.',
+      'P.1': 'Quiero que se sepa lo que pasó en El Chipote para que no le pase a otros muchachos. Estoy dispuesto a declarar si hace falta.',
       'A.testimonio_previo': pick('yes', {
         yes: 'Di mi testimonio a una organización de derechos humanos en Costa Rica en 2019.',
       }),
@@ -313,6 +357,40 @@ const CASES: DemoCase[] = [
     signer: 'Persona Ficticia Dos',
     consentDenied: ['record_audio', 'reveal_name_confidentially'],
     answers: {
+      'B.2b': 'Hombre',
+      'B.2c': 'Él',
+      'B.3c': 'Español',
+      'B.6': 'Evangélico',
+      'F.5':
+        'Mi esposa fue a preguntar a la Fiscalía y a los juzgados, pero no teníamos dinero para un abogado. No se presentó ningún recurso.',
+      'G.5': 'No. Siempre estuve con otros detenidos en la celda.',
+      'G.9':
+        'Rezaba en silencio. Una vez un custodio me quitó un papelito con un salmo que me había mandado mi esposa y lo rompió delante de mí.',
+      'G.11': 'A los que nos acusaban de apoyar los tranques nos trataban peor que a los presos comunes. Nos decían golpistas.',
+      'H.episodios': [
+        {
+          when: 'Las noches de la primera semana en El Chipote',
+          place: 'Cuarto de interrogatorio, El Chipote',
+          objects: 'Puñetazos y patadas, sin objetos',
+          duration_frequency: 'Casi todas las noches, varias horas de pie',
+          people_roles: 'El Profe preguntaba; otros dos agentes golpeaban',
+          demands: 'Quién me pagaba por llevar cosas a los tranques y los nombres de los muchachos de las fotos',
+          senses: 'Me ponían una capucha y oía a otros detenidos gritar',
+          medical_present: 'no',
+          immediate_effects: 'Dolor en la espalda y las piernas hinchadas de estar de pie',
+        },
+      ],
+      'H.3.ambiente': ['constant_light_darkness'],
+      'H.3.detalles': 'Me tenían de pie toda la noche frente a la pared. Si me sentaba, me pegaban en la espalda.',
+      'I.1': 'No tengo cicatrices visibles.',
+      'I.2': 'No perdí el conocimiento, pero me dolía mucho la cabeza porque no me daban las pastillas de la presión.',
+      'I.3': 'No tuve fracturas. Quedé con dolor en la espalda baja.',
+      'K.4': 'No he salido del país. No tengo pasaporte y creo que no me dejarían salir.',
+      'L.1': 'Creo que el Profe mandaba en los interrogatorios y le reportaba a los jefes de Auxilio Judicial.',
+      'L.2': 'El defensor público vio que yo estaba golpeado y no dijo nada en la audiencia.',
+      'M.3': 'No tengo documentos guardados. Solo está el compañero taxista que vio la detención.',
+      'N.3': 'No, que yo sepa.',
+      'P.1': 'Quiero que me devuelvan el taxi o que me paguen lo que perdí. Era lo único que tenía para trabajar.',
       'A.testimonio_previo': 'no',
       'B.1a': 42,
       'B.1b': 34,
@@ -706,7 +784,55 @@ const CASES: DemoCase[] = [
     urgent: true,
     contactChannels: ['signal'],
     signer: 'Persona Ficticia Cinco',
+    recordings: [{ question: 'H.1', voice: 'Eddy (Spanish (Mexico))', transcription: 'pending' }],
     answers: {
+      'B.2b': 'Hombre',
+      'B.3c': 'Español',
+      'B.6': 'Católico',
+      'E.1': 'Me tomaron fotos y huellas y me quitaron la faja y los cordones de los zapatos. No hubo examen médico.',
+      'F.5': 'Mi abogada presentó un recurso de exhibición personal el segundo día. Nunca lo resolvieron.',
+      'G.4':
+        'Había un inodoro sin puerta dentro de la celda. El jabón y la ropa limpia los llevaba mi familia, cuando los dejaban pasar.',
+      'G.5': 'No. Estuve siempre con otros cuatro detenidos.',
+      'G.6': 'No me sacaron al aire libre en los 19 días.',
+      'G.9': 'Podía rezar en la celda, pero no me dejaron tener la Biblia que llevó mi pareja.',
+      'G.10': 'no',
+      'G.11': 'Sí. Me decían "el periodista" y se burlaban de que ahora no podía publicar nada.',
+      'H.episodios': [
+        {
+          when: 'Del 22 al 30 de septiembre de 2026, casi cada noche',
+          place: 'Oficina de la delegación de Jinotepe',
+          objects: 'Ninguno',
+          duration_frequency: 'Dos o tres horas cada vez',
+          people_roles: 'El jefe preguntaba; un agente de civil escribía',
+          demands: 'Nombres de quienes me pasaban información y de quién pagaba mi página',
+          senses: 'Una lámpara fuerte en la cara',
+          medical_present: 'no',
+          immediate_effects: 'Crisis de asma y no podía dormir',
+        },
+      ],
+      'H.3.detalles': 'No me golpearon. Me interrogaban de noche y no me dejaban dormir antes de las audiencias.',
+      'H.4': 'La segunda noche oí cómo golpeaban a un muchacho en la celda de al lado.',
+      'I.zonas': [
+        {
+          area: 'chest_abdomen',
+          immediate: 'Crisis de asma, me faltaba el aire',
+          duration: 'Varias horas',
+          current: 'Me ahogo más seguido desde entonces',
+        },
+      ],
+      'I.1': 'No tengo cicatrices.',
+      'I.2': 'No me golpearon. Tuve dolores de cabeza por no dormir.',
+      'I.3': 'No.',
+      'I.4':
+        'Adentro no me atendió nadie. Al salir me vio un médico del centro de salud de Jinotepe y me cambió el inhalador. Tengo la receta.',
+      'I.5': 'Me canso más rápido y no puedo caminar mucho sin el inhalador.',
+      'J.2': 'No he recibido apoyo. Me gustaría hablar con alguien.',
+      'K.4': 'No he salido del país. Tengo prohibido salir de Jinotepe.',
+      'L.2': 'La jueza leyó el acta de la policía y no preguntó cómo me habían tratado.',
+      'M.1': 'Mi pareja y mi suegra vieron la detención. Un compañero de celda podría hablar de las noches de interrogatorio.',
+      'O.2':
+        'Mi pareja tuvo que buscar otro trabajo y mi suegra se enfermó de los nervios. Los vecinos ya no se atreven a contarme sus problemas.',
       'A.testimonio_previo': 'no',
       'B.1a': 31,
       'B.1b': 31,
@@ -768,7 +894,7 @@ const CASES: DemoCase[] = [
       'H.3.privaciones': ['sleep', 'medical_care'],
       'H.3.psicologica': ['threats_to_family', 'insults'],
       'H.5': 'Citaron a mi pareja a la delegación y le dijeron que la iban a despedir de su trabajo.',
-      ...freq('so-osnoosn'),
+      ...freq('sososnoosn'),
       'J.1': 'Vivo con miedo de que vuelvan. No duermo bien.',
       'J.3': declined('prefer_not'),
       'K.1': 'house_arrest',
@@ -914,7 +1040,23 @@ const CASES: DemoCase[] = [
     urgent: true,
     contactChannels: [],
     signer: 'Persona Ficticia Siete',
+    recordings: [
+      { question: 'C.1', voice: 'Paulina', transcription: 'pending' },
+      { question: 'L.1', voice: 'Paulina', transcription: 'on_device' },
+    ],
     answers: {
+      'B.1c': 'Mujer',
+      'B.2c': 'Español',
+      'B.7': 'Vivo en Nicaragua, en Estelí.',
+      'C.2':
+        'Soy parte de un grupo de madres y hermanas de presos políticos. Yo organizaba las visitas y llevaba la lista de los presos de Estelí.',
+      'E.1': 'Dejé de publicar en 2024. Me llamaron para decirme que si seguía hablando con periodistas me iban a llevar.',
+      'E.3': 'El sacerdote de mi parroquia me pidió que no llegara a misa, porque la policía le preguntaba por mí.',
+      'E.4': 'No me impidieron votar, pero no fui a votar por miedo.',
+      'G.1': 'No me han quitado la nacionalidad, pero tengo miedo de que me pase como a otras defensoras.',
+      'I.1': 'Creo que las órdenes vienen del jefe de la policía de Estelí y de la secretaria política del barrio.',
+      'J.4': 'No. Quiero pedir medidas cautelares a la CIDH.',
+      'K.1': 'Perdí a mis clientas de costura porque les da miedo llegar a mi casa. Gano menos de la mitad que antes.',
       'A.relacion': 'directly_affected',
       'A.testimonio_previo': 'no',
       'B.1a': 44,
@@ -1574,9 +1716,10 @@ function buildAnswers(
   questions: readonly Question[],
   prefix: string,
   specs: Record<string, Spec>,
-): { answers: Answers; visible: number } {
+): { answers: Answers; visible: number; gaps: Question[] } {
   const remaining = new Map(Object.entries(specs).map(([key, spec]) => [`${prefix}.${key}`, spec]));
   const answers: Answers = {};
+  const gaps: Question[] = [];
   let visible = 0;
   for (const question of questions) {
     const spec = remaining.get(question.id);
@@ -1587,40 +1730,83 @@ function buildAnswers(
     }
     visible++;
     if (spec !== undefined) answers[question.id] = AnswerSchema.parse(toAnswer(`${where} ${question.id}`, question, spec));
+    else gaps.push(question);
   }
   if (remaining.size > 0) {
     throw new Error(`${where}: unknown or staff-only question ids: ${[...remaining.keys()].join(', ')}`);
   }
-  return { answers, visible };
+  return { answers, visible, gaps };
 }
 
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
-const SEEDED_FILE = `${repoRoot}.secrets/seeded-cases.json`;
-const orgKeys = OrgKeysSchema.parse(JSON.parse(readFileSync(`${repoRoot}apps/pwa/src/org-keys.json`, 'utf8')));
+const DEFAULT_RECORD = `${repoRoot}.secrets/seeded-cases.json`;
+const DEFAULT_ORG_KEYS = `${repoRoot}apps/pwa/src/org-keys.json`;
+
+/** Set by main from --org-keys and --record. */
+let orgKeys: ReturnType<typeof OrgKeysSchema.parse>;
+let SEEDED_FILE = DEFAULT_RECORD;
+
+/** Stores sealed audio and answers its uploadId. */
+type Upload = (ciphertext: Uint8Array<ArrayBuffer>) => Promise<string>;
+
+const AUDIO_CACHE = join(tmpdir(), 'legalpuente-seed-audio');
+
+function run(command: string, args: string[]): string {
+  const result = spawnSync(command, args, { encoding: 'utf8' });
+  if (result.status !== 0) throw new Error(`${command} failed: ${result.stderr || result.error?.message}`);
+  return result.stdout;
+}
+
+/**
+ * The text spoken by a macOS voice, as AAC in MP4 (what Safari's recorder makes), and its length. A short pause
+ * first, as when someone presses record and then starts talking, at a calm pace.
+ */
+function speak(voice: string, text: string): { bytes: Uint8Array<ArrayBuffer>; durationMs: number } {
+  mkdirSync(AUDIO_CACHE, { recursive: true });
+  const spoken = `[[slnc 600]] ${text}`;
+  const base = join(AUDIO_CACHE, createHash('sha256').update(`${voice}\n160\n${spoken}`).digest('hex').slice(0, 20));
+  if (!existsSync(`${base}.m4a`)) {
+    run('say', ['-v', voice, '-r', '160', '-o', `${base}.aiff`, spoken]);
+    run('afconvert', ['-f', 'm4af', '-d', 'aac', '-b', '48000', `${base}.aiff`, `${base}.m4a`]);
+  }
+  const seconds = Number(/estimated duration: ([\d.]+) sec/.exec(run('afinfo', [`${base}.m4a`]))?.[1]);
+  if (!(seconds > 0)) throw new Error(`could not read the length of ${base}.m4a`);
+  return { bytes: new Uint8Array(readFileSync(`${base}.m4a`)), durationMs: Math.round(seconds * 1000) };
+}
 
 interface Prepared {
   demo: DemoCase;
   instrumentId: string;
   coverage: number;
+  /** Visible respondent questions the case leaves unanswered. */
+  gaps: Question[];
   confirmationNumber: string;
   submission: Submission;
 }
 
-/** Confirmation numbers from an earlier live run, by clientSubmissionId. */
-function storedNumbers(): Map<string, string> {
-  const numbers = new Map<string, string>();
-  if (!existsSync(SEEDED_FILE)) return numbers;
+interface RecordEntry {
+  confirmationNumber: string | null;
+  caseCode: string | null;
+  receivedAt: string | null;
+}
+
+/** What an earlier live run recorded, by clientSubmissionId. */
+function storedRecord(): Map<string, RecordEntry> {
+  const record = new Map<string, RecordEntry>();
+  if (!existsSync(SEEDED_FILE)) return record;
   const file = JSON.parse(readFileSync(SEEDED_FILE, 'utf8')) as { cases?: unknown };
   if (!Array.isArray(file.cases)) throw new Error(`${SEEDED_FILE}: expected a "cases" array`);
   for (const entry of file.cases as Record<string, unknown>[]) {
-    const { clientSubmissionId, confirmationNumber } = entry;
+    const { clientSubmissionId, confirmationNumber, caseCode, receivedAt } = entry;
     if (typeof clientSubmissionId !== 'string') throw new Error(`${SEEDED_FILE}: malformed case entry ${JSON.stringify(entry)}`);
-    // Entries written before confirmation numbers carry a status phrase instead; those cases get a new number.
-    if (typeof confirmationNumber === 'string' && CONFIRMATION_NUMBER.test(confirmationNumber)) {
-      numbers.set(clientSubmissionId, confirmationNumber);
-    }
+    record.set(clientSubmissionId, {
+      // Entries written before confirmation numbers carry a status phrase instead; those cases get a new number.
+      confirmationNumber: typeof confirmationNumber === 'string' && CONFIRMATION_NUMBER.test(confirmationNumber) ? confirmationNumber : null,
+      caseCode: typeof caseCode === 'string' ? caseCode : null,
+      receivedAt: typeof receivedAt === 'string' ? receivedAt : null,
+    });
   }
-  return numbers;
+  return record;
 }
 
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -1631,7 +1817,7 @@ function newConfirmationNumber(): string {
   return chars.match(/.{4}/g)!.join('-');
 }
 
-async function prepare(demo: DemoCase, now: number, confirmationNumber: string): Promise<Prepared> {
+async function prepare(demo: DemoCase, now: number, confirmationNumber: string, upload: Upload): Promise<Prepared> {
   const where = demo.key;
   const category = VIOLATION_CATEGORIES.find((c) => c.id === demo.categoryId);
   if (!category) throw new Error(`${where}: unknown category ${demo.categoryId}`);
@@ -1644,7 +1830,7 @@ async function prepare(demo: DemoCase, now: number, confirmationNumber: string):
   const consent = Object.fromEntries(consentIds.map((id) => [id, !demo.consentDenied?.includes(id)]));
 
   const questions = respondentSections(instrument).flatMap((s) => s.questions);
-  const { answers, visible } = buildAnswers(where, questions, instrument.id, demo.answers);
+  const { answers, visible, gaps } = buildAnswers(where, questions, instrument.id, demo.answers);
   const coverage = Object.keys(answers).length / visible;
 
   const startDate = new Date(now);
@@ -1656,6 +1842,39 @@ async function prepare(demo: DemoCase, now: number, confirmationNumber: string):
   if (submittedMs > now) throw new Error(`${where}: submittedAt would be in the future`);
   const submittedAt = new Date(submittedMs).toISOString();
 
+  const recordings = demo.recordings ?? [];
+  if (recordings.length && !(consent[COMMON_CONSENT.recordAudio.id] && consent[COMMON_CONSENT.receiveEvidence.id])) {
+    throw new Error(`${where}: recordings need the ${COMMON_CONSENT.recordAudio.id} and ${COMMON_CONSENT.receiveEvidence.id} consent rows`);
+  }
+  const evidence: EvidenceItem[] = [];
+  for (const [i, recording] of recordings.entries()) {
+    const questionId = `${instrument.id}.${recording.question}`;
+    const answer = answers[questionId];
+    if (answer?.kind !== 'text' || !answer.text.trim()) throw new Error(`${where} ${questionId}: a recording speaks a text answer`);
+    const { bytes, durationMs } = speak(recording.voice, answer.text);
+    // As the PWA leaves it: the phone's transcript, or nothing yet when the phone could not transcribe.
+    answers[questionId] =
+      recording.transcription === 'pending'
+        ? { kind: 'text', text: '', dictated: true, transcriptPending: true }
+        : { ...answer, dictated: true };
+    const sha256 = await sha256Hex(bytes);
+    const { header, ciphertext } = await sealBytes(orgKeys.testimony, bytes);
+    const recordedMs = startDate.getTime() + ((i + 1) * (submittedMs - startDate.getTime())) / (recordings.length + 1);
+    evidence.push({
+      id: crypto.randomUUID(),
+      uploadId: await upload(ciphertext),
+      cipher: header,
+      kind: 'audio',
+      mimeType: 'audio/mp4',
+      size: bytes.byteLength,
+      sha256,
+      originalSha256: sha256,
+      metadataStripped: false,
+      fileModifiedAt: new Date(recordedMs - durationMs).toISOString(),
+      recording: { questionId, durationMs, transcription: recording.transcription },
+    });
+  }
+
   const testimony = TestimonyPayloadSchema.parse({
     instrumentId: instrument.id,
     instrumentVersion: instrument.version,
@@ -1666,7 +1885,7 @@ async function prepare(demo: DemoCase, now: number, confirmationNumber: string):
     answers,
     urgent: demo.urgent === true,
     contactChannels: demo.contactChannels,
-    evidence: [],
+    evidence,
   });
   const consentSignature = ConsentSignaturePayloadSchema.parse({
     method: 'typed_name',
@@ -1697,31 +1916,47 @@ async function prepare(demo: DemoCase, now: number, confirmationNumber: string):
     testimony: await sealJson(orgKeys.testimony, testimony),
     consentSignature: await sealJson(orgKeys.identity, consentSignature),
     identity: identity ? await sealJson(orgKeys.identity, identity) : null,
-    evidenceUploadIds: [],
+    evidenceUploadIds: evidence.map((e) => e.uploadId),
     confirmationNumber,
   });
-  return { demo, instrumentId: instrument.id, coverage, confirmationNumber, submission };
+  return { demo, instrumentId: instrument.id, coverage, gaps, confirmationNumber, submission };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // CLI.
 
-function parseArgs(argv: string[]): { dryRun: boolean; api: string | null; only: Set<string> | null } {
-  let dryRun = false;
-  let api: string | null = null;
-  let only: Set<string> | null = null;
+interface Args {
+  dryRun: boolean;
+  gaps: boolean;
+  api: string | null;
+  only: Set<string> | null;
+  orgKeys: string | null;
+  record: string | null;
+  rewriteSql: string | null;
+}
+
+function parseArgs(argv: string[]): Args {
+  const args: Args = { dryRun: false, gaps: false, api: null, only: null, orgKeys: null, record: null, rewriteSql: null };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
-    if (arg === '--dry-run') dryRun = true;
-    else if (arg === '--api') api = argv[++i] ?? null;
-    else if (arg.startsWith('--api=')) api = arg.slice('--api='.length);
-    else if (arg === '--only') only = new Set((argv[++i] ?? '').split(',').filter(Boolean));
+    if (arg === '--dry-run') args.dryRun = true;
+    else if (arg === '--gaps') args.gaps = true;
+    else if (arg === '--api') args.api = argv[++i] ?? null;
+    else if (arg.startsWith('--api=')) args.api = arg.slice('--api='.length);
+    else if (arg === '--only') args.only = new Set((argv[++i] ?? '').split(',').filter(Boolean));
+    else if (arg === '--org-keys') args.orgKeys = argv[++i] ?? null;
+    else if (arg === '--record') args.record = argv[++i] ?? null;
+    else if (arg === '--rewrite-sql') args.rewriteSql = argv[++i] ?? null;
     else throw new Error(`unknown argument: ${arg}`);
   }
-  if (!dryRun && !api) {
-    throw new Error('usage: bun packages/server/scripts/seed-demo-cases.ts (--api <base> | --dry-run) [--only <key>,<key>]');
+  if (!args.dryRun && !args.api) {
+    throw new Error(
+      'usage: bun packages/server/scripts/seed-demo-cases.ts (--api <base> [--rewrite-sql <file>] | --dry-run [--gaps]) [--only <key>,<key>] [--org-keys <file> --record <file>]',
+    );
   }
-  return { dryRun, api: api ? api.replace(/\/+$/, '') : null, only };
+  // Other keys mean other data: never mix its case codes and numbers into the production record.
+  if (args.orgKeys && !args.record) throw new Error('--org-keys needs --record <file> for its own case codes and numbers');
+  return { ...args, api: args.api ? args.api.replace(/\/+$/, '') : null };
 }
 
 function printTable(headers: string[], rows: string[][]): void {
@@ -1733,19 +1968,25 @@ function printTable(headers: string[], rows: string[][]): void {
 }
 
 async function main(): Promise<void> {
-  const { dryRun, api, only } = parseArgs(process.argv.slice(2));
+  const args = parseArgs(process.argv.slice(2));
+  const { dryRun, gaps: showGaps, api, only, rewriteSql } = args;
+  orgKeys = OrgKeysSchema.parse(JSON.parse(readFileSync(args.orgKeys ?? DEFAULT_ORG_KEYS, 'utf8')));
+  SEEDED_FILE = args.record ?? DEFAULT_RECORD;
 
   const ids = new Set(CASES.map((c) => c.clientSubmissionId));
   if (ids.size !== CASES.length) throw new Error('duplicate clientSubmissionId');
   const unknown = [...(only ?? [])].filter((key) => !CASES.some((c) => c.key === key));
   if (unknown.length) throw new Error(`unknown case key: ${unknown.join(', ')}`);
-  const stored = storedNumbers();
+  const record = storedRecord();
+  const stored = new Map([...record].flatMap(([id, e]) => (e.confirmationNumber ? [[id, e.confirmationNumber] as const] : [])));
 
   // Validate and seal every case before sending any, so a bad answer never leaves a half-seeded database.
+  // Recordings are uploaded only when a case is sent, so this pass gives them placeholder ids.
+  const dryUpload: Upload = async () => `dry-run-${crypto.randomUUID()}`;
   const now = Date.now();
   const prepared: Prepared[] = [];
   for (const demo of CASES.filter((c) => !only || only.has(c.key))) {
-    prepared.push(await prepare(demo, now, stored.get(demo.clientSubmissionId) ?? newConfirmationNumber()));
+    prepared.push(await prepare(demo, now, stored.get(demo.clientSubmissionId) ?? newConfirmationNumber(), dryUpload));
   }
   if (new Set(prepared.map((p) => p.confirmationNumber)).size !== prepared.length) throw new Error('duplicate confirmation number');
 
@@ -1763,8 +2004,50 @@ async function main(): Promise<void> {
         stored.has(p.demo.clientSubmissionId) ? 'stored' : 'new on first live run',
       ]),
     );
-    const outliers = prepared.filter((p) => p.coverage < 0.6 || p.coverage > 0.9);
-    if (outliers.length) console.warn(`\nOutside the 60–90% answered target: ${outliers.map((p) => p.demo.key).join(', ')}`);
+    const thin = prepared.filter((p) => p.coverage < 0.6);
+    if (thin.length) console.warn(`\nBelow 60% answered: ${thin.map((p) => p.demo.key).join(', ')}`);
+    if (showGaps) {
+      for (const p of prepared) {
+        console.log(`\n${p.demo.key}: ${p.gaps.length} unanswered`);
+        for (const q of p.gaps) {
+          const choices = 'choices' in q ? ` [${q.choices.map((c) => c.value).join(', ')}]` : '';
+          const columns = q.input === 'table' ? ` {${q.columns.map((c) => c.id).join(', ')}}` : '';
+          console.log(`  ${q.id.slice(p.instrumentId.length + 1)} (${q.input})${choices}${columns} ${q.prompt.es}`);
+        }
+      }
+    }
+    return;
+  }
+
+  const upload: Upload = async (ciphertext) => {
+    const res = await fetch(`${api}/v1/evidence`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream' },
+      body: ciphertext,
+    });
+    const body = await res.text();
+    if (res.status !== 201) throw new Error(`POST /v1/evidence answered ${res.status}: ${body}`);
+    return (JSON.parse(body) as { uploadId: string }).uploadId;
+  };
+
+  if (rewriteSql) {
+    const q = (s: string) => `'${s.replaceAll("'", "''")}'`;
+    const sql: string[] = [];
+    for (const p of prepared) {
+      const entry = record.get(p.demo.clientSubmissionId);
+      if (!entry?.caseCode || !entry.receivedAt) throw new Error(`${p.demo.key}: not in ${SEEDED_FILE}; seed it first`);
+      // Timed against the original receipt, so the new testimony matches the consent signature already stored.
+      const live = await prepare(p.demo, Date.parse(entry.receivedAt), p.confirmationNumber, upload);
+      const code = q(entry.caseCode);
+      sql.push(
+        `UPDATE cases SET testimony = ${q(JSON.stringify(live.submission.testimony))} WHERE case_code = ${code} AND client_submission_id = ${q(p.demo.clientSubmissionId)};`,
+      );
+      const uploads = live.submission.evidenceUploadIds;
+      if (uploads.length) sql.push(`UPDATE evidence SET case_code = ${code} WHERE case_code IS NULL AND upload_id IN (${uploads.map(q).join(', ')});`);
+      console.log(`${entry.caseCode}  ${p.demo.key}: ${uploads.length} recording(s) uploaded`);
+    }
+    writeFileSync(rewriteSql, `${sql.join('\n')}\n`, { mode: 0o600 });
+    console.log(`\nWrote ${rewriteSql}. Apply it with: wrangler d1 execute <database> --file ${rewriteSql}`);
     return;
   }
 
@@ -1787,7 +2070,9 @@ async function main(): Promise<void> {
   };
   save();
 
-  for (const [i, p] of prepared.entries()) {
+  for (const [i, checked] of prepared.entries()) {
+    // Recordings go up only now, right before the case that refers to them.
+    const p = checked.demo.recordings?.length ? await prepare(checked.demo, now, checked.confirmationNumber, upload) : checked;
     const res = await fetch(`${api}/v1/submissions`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
