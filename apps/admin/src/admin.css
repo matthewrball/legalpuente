@@ -14,12 +14,17 @@
   --rail-w: 320px;
 }
 
-/* Frame: the sidebar stays put; each pane scrolls on its own. */
+/*
+ * Frame: the sidebar stays put; each pane scrolls on its own. The frame is the containing block of absolutely
+ * positioned helpers (.sr-only labels deep in a long case), and clips them without becoming a scroll container:
+ * otherwise they stretch the document below the frame and the whole page scrolls into empty navy.
+ */
 .ws {
+  position: relative;
   height: 100dvh;
   display: grid;
   grid-template-columns: var(--side-w) minmax(0, 1fr);
-  overflow: hidden;
+  overflow: clip;
 }
 .ws-main {
   min-width: 0;
