@@ -1,8 +1,8 @@
 import type { PrivateKeyFile, StaffMe } from '@legalpuente/schema';
 import { Icon } from '@legalpuente/ui/Icon';
-import { useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { adminApi } from '../api';
-import { readKeyFile } from '../keys';
+import { isRecoveryKit, openRecoveryKit, readKeyFile } from '../keys';
 import { enrollPasskey, passkeySupport, sealGrant, unlockWithPasskey, type VerifiedMember } from '../passkey';
 import { format } from '../route';
 import { useAdmin, useStrings } from '../store';
@@ -22,8 +22,10 @@ const loadStatus = async (): Promise<{ me: StaffMe; support: Support }> => {
 /**
  * Shown after the Access sign-in while no testimony key is open: set up a passkey, wait for access, or unlock. One
  * coupon on the desk: the everyday action on the sheet, the rarer paths on the stub below the perforation.
+ * `recovery` (only at #/recovery) adds restoring the keys from the organization's recovery kit; staff never need
+ * a key file otherwise.
  */
-export function UnlockScreen() {
+export function UnlockScreen({ recovery = false }: { recovery?: boolean }) {
   const s = useStrings(S);
   const [status, reload] = useLoad(loadStatus);
   return (
@@ -46,7 +48,7 @@ export function UnlockScreen() {
               }
             />
           ) : status.value ? (
-            <Ready me={status.value.me} support={status.value.support} reload={reload} />
+            <Ready me={status.value.me} support={status.value.support} reload={reload} recovery={recovery} />
           ) : (
             <Sheet
               body={
@@ -100,7 +102,7 @@ function Sheet({ stamp, body, stub }: { stamp?: ReactNode; body: ReactNode; stub
 
 type Busy = 'unlock' | 'enroll' | 'setup' | 'verify' | null;
 
-function Ready({ me, support, reload }: { me: StaffMe; support: Support; reload: () => Promise<void> }) {
+function Ready({ me, support, reload, recovery }: { me: StaffMe; support: Support; reload: () => Promise<void>; recovery: boolean }) {
   const { unlock } = useAdmin();
   const s = useStrings(S);
   const [busy, setBusy] = useState<Busy>(null);
@@ -156,13 +158,19 @@ function Ready({ me, support, reload }: { me: StaffMe; support: Support; reload:
       if (enrollment) await verifiedSelf(me.email, enrollment);
     });
 
-  /** First setup: seals each key file to this member's own verified key, then opens the cases with it. */
-  const setup = (files: File[]) =>
+  /** Recovery: seals each key (from the kit or key files) to this member's own verified key, then opens the cases. */
+  const setup = (files: File[], passphrase: string) =>
     attempt('setup', async () => {
       if (!enrollment || !files.length) return;
       // Already verified (the picker only shows then); never the server's copy of the enrollment.
       const recipient = await verifiedSelf(me.email, enrollment);
-      const keys = pickKeys(await Promise.all(files.map(readKeyFile)));
+      const opened = await Promise.all(
+        files.map(async (file) => {
+          const text = await file.text();
+          return isRecoveryKit(text) ? openRecoveryKit(text, passphrase) : [await readKeyFile(file)];
+        }),
+      );
+      const keys = pickKeys(opened.flat());
       const grantSelf = async (key: PrivateKeyFile) => adminApi.grant(me.email, key.role, await sealGrant(recipient, key));
       if (!keys.some((k) => k.role === 'testimony')) {
         // Only the identity key: save it, and keep waiting for the testimony key.
@@ -225,16 +233,16 @@ function Ready({ me, support, reload }: { me: StaffMe; support: Support; reload:
     );
   }
 
-  const fileSetup = (
+  const fileSetup = recovery ? (
     <SetupFromFile
-      summary={view === 'unlock' ? s.setupSummaryUnlock : s.setupSummaryWaiting}
-      open={view === 'waiting' && identitySaved}
+      summary={s.recoverySummary}
+      open
       verified={self.state === 'verified'}
       busy={busy}
       onVerify={verify}
       onFiles={setup}
     />
-  );
+  ) : null;
   const redoControl = (
     <Redo
       open={redo}
@@ -411,14 +419,16 @@ function SetupFromFile({
   verified: boolean;
   busy: Busy;
   onVerify: () => void;
-  onFiles: (files: File[]) => void;
+  onFiles: (files: File[], passphrase: string) => void;
 }) {
   const s = useStrings(S);
   const input = useRef<HTMLInputElement>(null);
+  const [passphrase, setPassphrase] = useState('');
+  const passphraseId = useId();
   const onChange = (event: ChangeEvent<HTMLInputElement>) => {
     const files = [...(event.target.files ?? [])];
     event.target.value = '';
-    onFiles(files);
+    onFiles(files, passphrase);
   };
   return (
     <details className="unlock-setup" open={open || undefined}>
@@ -431,11 +441,23 @@ function SetupFromFile({
         <p className="help">{s.setupBody}</p>
         {verified ? (
           <>
+            <label className="label" htmlFor={passphraseId}>
+              {s.passphrase}
+            </label>
+            <input
+              id={passphraseId}
+              type="password"
+              className="field unlock-passphrase"
+              autoComplete="off"
+              spellCheck={false}
+              value={passphrase}
+              onChange={(e) => setPassphrase(e.target.value)}
+            />
             <input
               ref={input}
               type="file"
               multiple
-              accept=".json,application/json"
+              accept=".json,.lpkit,application/json"
               className="sr-only"
               tabIndex={-1}
               aria-hidden="true"

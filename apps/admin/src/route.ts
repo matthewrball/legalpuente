@@ -5,12 +5,15 @@ export type Route =
   | { view: 'queue'; code: string | null }
   | { view: 'draft'; code: string }
   | { view: 'library' }
-  | { view: 'team' };
+  | { view: 'team' }
+  /** Emergency only, by direct link: restore the keys from the organization's recovery kit. */
+  | { view: 'recovery' };
 
 function parse(hash: string): Route {
   const [, kind, code, sub] = hash.replace(/^#/, '').split('/');
   if (kind === 'library') return { view: 'library' };
   if (kind === 'team') return { view: 'team' };
+  if (kind === 'recovery') return { view: 'recovery' };
   if (kind === 'case' && code) return sub === 'draft' ? { view: 'draft', code } : { view: 'queue', code };
   return { view: 'queue', code: null };
 }
@@ -18,6 +21,7 @@ function parse(hash: string): Route {
 export function format(route: Route): string {
   if (route.view === 'library') return '#/library';
   if (route.view === 'team') return '#/team';
+  if (route.view === 'recovery') return '#/recovery';
   if (route.view === 'draft') return `#/case/${route.code}/draft`;
   return route.code ? `#/case/${route.code}` : '#/';
 }

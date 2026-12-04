@@ -30,7 +30,7 @@ Decrypt in TypeScript with `openJson` / `openBytes`. In Python, use `cryptograph
 
 ## Keys
 
-`pnpm keys:generate` creates two key pairs and writes both public keys to `apps/pwa/src/org-keys.json`, which is committed and pinned at build time so a compromised server cannot swap them. Private keys go to `.secrets/<kid>.private.jwk.json`, which is gitignored.
+`pnpm keys:generate` creates two key pairs and writes both public keys to `apps/pwa/src/org-keys.json`, which is committed and pinned at build time so a compromised server cannot swap them. Day to day the private keys live only inside key holders' passkeys (sealed grants); the one other copy is an encrypted recovery kit in the organization's password manager (see [admin.md](admin.md)). If every key holder lost their passkey and the kit were lost too, testimony already sent could never be opened.
 
 | Key | Opens | Who holds it |
 |---|---|---|

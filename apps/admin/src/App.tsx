@@ -28,17 +28,18 @@ function Views() {
 
   // Public documents only: needs the team session, not a key or a case.
   if (route.view === 'library') return <LibraryView />;
-  if (!keys.testimony) return <UnlockScreen />;
+  if (!keys.testimony) return <UnlockScreen recovery={route.view === 'recovery'} />;
   if (route.view === 'team') return <TeamView />;
 
-  const selected = route.code ? cases.find((c) => c.code === route.code) : undefined;
+  const code = route.view === 'queue' || route.view === 'draft' ? route.code : null;
+  const selected = code ? cases.find((c) => c.code === code) : undefined;
   if (route.view === 'draft' && selected) {
     return <DraftView item={selected} onBack={() => navigate({ view: 'queue', code: selected.code })} />;
   }
 
   return (
     <div className="split">
-      <Queue selected={route.code} onSelect={(code) => navigate({ view: 'queue', code })} />
+      <Queue selected={code} onSelect={(next) => navigate({ view: 'queue', code: next })} />
       <main className="detail">
         {selected ? (
           <CaseView
@@ -48,7 +49,7 @@ function Views() {
             onOpenDraft={() => navigate({ view: 'draft', code: selected.code })}
           />
         ) : (
-          <NoCase missing={Boolean(route.code)} />
+          <NoCase missing={Boolean(code)} />
         )}
       </main>
     </div>

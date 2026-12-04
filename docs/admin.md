@@ -30,7 +30,7 @@ flowchart LR
 
 ## Keys
 
-- **Signing in and unlocking:** staff sign in with an allowed email (Cloudflare Access; Google is one click), then unlock with their **passkey** (Touch ID, Face ID or a security key). There are no key files in daily use.
+- **Signing in and unlocking:** staff sign in with an allowed email (Cloudflare Access: Google, or a one-time code sent to their email), then unlock with their **passkey** (Touch ID, Face ID or a security key). Staff never handle key files.
 - **How the passkey unlocks without the server holding the keys:** each staff member sets up a passkey once.
   - The browser creates a member key pair. The private half is encrypted with a key derived from the passkey's PRF output, which only that passkey can produce.
   - A colleague who already holds a key seals it to the new member's public key (*Equipo → Dar acceso*).
@@ -40,13 +40,13 @@ flowchart LR
 - **Two roles:** *Casos* (the testimony key) opens cases and evidence. *Identidades* (the identity key) opens names, signatures and contact details, and is granted separately to as few people as possible. Each identity reveal is written to the audit log with the staff member's email. So are passkey setups, grants and revocations.
 - **Who can manage access:** the server cannot see what a grant contains, so it trusts who wrote it.
   - **Key admins** are the starting point: the emails in the `KEY_ADMINS` secret of the `legalpuente-admin` Pages project (comma-separated; locally in `apps/admin/.dev.vars`). Change it with `wrangler pages secret put KEY_ADMINS --project-name legalpuente-admin`.
-  - A member can give, save or take away a role only if they are a key admin or someone with that role gave it to them. Saving a key file to your own passkey follows the same rule, so a signed-in member without the role cannot give themselves authority.
+  - A member can give, save or take away a role only if they are a key admin or someone with that role gave it to them. Restoring keys from the recovery kit to your own passkey follows the same rule, so a signed-in member without the role cannot give themselves authority.
   - Removing a member needs every role that member has. Only a key admin can revoke or remove another key admin.
   - Setting up a new passkey removes that member's roles until someone gives them again; key admins keep their authority.
-- **First setup:** a key admin imports the key files once and saves them to their passkey (one passkey prompt confirms the key is theirs). After that the files can go back to offline storage.
+- **First setup (done Dec 4, 2026):** the production keys were sealed directly to the first key admin's passkey after they confirmed their verification code out of band. Everyone else gets access from a holder in *Equipo*.
 - **Revoking:** removing someone's access stops their future unlocks. They may already have copied the key, so a real cut-off means rotating the keys.
 - **Browsers:** current Chrome or Safari, with a passkey stored in iCloud Keychain or Google Password Manager. Some password managers and security keys cannot derive keys (no PRF support); the portal says so.
-- Production keys were generated on Dec 4, 2026 (`lp-testimony-20261204-3f687de4`, `lp-identity-20261204-c17aef64`). After a key admin imports them once into their passkey, keep the private key files offline (password manager or encrypted drive), not on a laptop. The earlier development keys are retired to `.secrets/dev-keys/` and only open local test data.
+- **Recovery kit:** the only copy of the production keys (`lp-testimony-20261204-3f687de4`, `lp-identity-20261204-c17aef64`) outside passkeys is one encrypted kit (`scripts/make-recovery-kit.mjs`: AES-256-GCM under a PBKDF2 passphrase), kept in the organization's password manager with its passphrase. It is used only when no key holder can unlock: open `#/recovery` on the portal, type the passphrase, choose the kit. Keep at least two key holders with synced passkeys so this stays an emergency. The earlier development keys are retired to `.secrets/dev-keys/` and only open local test data.
 
 ## Cloudflare account and access
 
