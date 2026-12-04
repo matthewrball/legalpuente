@@ -70,7 +70,7 @@ export default defineConfig(({ mode }) => {
       securityHeaders(env.VITE_API_URL),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+        includeAssets: ['favicon.svg', 'favicon.ico', 'apple-touch-icon.png'],
         manifest: {
           name: 'LegalPuente',
           short_name: 'LegalPuente',
