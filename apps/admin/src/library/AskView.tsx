@@ -1,6 +1,6 @@
-import type { BrainHealth, BrainPassage } from '@legalpuente/schema';
+import type { BrainHealth } from '@legalpuente/schema';
 import { Icon } from '@legalpuente/ui/Icon';
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { LocalModelError, toParagraphs } from '../draft/localModel';
 import { LocalModelErrorNote, LocalModelFields, useLocalModelSettings, type LocalModelSettings } from '../draft/LocalModelSettings';
 import { useCopy } from '../draft/useCopy';
@@ -10,127 +10,162 @@ import './ask.css';
 import { ask, clearAskThread, isBusy, selectTurn, stopAsking, useAskThread, type AskTurn } from './askThread';
 import { BrainError } from './brainClient';
 import { useBrain } from './brainContext';
+import { CASE_CODE, type AskSource, type CasePassage } from './caseSources';
 import './library.css';
-import { BrainProblem, BrainStatus, filterChips, Filters, NO_FILTERS, Popover, toFilters, type FilterValues } from './parts';
+import { BrainProblem, BrainStatus, FilterFields, filterChips, NO_FILTERS, Popover, toFilters, type FilterValues } from './parts';
 import { PassageMeta, PassageText, revealPassage, SourceActions } from './Passage';
 import { citedParts, formatCitation, queryTerms } from './passages';
 import { LIBRARY_STRINGS } from './strings';
 
 const S = {
   es: {
-    title: 'Preguntar a la biblioteca',
-    lede: 'Respuestas escritas solo con los pasajes de la biblioteca pública, con una cita numerada en cada afirmación. El modelo corre en esta computadora: ninguna pregunta sale de ella.',
+    title: 'Preguntar',
+    lede: 'Respuestas a partir de los casos abiertos y de la biblioteca pública, con una cita numerada en cada afirmación. El modelo corre en esta computadora: ni las preguntas ni los casos salen de ella.',
     question: 'Pregunta',
-    placeholder: 'Pregunte sobre informes, resoluciones o medidas cautelares…',
+    placeholder: 'Pregunte sobre los casos, informes, resoluciones o medidas cautelares…',
     placeholderFollowUp: 'Haga otra pregunta o pida más detalle…',
     send: 'Preguntar',
     stop: 'Detener',
     keys: 'Intro para preguntar · Mayús + Intro, línea nueva',
-    scopeAll: 'Toda la biblioteca',
-    scope: (labels: string[]) => labels.join(' · '),
+    scopeLabel: 'Dónde buscar',
+    scopeCases: (n: number) => (n === 1 ? 'Casos abiertos (1)' : `Casos abiertos (${n})`),
+    scopeLibrary: 'Biblioteca pública',
+    scopeBoth: 'Casos y biblioteca',
+    scopeCasesOnly: 'Solo casos',
+    scopeLibraryOnly: 'Solo biblioteca',
+    scopeNone: 'Elija dónde buscar',
+    libraryFilters: 'Filtros de la biblioteca',
+    done: 'Listo',
     startWith: 'Puede empezar por',
     suggestions: [
+      'Resuma los casos urgentes: qué pasó y qué piden las personas.',
+      '¿Qué casos abiertos describen detenciones sin orden judicial, y dónde ocurrieron?',
+      '¿Qué estándares de la CIDH sobre detención arbitraria aplican a los casos de detención abiertos?',
       '¿Qué medidas cautelares otorgó la CIDH a personas presas por razones políticas?',
-      '¿Qué dicen los informes de Naciones Unidas sobre la privación de la nacionalidad?',
-      '¿Qué documentaron los informes sobre la tortura de personas detenidas en 2018?',
-      '¿Qué restricciones a la libertad religiosa registraron los informes desde 2022?',
     ],
     orSearch: '¿Prefiere leer pasajes? Busque en la biblioteca',
     newChat: 'Nueva conversación',
     searchLibrary: 'Buscar en la biblioteca',
     you: 'Su pregunta',
-    finding: 'Buscando pasajes en la biblioteca…',
-    reading: (n: number, secs: number) => `Leyendo ${n} pasajes y redactando · ${secs} s`,
+    finding: 'Buscando en los casos y en la biblioteca…',
+    reading: (n: number, secs: number) => (n ? `Leyendo ${n} fuentes y redactando · ${secs} s` : `Leyendo el resumen de los casos y redactando · ${secs} s`),
     stopped: 'Respuesta detenida. El texto parcial se conserva.',
-    empty: 'La biblioteca no encontró pasajes para esta pregunta, así que no se consultó al modelo. Pruebe con otras palabras o amplíe el alcance.',
-    done: 'Respuesta lista.',
+    empty: 'No se encontraron fuentes para esta pregunta, así que no se consultó al modelo. Pruebe con otras palabras o amplíe dónde buscar.',
+    libraryDown: 'La biblioteca no respondió: esta respuesta usa solo los casos abiertos.',
+    answerReady: 'Respuesta lista.',
     sources: 'Fuentes',
     showSources: (n: number) => (n === 1 ? '1 fuente' : `${n} fuentes`),
     sourcesFor: (q: string) => `Para «${q}»`,
     noSourcesYet: 'Las fuentes de cada respuesta aparecen aquí, numeradas como en el texto.',
+    noSources: 'Esta respuesta solo usó el resumen de los casos abiertos.',
     notCited: 'No citada en la respuesta',
+    caseTitle: (code: string) => `Caso ${code}`,
+    caseLabel: 'Testimonio de un caso abierto',
+    openCase: 'Abrir el caso',
+    openCaseLabel: (code: string) => `Abrir el caso ${code}`,
     showInLibrary: 'Ver en la biblioteca',
     closeSources: 'Cerrar las fuentes',
     copy: 'Copiar con fuentes',
     copied: 'Copiada',
-    notice: 'Generada por un modelo local a partir de los pasajes numerados. Verifique cada cita en la fuente antes de usarla.',
-    fine: 'Responde solo con pasajes de la biblioteca. Verifique cada cita antes de usarla.',
+    notice: 'Generada por un modelo local a partir de las fuentes numeradas. Los casos son testimonios, no hechos comprobados. Verifique cada cita antes de usarla.',
+    fine: 'Responde solo con los casos abiertos y la biblioteca. Verifique cada cita antes de usarla.',
     citation: (n: number, title: string) => `Fuente ${n}: ${title}`,
-    missingRef: (n: number) => `No hay fuente ${n}: el modelo citó un pasaje que no recibió.`,
+    missingRef: (n: number) => `No hay fuente ${n}: el modelo citó algo que no recibió.`,
     model: 'Modelo local',
-    modelNamed: (m: string) => m,
     noModel: 'Elegir modelo',
-    needsLibrary: 'Conecte la biblioteca para preguntar.',
+    needsSource: 'Conecte la biblioteca o incluya los casos para preguntar.',
   },
   en: {
-    title: 'Ask the library',
-    lede: 'Answers written only from the public library’s passages, with a numbered citation on every statement. The model runs on this computer: no question leaves it.',
+    title: 'Ask',
+    lede: 'Answers from the open cases and the public library, with a numbered citation on every statement. The model runs on this computer: neither the questions nor the cases leave it.',
     question: 'Question',
-    placeholder: 'Ask about reports, resolutions or precautionary measures…',
+    placeholder: 'Ask about the cases, reports, resolutions or precautionary measures…',
     placeholderFollowUp: 'Ask another question or for more detail…',
     send: 'Ask',
     stop: 'Stop',
     keys: 'Enter to ask · Shift + Enter, new line',
-    scopeAll: 'Whole library',
-    scope: (labels: string[]) => labels.join(' · '),
+    scopeLabel: 'Where to look',
+    scopeCases: (n: number) => (n === 1 ? 'Open cases (1)' : `Open cases (${n})`),
+    scopeLibrary: 'Public library',
+    scopeBoth: 'Cases and library',
+    scopeCasesOnly: 'Cases only',
+    scopeLibraryOnly: 'Library only',
+    scopeNone: 'Choose where to look',
+    libraryFilters: 'Library filters',
+    done: 'Done',
     startWith: 'You could start with',
     suggestions: [
+      'Summarize the urgent cases: what happened and what the people are asking for.',
+      'Which open cases describe arrests without a warrant, and where did they happen?',
+      'Which IACHR standards on arbitrary detention apply to the open detention cases?',
       'What precautionary measures did the IACHR grant to people imprisoned for political reasons?',
-      'What do United Nations reports say about deprivation of nationality?',
-      'What did the reports document about the torture of people detained in 2018?',
-      'What restrictions on religious freedom have the reports recorded since 2022?',
     ],
     orSearch: 'Rather read passages? Search the library',
     newChat: 'New conversation',
     searchLibrary: 'Search the library',
     you: 'Your question',
-    finding: 'Finding passages in the library…',
-    reading: (n: number, secs: number) => `Reading ${n} passages and writing · ${secs} s`,
+    finding: 'Searching the cases and the library…',
+    reading: (n: number, secs: number) => (n ? `Reading ${n} sources and writing · ${secs} s` : `Reading the case overview and writing · ${secs} s`),
     stopped: 'Answer stopped. The partial text is kept.',
-    empty: 'The library found no passages for this question, so the model was not asked. Try other words or widen the scope.',
-    done: 'Answer ready.',
+    empty: 'No sources were found for this question, so the model was not asked. Try other words or look in more places.',
+    libraryDown: 'The library did not answer: this answer uses the open cases only.',
+    answerReady: 'Answer ready.',
     sources: 'Sources',
     showSources: (n: number) => (n === 1 ? '1 source' : `${n} sources`),
     sourcesFor: (q: string) => `For “${q}”`,
     noSourcesYet: 'Each answer’s sources appear here, numbered as in the text.',
+    noSources: 'This answer used only the overview of the open cases.',
     notCited: 'Not cited in the answer',
+    caseTitle: (code: string) => `Case ${code}`,
+    caseLabel: 'Testimony from an open case',
+    openCase: 'Open the case',
+    openCaseLabel: (code: string) => `Open case ${code}`,
     showInLibrary: 'Show in library',
     closeSources: 'Close sources',
     copy: 'Copy with sources',
     copied: 'Copied',
-    notice: 'Generated by a local model from the numbered passages. Check every citation against the source before using it.',
-    fine: 'Answers only from library passages. Check every citation before using it.',
+    notice: 'Generated by a local model from the numbered sources. Cases are testimonies, not established facts. Check every citation before using it.',
+    fine: 'Answers only from the open cases and the library. Check every citation before using it.',
     citation: (n: number, title: string) => `Source ${n}: ${title}`,
-    missingRef: (n: number) => `There is no source ${n}: the model cited a passage it did not receive.`,
+    missingRef: (n: number) => `There is no source ${n}: the model cited something it did not receive.`,
     model: 'Local model',
-    modelNamed: (m: string) => m,
     noModel: 'Choose a model',
-    needsLibrary: 'Connect the library to ask.',
+    needsSource: 'Connect the library or include the cases to ask.',
   },
 };
 
 type Strings = (typeof S)['es'];
 type LibStrings = (typeof LIBRARY_STRINGS)['es'];
 
+interface Scope {
+  cases: boolean;
+  library: boolean;
+  filters: FilterValues;
+}
+
 const sourceId = (turn: number, n: number) => `ask-src-${turn}-${n}`;
 
 /** Numbers an answer cites, valid or not. */
 const citedNumbers = (text: string) => new Set(citedParts(text, '').flatMap((p) => (p.kind === 'ref' ? [p.n] : [])));
 
+const sourceTitle = (s: Strings, source: AskSource) =>
+  source.kind === 'case' ? `${s.caseTitle(source.passage.code)} · ${source.passage.ref}` : source.passage.title;
+
 /**
- * Ask the library: the conversation is the page. A centred question box with suggestions to start; then the
+ * Ask: the conversation is the page, over two sources at once, the open cases (decrypted in this tab, so the
+ * view needs the passkey) and the public library. A centred question box with suggestions to start; then the
  * thread with the question box pinned below it and, beside it, the sources of the selected answer, numbered as
- * cited. Search lives in the Library view, one link away in both directions.
+ * cited: a case passage opens its case, a library passage its document or the same search in the Library.
  */
 export function AskView({ intent }: { intent: Extract<Route, { view: 'ask' }> }) {
   const s = useStrings(S);
   const ls = useStrings(LIBRARY_STRINGS);
-  const { locale } = useAdmin();
+  const { locale, cases } = useAdmin();
   const brain = useBrain();
   const settings = useLocalModelSettings();
   const { turns, selected } = useAskThread();
   const [draft, setDraft] = useState('');
-  const [scope, setScope] = useState<FilterValues>(NO_FILTERS);
+  const [scope, setScope] = useState<Scope>({ cases: true, library: true, filters: NO_FILTERS });
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [announce, setAnnounce] = useState('');
   const composerRef = useRef<HTMLTextAreaElement>(null);
@@ -138,8 +173,9 @@ export function AskView({ intent }: { intent: Extract<Route, { view: 'ask' }> })
   const scrollRef = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
 
-  const ready = brain.status.state === 'ready';
+  const libraryReady = brain.status.state === 'ready';
   const health = brain.status.state === 'ready' ? brain.status.health : null;
+  const ready = (scope.cases && cases.length > 0) || (scope.library && libraryReady);
   const last = turns.at(-1);
   const busy = isBusy(last);
   const shown = turns.find((t) => t.id === selected) ?? last;
@@ -152,7 +188,8 @@ export function AskView({ intent }: { intent: Extract<Route, { view: 'ask' }> })
     setDraft('');
     void ask({
       question: q,
-      filters: toFilters(scope),
+      scope: { cases: scope.cases, library: scope.library, filters: toFilters(scope.filters) },
+      cases,
       brainEndpoint: brain.endpoint,
       model: { endpoint: settings.endpoint, model: settings.model, apiKey: settings.apiKey },
       locale,
@@ -163,7 +200,7 @@ export function AskView({ intent }: { intent: Extract<Route, { view: 'ask' }> })
     headingRef.current?.focus();
   }, []);
 
-  // Arrivals from the Library: ?ask= sends once the library is connected; ?draft= fills the box. Each arrival
+  // Arrivals from the Library: ?ask= sends once there is somewhere to look; ?draft= fills the box. Each arrival
   // (a new `intent` object per navigation) acts once, even if the library reconnects later.
   const handled = useRef<object | null>(null);
   useEffect(() => {
@@ -183,11 +220,12 @@ export function AskView({ intent }: { intent: Extract<Route, { view: 'ask' }> })
       submit(intent.ask);
       settleRoute({ view: 'ask' });
     }
+    // `intent` is a new object on every navigation, so each arrival runs once; `submit` reads current settings.
   }, [intent, ready]);
 
   // Status for screen readers: once per answer, not every streamed token.
   useEffect(() => {
-    if (last?.phase === 'done') setAnnounce(s.done);
+    if (last?.phase === 'done') setAnnounce(s.answerReady);
     else if (last?.phase === 'searching') setAnnounce(s.finding);
   }, [last?.phase, last?.id, s]);
 
@@ -217,7 +255,6 @@ export function AskView({ intent }: { intent: Extract<Route, { view: 'ask' }> })
   const composer = (
     <Composer
       s={s}
-      ls={ls}
       inputRef={composerRef}
       value={draft}
       onChange={setDraft}
@@ -225,9 +262,7 @@ export function AskView({ intent }: { intent: Extract<Route, { view: 'ask' }> })
       busy={busy}
       ready={ready}
       followUp={turns.length > 0}
-      scope={scope}
-      onScope={setScope}
-      health={health}
+      scopeControl={<ScopeControl s={s} ls={ls} scope={scope} onChange={setScope} caseCount={cases.length} health={health} />}
     />
   );
   const fine = (
@@ -237,7 +272,9 @@ export function AskView({ intent }: { intent: Extract<Route, { view: 'ask' }> })
     </div>
   );
   const problem =
-    brain.status.state === 'error' ? <BrainProblem s={ls} error={brain.status.error} onRetry={() => brain.connect()} compact /> : null;
+    scope.library && brain.status.state === 'error' ? (
+      <BrainProblem s={ls} error={brain.status.error} onRetry={() => brain.connect()} compact />
+    ) : null;
 
   if (!turns.length) {
     return (
@@ -344,9 +381,79 @@ function useElapsedTick(active: boolean) {
   }, [active]);
 }
 
-function Composer({
+/** Where a question looks: the open cases, the library (with its filters), or both. */
+function ScopeControl({
   s,
   ls,
+  scope,
+  onChange,
+  caseCount,
+  health,
+}: {
+  s: Strings;
+  ls: LibStrings;
+  scope: Scope;
+  onChange(scope: Scope): void;
+  caseCount: number;
+  health: BrainHealth | null;
+}) {
+  const chips = filterChips(ls, scope.filters);
+  const where = scope.cases && scope.library ? s.scopeBoth : scope.cases ? s.scopeCasesOnly : scope.library ? s.scopeLibraryOnly : s.scopeNone;
+  const label = scope.library && chips.length ? `${where} · ${chips.map((c) => c.label).join(' · ')}` : where;
+  return (
+    <div className="lib-filters">
+      <Popover
+        label={s.scopeLabel}
+        className="ask-scope"
+        trigger={
+          <>
+            <Icon name="layers" small />
+            <span className="ask-scope-label">{label}</span>
+            <Icon name="chevron" small />
+          </>
+        }
+      >
+        {(close) => (
+          <div className="ask-scope-pop">
+            <fieldset className="ask-scope-sources">
+              <legend className="lib-pop-label">{s.scopeLabel}</legend>
+              <label className="ask-check">
+                <input type="checkbox" checked={scope.cases} onChange={(e) => onChange({ ...scope, cases: e.target.checked })} />
+                {s.scopeCases(caseCount)}
+              </label>
+              <label className="ask-check">
+                <input type="checkbox" checked={scope.library} onChange={(e) => onChange({ ...scope, library: e.target.checked })} />
+                {s.scopeLibrary}
+              </label>
+            </fieldset>
+            {scope.library && health ? (
+              <>
+                <p className="lib-pop-label ask-scope-filters">{s.libraryFilters}</p>
+                <FilterFields s={ls} health={health} values={scope.filters} onChange={(filters) => onChange({ ...scope, filters })} />
+              </>
+            ) : null}
+            <div className="lib-filters-foot">
+              <button
+                type="button"
+                className="lib-link"
+                disabled={!chips.length}
+                onClick={() => onChange({ ...scope, filters: NO_FILTERS })}
+              >
+                {ls.clear}
+              </button>
+              <button type="button" className="btn btn-quiet lib-filters-done" onClick={close}>
+                {s.done}
+              </button>
+            </div>
+          </div>
+        )}
+      </Popover>
+    </div>
+  );
+}
+
+function Composer({
+  s,
   inputRef,
   value,
   onChange,
@@ -354,12 +461,9 @@ function Composer({
   busy,
   ready,
   followUp,
-  scope,
-  onScope,
-  health,
+  scopeControl,
 }: {
   s: Strings;
-  ls: LibStrings;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   value: string;
   onChange(value: string): void;
@@ -367,12 +471,9 @@ function Composer({
   busy: boolean;
   ready: boolean;
   followUp: boolean;
-  scope: FilterValues;
-  onScope(values: FilterValues): void;
-  health: BrainHealth | null;
+  scopeControl: ReactNode;
 }) {
   const id = useId();
-  const chips = filterChips(ls, scope);
 
   // Grows with the question, up to about eight lines.
   useLayoutEffect(() => {
@@ -409,25 +510,9 @@ function Composer({
         onKeyDown={onKeyDown}
       />
       <div className="ask-composer-bar">
-        {health ? (
-          <Filters
-            s={ls}
-            health={health}
-            values={scope}
-            onChange={onScope}
-            chips={false}
-            className="ask-scope"
-            trigger={
-              <>
-                <Icon name="layers" small />
-                <span className="ask-scope-label">{chips.length ? s.scope(chips.map((c) => c.label)) : s.scopeAll}</span>
-                <Icon name="chevron" small />
-              </>
-            }
-          />
-        ) : null}
+        {scopeControl}
         <span className="ask-keys" id={`${id}-keys`}>
-          {ready ? s.keys : s.needsLibrary}
+          {ready ? s.keys : s.needsSource}
         </span>
         {busy ? (
           <button type="button" className="ask-send ask-stop" onClick={stopAsking} aria-label={s.stop}>
@@ -454,7 +539,7 @@ function ModelChip({ s, settings, disabled }: { s: Strings; settings: LocalModel
       trigger={
         <>
           <span className="ask-model-dot" aria-hidden="true" />
-          <span className="ask-model-name num">{settings.model ? s.modelNamed(settings.model) : s.noModel}</span>
+          <span className="ask-model-name num">{settings.model || s.noModel}</span>
           <Icon name="chevron" small />
         </>
       }
@@ -491,12 +576,14 @@ function Turn({
 }) {
   const [copyState, copy] = useCopy();
   const paragraphs = toParagraphs(turn.text);
-  const count = turn.passages.length;
+  const count = turn.sources.length;
   const writing = turn.phase === 'generating' && !paragraphs.length;
   const elapsed = turn.askedAt ? Math.max(0, Math.round((Date.now() - turn.askedAt) / 1000)) : 0;
 
   const copyAnswer = () => {
-    const sources = turn.passages.map((p, i) => `[${i + 1}] ${formatCitation(p, 'text')}`).join('\n');
+    const sources = turn.sources
+      .map((src, i) => `[${i + 1}] ${src.kind === 'case' ? `${s.caseTitle(src.passage.code)}, ${src.passage.ref} ${src.passage.prompt}` : formatCitation(src.passage, 'text')}`)
+      .join('\n');
     copy(`${turn.question}\n\n${paragraphs.join('\n\n')}\n\n${s.sources}\n${sources}\n\n${s.notice}`);
   };
 
@@ -513,11 +600,12 @@ function Turn({
             {turn.phase === 'searching' ? s.finding : s.reading(count, elapsed)}
           </p>
         ) : null}
+        {turn.libraryError && turn.phase !== 'searching' ? <p className="ask-a-note">{s.libraryDown}</p> : null}
         {paragraphs.length ? (
           <div className="ask-a-text">
             {paragraphs.map((p, i) => (
               <p key={i}>
-                <Cited s={s} text={p} passages={turn.passages} onCite={onCite} />
+                <Cited s={s} text={p} sources={turn.sources} onCite={onCite} />
               </p>
             ))}
           </div>
@@ -530,12 +618,14 @@ function Turn({
         {turn.phase === 'error' && turn.error instanceof BrainError ? (
           <BrainProblem s={ls} error={turn.error} onRetry={onRetryLibrary} compact />
         ) : null}
-        {count && turn.phase !== 'searching' ? (
+        {turn.phase !== 'searching' && (count || paragraphs.length) ? (
           <div className="ask-a-foot">
-            <button type="button" className="ask-a-sources" aria-pressed={selected} onClick={onSources}>
-              <Icon name="book" small />
-              {s.showSources(count)}
-            </button>
+            {count ? (
+              <button type="button" className="ask-a-sources" aria-pressed={selected} onClick={onSources}>
+                <Icon name="book" small />
+                {s.showSources(count)}
+              </button>
+            ) : null}
             {paragraphs.length && !isBusy(turn) ? (
               <button type="button" className="btn btn-quiet ask-a-copy" onClick={copyAnswer}>
                 <Icon name={copyState === 'copied' ? 'check' : 'copy'} small />
@@ -549,20 +639,38 @@ function Turn({
   );
 }
 
-/** Answer text with its [n] markers as numbered buttons that open the passage among the sources. */
-function Cited({ s, text, passages, onCite }: { s: Strings; text: string; passages: readonly BrainPassage[]; onCite(n: number): void }) {
+/** Case codes in plain text as links that open the case. */
+function WithCaseLinks({ s, text }: { s: Strings; text: string }) {
+  const parts: ReactNode[] = [];
+  let at = 0;
+  for (const match of text.matchAll(CASE_CODE)) {
+    if (match.index > at) parts.push(text.slice(at, match.index));
+    parts.push(
+      <a key={match.index} className="ask-case-link num" href={format({ view: 'queue', code: match[0] })} aria-label={s.openCaseLabel(match[0])}>
+        {match[0]}
+      </a>,
+    );
+    at = match.index + match[0].length;
+  }
+  if (at < text.length) parts.push(text.slice(at));
+  return <>{parts}</>;
+}
+
+/** Answer text with its [n] markers as numbered buttons that open the source, and case codes as links. */
+function Cited({ s, text, sources, onCite }: { s: Strings; text: string; sources: readonly AskSource[]; onCite(n: number): void }) {
   return (
     <>
       {citedParts(text, '').map((part, i) =>
         part.kind === 'text' ? (
-          <span key={i}>{part.text}</span>
-        ) : part.n >= 1 && part.n <= passages.length ? (
+          <WithCaseLinks key={i} s={s} text={part.text} />
+        ) : part.n >= 1 && part.n <= sources.length ? (
           <button
             key={i}
             type="button"
             className="ask-ref num"
-            aria-label={s.citation(part.n, passages[part.n - 1]!.title)}
-            title={passages[part.n - 1]!.title}
+            data-kind={sources[part.n - 1]!.kind}
+            aria-label={s.citation(part.n, sourceTitle(s, sources[part.n - 1]!))}
+            title={sourceTitle(s, sources[part.n - 1]!)}
             onClick={() => onCite(part.n)}
           >
             {part.n}
@@ -578,18 +686,18 @@ function Cited({ s, text, passages, onCite }: { s: Strings; text: string; passag
   );
 }
 
-/** The selected answer's passages, numbered as cited; each opens its source or the same search in the Library. */
+/** The selected answer's sources, numbered as cited: case passages first, then library passages. */
 function SourcesPanel({ s, turn, onClose }: { s: Strings; turn: AskTurn | undefined; onClose(): void }) {
   const terms = useMemo(() => queryTerms(turn?.question ?? ''), [turn?.question]);
   const cited = useMemo(() => citedNumbers(turn?.text ?? ''), [turn?.text]);
-  const passages = turn?.passages ?? [];
+  const sources = turn?.sources ?? [];
   const settled = turn?.phase === 'done' || turn?.phase === 'stopped';
   return (
     <aside className="ask-sources" aria-labelledby="ask-sources-title">
       <header className="ask-sources-head">
         <h2 id="ask-sources-title" className="ask-sources-title">
           {s.sources}
-          {passages.length ? <span className="num ask-sources-count">{passages.length}</span> : null}
+          {sources.length ? <span className="num ask-sources-count">{sources.length}</span> : null}
         </h2>
         <button type="button" className="ask-sources-close" onClick={onClose} aria-label={s.closeSources}>
           <Icon name="close" small />
@@ -597,37 +705,57 @@ function SourcesPanel({ s, turn, onClose }: { s: Strings; turn: AskTurn | undefi
       </header>
       {turn ? <p className="ask-sources-for">{s.sourcesFor(turn.question)}</p> : null}
       <div className="ask-sources-scroll">
-        {passages.length ? (
+        {sources.length ? (
           <ol className="ask-src-list">
-            {passages.map((p, i) => {
+            {sources.map((source, i) => {
               const n = i + 1;
+              const id = sourceId(turn!.id, n);
               const isCited = cited.has(n);
               return (
-                <li key={p.chunkId}>
+                <li key={source.kind === 'case' ? source.passage.id : source.passage.chunkId}>
                   <article
-                    id={sourceId(turn!.id, n)}
+                    id={id}
                     className="ask-src"
+                    data-kind={source.kind}
                     tabIndex={-1}
                     data-cited={isCited || undefined}
                     data-uncited={(settled && !isCited) || undefined}
-                    aria-labelledby={`${sourceId(turn!.id, n)}-t`}
+                    aria-labelledby={`${id}-t`}
                   >
                     <span className="num carbon ask-src-n" aria-hidden="true">
                       {n}
                     </span>
                     <div className="ask-src-body">
-                      <h3 className="ask-src-title" id={`${sourceId(turn!.id, n)}-t`}>
-                        {p.title}
-                      </h3>
-                      <PassageMeta passage={p} />
-                      <PassageText text={p.text} terms={terms} max={300} />
+                      {source.kind === 'case' ? (
+                        <CaseSource s={s} id={id} passage={source.passage} terms={terms} />
+                      ) : (
+                        <>
+                          <h3 className="ask-src-title" id={`${id}-t`}>
+                            {source.passage.title}
+                          </h3>
+                          <PassageMeta passage={source.passage} />
+                          <PassageText text={source.passage.text} terms={terms} max={300} />
+                        </>
+                      )}
                       {settled && !isCited ? <p className="ask-src-uncited">{s.notCited}</p> : null}
                       <div className="lib-hit-actions">
-                        <SourceActions passage={p} />
-                        <a className="btn btn-quiet lib-action" href={format({ view: 'library', q: p.docSymbol.trim() || p.title.trim() })}>
-                          <Icon name="book" small />
-                          {s.showInLibrary}
-                        </a>
+                        {source.kind === 'case' ? (
+                          <a className="btn btn-quiet lib-action" href={format({ view: 'queue', code: source.passage.code })}>
+                            <Icon name="inbox" small />
+                            {s.openCase}
+                          </a>
+                        ) : (
+                          <>
+                            <SourceActions passage={source.passage} />
+                            <a
+                              className="btn btn-quiet lib-action"
+                              href={format({ view: 'library', q: source.passage.docSymbol.trim() || source.passage.title.trim() })}
+                            >
+                              <Icon name="book" small />
+                              {s.showInLibrary}
+                            </a>
+                          </>
+                        )}
                       </div>
                     </div>
                   </article>
@@ -636,9 +764,28 @@ function SourcesPanel({ s, turn, onClose }: { s: Strings; turn: AskTurn | undefi
             })}
           </ol>
         ) : (
-          <p className="ask-sources-empty">{turn?.phase === 'searching' ? s.finding : s.noSourcesYet}</p>
+          <p className="ask-sources-empty">
+            {turn?.phase === 'searching' ? s.finding : turn && turn.phase !== 'empty' ? s.noSources : s.noSourcesYet}
+          </p>
         )}
       </div>
     </aside>
+  );
+}
+
+/** A case passage: the case and the question it answers, then the answer as the person gave it. */
+function CaseSource({ s, id, passage, terms }: { s: Strings; id: string; passage: CasePassage; terms: readonly string[] }) {
+  return (
+    <>
+      <h3 className="ask-src-title" id={`${id}-t`}>
+        <span className="num carbon">{passage.code}</span> · {passage.ref} {passage.prompt}
+      </h3>
+      <p className="lib-meta">
+        <span className="lib-meta-org">{s.caseLabel}</span>
+        <span>{passage.category}</span>
+        <span>{passage.section}</span>
+      </p>
+      <PassageText text={passage.text} terms={terms} max={360} />
+    </>
   );
 }

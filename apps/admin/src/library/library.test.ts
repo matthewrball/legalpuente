@@ -1,6 +1,6 @@
 import type { BrainPassage } from '@legalpuente/schema';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { libraryMessages, retrievalQuery } from './ask';
+import { askMessages, retrievalQuery } from './ask';
 import { brainEndpoint, brainHealth, brainSearch } from './brainClient';
 import {
   citedParts,
@@ -123,7 +123,8 @@ describe('merging case queries', () => {
   });
 
   it('numbers the passages it sends to the model', () => {
-    const [system, user] = libraryMessages('¿Qué pasó?', [passage(), passage({ chunkId: 'x', text: 'Segundo.' })], 'es');
+    const sources = [passage(), passage({ chunkId: 'x', text: 'Segundo.' })].map((p) => ({ kind: 'library' as const, passage: p }));
+    const [system, user] = askMessages('¿Qué pasó?', sources, 'es');
     expect(system!.content).toContain('[1]');
     expect(user!.content).toContain('[1] Organismo de Ejemplo, Informe de prueba sobre detenciones (X/TEST/1), 2023, p. 12\nTexto del pasaje.');
     expect(user!.content).toContain('[2] ');
@@ -135,8 +136,8 @@ describe('merging case queries', () => {
       { question: '¿Qué otorgó la CIDH?', answer: 'Medidas cautelares [2, 3] a 40 personas [5].' },
       { question: 'Tercera', answer: 'Tres [1-2].' },
     ];
-    const messages = libraryMessages('¿Y en 2023?', [passage()], 'es', history);
-    // System, the two latest exchanges, then the question with this turn's passages.
+    const messages = askMessages('¿Y en 2023?', [{ kind: 'library', passage: passage() }], 'es', { history });
+    // System, the two latest exchanges, then the question with this turn's sources.
     expect(messages.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user', 'assistant', 'user']);
     expect(messages[2]!.content).toBe('Medidas cautelares a 40 personas.');
     expect(messages[4]!.content).toBe('Tres.');

@@ -277,33 +277,21 @@ export function BrainProblem({
   );
 }
 
-/**
- * The five filters in a popover behind one button. `trigger` replaces the button's content (the Ask view shows
- * the scope there); `chips` shows the active filters as removable chips beside it.
- */
-export function Filters({
+/** The five library filters as a grid of selects, for a popover. */
+export function FilterFields({
   s,
   health,
   values,
   onChange,
-  trigger,
-  chips: showChips = true,
-  className = 'lib-filters-btn',
 }: {
   s: LibraryStrings;
   health: BrainHealth;
   values: FilterValues;
   onChange(values: FilterValues): void;
-  trigger?: ReactNode;
-  chips?: boolean;
-  className?: string;
 }) {
   const base = useId();
   const years = useMemo(() => [...new Set(health.years)].sort((a, b) => a - b), [health.years]);
   const set = (patch: Partial<FilterValues>) => onChange({ ...values, ...patch });
-  const chips = filterChips(s, values);
-  const count = chips.length;
-
   const select = (key: keyof FilterValues, label: string, options: { value: string; label: string }[], none: string) => (
     <div className={`lib-filter lib-filter-${key}`}>
       <label className="lib-pop-label" htmlFor={`${base}-${key}`}>
@@ -325,36 +313,53 @@ export function Filters({
     </div>
   );
   const asOptions = (list: readonly (string | number)[]) => list.map((v) => ({ value: String(v), label: String(v) }));
+  return (
+    <div className="lib-filters-grid">
+      {health.sections.length ? select('section', s.section, asOptions(health.sections), s.all) : null}
+      {health.organizations.length ? select('organization', s.organization, asOptions(health.organizations), s.all) : null}
+      {select(
+        'language',
+        s.language,
+        (['ES', 'EN'] as const).map((l) => ({ value: l, label: s.languages[l] })),
+        s.any,
+      )}
+      {years.length ? select('yearFrom', s.yearFrom, asOptions(years), s.any) : null}
+      {years.length ? select('yearTo', s.yearTo, asOptions(years), s.any) : null}
+    </div>
+  );
+}
 
+/** "Filtros" with the number of active filters, opening the five filters in a popover; the active ones as chips. */
+export function Filters({
+  s,
+  health,
+  values,
+  onChange,
+}: {
+  s: LibraryStrings;
+  health: BrainHealth;
+  values: FilterValues;
+  onChange(values: FilterValues): void;
+}) {
+  const set = (patch: Partial<FilterValues>) => onChange({ ...values, ...patch });
+  const chips = filterChips(s, values);
+  const count = chips.length;
   return (
     <div className="lib-filters">
       <Popover
         label={s.filtersLabel(count)}
-        className={className}
+        className="lib-filters-btn"
         trigger={
-          trigger ?? (
-            <>
-              <Icon name="layers" small />
-              {s.filters}
-              {count ? <span className="num lib-filters-count">{count}</span> : null}
-            </>
-          )
+          <>
+            <Icon name="layers" small />
+            {s.filters}
+            {count ? <span className="num lib-filters-count">{count}</span> : null}
+          </>
         }
       >
         {(close) => (
           <div className="lib-filters-pop">
-            <div className="lib-filters-grid">
-              {health.sections.length ? select('section', s.section, asOptions(health.sections), s.all) : null}
-              {health.organizations.length ? select('organization', s.organization, asOptions(health.organizations), s.all) : null}
-              {select(
-                'language',
-                s.language,
-                (['ES', 'EN'] as const).map((l) => ({ value: l, label: s.languages[l] })),
-                s.any,
-              )}
-              {years.length ? select('yearFrom', s.yearFrom, asOptions(years), s.any) : null}
-              {years.length ? select('yearTo', s.yearTo, asOptions(years), s.any) : null}
-            </div>
+            <FilterFields s={s} health={health} values={values} onChange={onChange} />
             <div className="lib-filters-foot">
               <button type="button" className="lib-link" disabled={!count} onClick={() => onChange(NO_FILTERS)}>
                 {s.clear}
@@ -366,7 +371,7 @@ export function Filters({
           </div>
         )}
       </Popover>
-      {showChips && chips.length ? (
+      {chips.length ? (
         <ul className="lib-chips">
           {chips.map((c) => (
             <li key={c.key}>

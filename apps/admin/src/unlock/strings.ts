@@ -54,7 +54,7 @@ export const S = {
       'Se creará una passkey nueva. Perderá el acceso que tiene ahora hasta que alguien del equipo se lo dé otra vez.',
     redoConfirm: 'Sí, configurar de nuevo',
     cancel: 'Cancelar',
-    library: 'Preguntar a la biblioteca documental sin abrir casos',
+    library: 'Buscar en la biblioteca documental sin abrir casos',
     notice: {
       cancelled: 'Se canceló. Puede intentarlo de nuevo cuando quiera.',
       wrong_passkey:
@@ -109,7 +109,7 @@ export const S = {
     redoWarn: 'This creates a new passkey. You lose the access you have now until someone on the team grants it again.',
     redoConfirm: 'Yes, set up again',
     cancel: 'Cancel',
-    library: 'Ask the documentary library without opening cases',
+    library: 'Search the documentary library without opening cases',
     notice: {
       cancelled: 'Cancelled. You can try again whenever you like.',
       wrong_passkey:

@@ -27,10 +27,11 @@ function Views() {
   const { keys, cases } = useAdmin();
   const [route, navigate] = useRoute();
 
-  // Public documents only: need the team session, not a key or a case.
-  if (route.view === 'ask') return <AskView intent={route} />;
+  // Public documents only: needs the team session, not a key or a case.
   if (route.view === 'library') return <LibraryView intent={route} />;
   if (!keys.testimony) return <UnlockScreen recovery={route.view === 'recovery'} />;
+  // Ask reads the open cases as well as the library, so it opens only with the keys.
+  if (route.view === 'ask') return <AskView intent={route} />;
   if (route.view === 'team') return <TeamView />;
 
   const code = route.view === 'queue' || route.view === 'draft' ? route.code : null;

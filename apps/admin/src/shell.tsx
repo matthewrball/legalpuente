@@ -136,7 +136,9 @@ function Sidebar() {
           ) : null}
         </li>
         <li>
-          <NavLink href={format({ view: 'ask' })} icon="chat" current={section === 'ask'} label={s.ask} />
+          <NavLink href={format({ view: 'ask' })} icon="chat" current={section === 'ask'} label={s.ask}>
+            {unlocked ? null : <Icon name="lock" small />}
+          </NavLink>
         </li>
         <li>
           <NavLink href={format({ view: 'library' })} icon="book" current={section === 'library'} label={s.library} />

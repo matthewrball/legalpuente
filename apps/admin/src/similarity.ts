@@ -108,6 +108,17 @@ function tokens(text: string, surface?: Map<string, string>): string[] {
   return out;
 }
 
+/** Folded content words for a search: like `tokens`, but years (and other numbers of four or more digits) count. */
+export function searchTerms(text: string): string[] {
+  const out: string[] = [];
+  for (const word of text.toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
+    const t = fold(word);
+    if (/^\d+$/.test(t) ? t.length < 4 : t.length < 3 || STOPWORDS.has(t)) continue;
+    out.push(t);
+  }
+  return out;
+}
+
 /** "El Chipote (DAJ), Managua" → ["El Chipote", "DAJ", "Managua"]. Sentences and lists split too. */
 function phrases(text: string): string[] {
   return text
