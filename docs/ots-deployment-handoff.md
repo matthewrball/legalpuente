@@ -55,15 +55,13 @@ While secrets remain unset, observe a **natural** hourly invocation using a meta
 
 Expected dark reasons are `ots_unavailable` for the hourly loop and `batch_signing_unavailable` for the daily close (signing is checked first). At deployment the first hourly slot was within Cloudflare's up-to-15-minute schedule-propagation window, so it could be missed. Observe a later eligible slot; investigate Worker logs, schedule configuration and database writes if heartbeats remain absent. A remote-preview/manual invocation is not proof that the deployed schedule delivered an event. Heartbeats are pruned after a week; an old row's absence is not proof it never existed.
 
-## Known blocker before activation
+## Manifest race (resolved)
 
-**Recommended activation gate: fix the concurrent identical-work-save manifest race.** An existing test observed revisions `[0, 1, 2]` where two identical saves should yield `[0, 1]`. A losing writer can read the case before the winner, read `MAX(revision)` after the winner commits, then append a fresh revision because the insert tests the new work bytes rather than whether its own update succeeded.
+**The recommended activation gate, the concurrent identical-work-save manifest race, is fixed.** A losing writer could read the case before the winner, read `MAX(revision)` after the winner committed, then append a fresh revision because the insert tested the new work bytes rather than whether its own update succeeded. The insert now also requires `changes() = 1`, the row count of its own guarded update earlier in the same D1 batch. The local workerd D1 was checked to honor this within a batch.
 
-Add a deterministic regression forcing that interleaving, fix it, and rerun the full gate. A green retry of the timing-dependent test does not resolve the issue. Do not rewrite or deduplicate already closed/signed history to repair it. See [Case manifests](admin.md#case-manifests). No runtime fix is included in this documentation handoff.
+A deterministic regression in `manifest.test.ts` forces that interleaving: it fails with revisions `[0, 1, 2]` without the fix and passes with `[0, 1]`. Production `case_manifests` held one revision-0 row at the time, so no history needed repair. See [Case manifests](admin.md#case-manifests).
 
-The last full gate passed **296 tests**, typecheck and both builds, including four fully local workerd/D1/R2 smoke tests. A later docs-validation run exposed the race above; the focused test and full gate passed on retry, with the failure explicitly retained as a limitation. The separate admin similarity test also has a known 500 ms timing flake; do not conflate the two or change thresholds to hide either.
-
-**Validation of this handoff:** typecheck, four offline runtime checks, both builds and local Markdown links passed. The full test run reproduced the manifest race again (`manifest.test.ts:297`), so this handoff's local full gate is **not green**. The historical 296-test pass is not a claim that the race is fixed; no code or tests were modified to make this documentation pass.
+The separate admin similarity test has a known 500 ms timing flake; do not conflate it with the race or change thresholds to hide it.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -110,7 +108,7 @@ Not implemented: Bitcoin verification, RFC 3161, complete proof-bundle export, i
 - [ ] Matt confirms ownership of deployment/monitoring and access to the correct account/resources.
 - [ ] Compare current versions, pending migrations and secret names with the snapshot; do not overwrite unexplained changes.
 - [ ] Observe and record a natural hourly heartbeat with secrets still unset; a daily dark reason can be checked at the next 04:00 UTC slot.
-- [ ] Assign the deterministic manifest-race fix and decide the activation gate explicitly.
+- [x] Fix the manifest race with a deterministic regression; activation remains a separate, explicit decision.
 - [ ] Keep OTS disabled until calendar, custody, public-key retention and capacity decisions are recorded.
 
 **Only after approved activation:**

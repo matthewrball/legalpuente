@@ -299,6 +299,42 @@ describe('sealed work appends manifest revisions', () => {
     expect(t.sqlite.prepare('SELECT COUNT(*) AS n FROM audit').get()).toEqual({ n: 2 });
   });
 
+  it('registers nothing for a save whose identical bytes another save committed between its reads', async () => {
+    const t = setup();
+    const { caseCode } = await t.sent();
+    const work = await sealJson(testimonyKey, { notes: 'entre lecturas' });
+    // Forces the interleaving deterministically: the loser reads the case (work still empty), then the
+    // winner's whole save of the same bytes commits revision 1, then the loser reads MAX(revision) and
+    // builds revision 2. Its update matches nothing; its insert must not register a revision anyway.
+    const realPrepare = t.env.DB.prepare.bind(t.env.DB);
+    let interleaved = false;
+    let winner: Response | undefined;
+    t.env.DB.prepare = ((query: string) => {
+      const statement = realPrepare(query);
+      if (interleaved || !query.includes('MAX(revision)')) return statement;
+      return {
+        ...statement,
+        bind: (...params: unknown[]) => {
+          const bound = statement.bind(...params);
+          return {
+            ...bound,
+            first: async () => {
+              interleaved = true;
+              winner = await t.putWork(caseCode, work);
+              return bound.first();
+            },
+          };
+        },
+      };
+    }) as typeof t.env.DB.prepare;
+    const loser = await t.putWork(caseCode, work);
+    expect(winner?.status).toBe(200);
+    expect(loser.status).toBe(200);
+    expect(t.manifests(caseCode).map((r) => [r.revision, r.built_by])).toEqual([[0, null], [1, 'staff@example.org']]);
+    expect(t.sqlite.prepare('SELECT work FROM cases WHERE case_code = ?').get(caseCode)).toEqual({ work: JSON.stringify(work) });
+    expect(t.sqlite.prepare('SELECT COUNT(*) AS n FROM audit').get()).toEqual({ n: 2 });
+  });
+
   it('saves nothing when the stored objects cannot be read', async () => {
     const withoutStorage = setup();
     const { caseCode } = await withoutStorage.sent();
