@@ -12,6 +12,7 @@ import {
 import { api } from './api';
 import { ORG_KEYS } from './config';
 import { instrumentFor, type Draft } from './draft';
+import { recordingsAllowed } from './evidence';
 
 export interface SubmitProgress {
   phase: 'encrypting' | 'uploading' | 'sending';
@@ -26,10 +27,19 @@ export class EvidenceConsentError extends Error {
   }
 }
 
+/** The draft holds voice recordings, but the person no longer agrees to keep audio recordings (or evidence). */
+export class RecordingConsentError extends Error {
+  constructor() {
+    super('voice recordings attached without consent to keep audio');
+  }
+}
+
 /** Evidence may leave the phone only with an explicit "Sí" to receiving evidence. */
 export function evidenceAllowed(draft: Pick<Draft, 'consent'>): boolean {
   return draft.consent[COMMON_CONSENT.receiveEvidence.id] === true;
 }
+
+export const hasRecordings = (draft: Pick<Draft, 'evidence'>): boolean => draft.evidence.some((item) => item.recording !== undefined);
 
 /**
  * Seal everything on the device, upload the sealed evidence, then send the submission: a new case, or an
@@ -43,8 +53,9 @@ export async function submitDraft(
   readEvidence: (id: string) => Promise<Uint8Array<ArrayBuffer>>,
   onProgress: (p: SubmitProgress) => void,
 ): Promise<SubmissionReceipt> {
-  // Both checks run before any network call: nothing is uploaded or sent unless consent allows it.
+  // Checked before any network call: nothing is uploaded or sent unless consent allows it, as it stands now.
   if (draft.evidence.length > 0 && !evidenceAllowed(draft)) throw new EvidenceConsentError();
+  if (hasRecordings(draft) && !recordingsAllowed(draft.consent)) throw new RecordingConsentError();
   const signature = draft.consentSignature;
   if (!signature?.signedAt) throw new Error('consent was not signed');
   const instrument = instrumentFor(draft);

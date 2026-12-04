@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { ApiError } from '../../api';
+import { dropChunks } from '../../dictation/recovery';
+import { recordingsAllowed } from '../../evidence';
 import { useApp, useStrings } from '../../store';
-import { EvidenceConsentError, evidenceAllowed, submitDraft, type SubmitProgress } from '../../submit';
+import { EvidenceConsentError, RecordingConsentError, evidenceAllowed, hasRecordings, submitDraft, type SubmitProgress } from '../../submit';
 import { Actions, ScreenHead } from '../../ui/Frame';
 import { Icon, type IconName } from '@legalpuente/ui/Icon';
 import { DemoNote } from './common';
@@ -41,6 +43,10 @@ const S = {
     toEvidence: 'Ir a mis archivos',
     unsigned: 'Usted cambió su consentimiento y falta firmarlo de nuevo. No se envió nada.',
     toConsent: 'Firmar mi consentimiento',
+    recordingsBlocked: (n: number) =>
+      `Usted ya no autoriza guardar grabaciones de voz, pero ${n === 1 ? 'hay una grabación' : `hay ${n} grabaciones`} en su relato. No se envió nada.`,
+    dropRecordings: 'Borrar las grabaciones y conservar el texto',
+    reviewConsent: 'Revisar mi consentimiento',
   },
   en: {
     title: 'Send your account',
@@ -73,14 +79,19 @@ const S = {
     toEvidence: 'Go to my files',
     unsigned: 'You changed your consent and it needs to be signed again. Nothing was sent.',
     toConsent: 'Sign my consent',
+    recordingsBlocked: (n: number) =>
+      `You no longer allow voice recordings to be kept, but your account has ${n === 1 ? 'one recording' : `${n} recordings`}. Nothing was sent.`,
+    dropRecordings: 'Delete the recordings, keep the text',
+    reviewConsent: 'Review my consent',
   },
 };
 
-type ErrorReason = 'offline' | 'failed' | 'notFound' | 'tooMany' | 'evidence' | 'unsigned';
+type ErrorReason = 'offline' | 'failed' | 'notFound' | 'tooMany' | 'evidence' | 'recordings' | 'unsigned';
 type Phase = { kind: 'idle' } | { kind: 'progress'; progress: SubmitProgress } | { kind: 'error'; reason: ErrorReason };
 
 function reasonFor(error: unknown): ErrorReason {
   if (error instanceof EvidenceConsentError) return 'evidence';
+  if (error instanceof RecordingConsentError) return 'recordings';
   if (error instanceof ApiError) {
     if (error.status === 404) return 'notFound';
     if (error.status === 429) return 'tooMany';
@@ -110,6 +121,10 @@ export function FinishScreen() {
       setPhase({ kind: 'error', reason: 'evidence' });
       return;
     }
+    if (hasRecordings(draft) && !recordingsAllowed(draft.consent)) {
+      setPhase({ kind: 'error', reason: 'recordings' });
+      return;
+    }
     if (!navigator.onLine) {
       setPhase({ kind: 'error', reason: 'offline' });
       return;
@@ -125,6 +140,27 @@ export function FinishScreen() {
     // wipe() returns to home, so the receipt is shown after it. The number lives only in memory from here on.
     await app.wipe();
     show({ name: 'receipt', receipt, confirmationNumber, addition });
+  }
+
+  /** Removes every voice recording (and unfinished takes) from the draft and this phone; typed text stays. */
+  async function discardRecordings() {
+    if (!draft) return;
+    const recorded = draft.evidence.filter((item) => item.recording);
+    for (const item of recorded) await app.removeEvidence(item.id).catch(() => undefined);
+    for (const open of draft.recordings ?? []) await dropChunks(open, app.removeEvidence);
+    const questions = new Set(recorded.map((item) => item.recording!.questionId));
+    app.updateDraft((d) => {
+      const answers = { ...d.answers };
+      for (const id of questions) {
+        const answer = answers[id];
+        if (answer?.kind !== 'text' || !answer.transcriptPending) continue;
+        const { transcriptPending: _pending, ...kept } = answer;
+        if (kept.text.trim()) answers[id] = kept;
+        else delete answers[id];
+      }
+      return { ...d, answers, evidence: d.evidence.filter((item) => !item.recording), recordings: [] };
+    });
+    setPhase({ kind: 'idle' });
   }
 
   let status = '';
@@ -164,7 +200,32 @@ export function FinishScreen() {
           {phase.kind === 'error' ? (
             <div className="end-alert">
               <Icon name="alert" small />
-              <span>{phase.reason === 'evidence' ? s.evidenceBlocked : phase.reason === 'unsigned' ? s.unsigned : s[phase.reason]}</span>
+              <span>
+                {phase.reason === 'evidence'
+                  ? s.evidenceBlocked
+                  : phase.reason === 'recordings'
+                    ? s.recordingsBlocked(draft.evidence.filter((item) => item.recording).length)
+                    : phase.reason === 'unsigned'
+                      ? s.unsigned
+                      : s[phase.reason]}
+              </span>
+              {phase.reason === 'recordings' ? (
+                <>
+                  <button type="button" className="btn btn-quiet end-alert-dismiss" onClick={() => void discardRecordings()}>
+                    {s.dropRecordings}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-quiet end-alert-dismiss"
+                    onClick={() => {
+                      goTo('consent');
+                      show({ name: 'flow' });
+                    }}
+                  >
+                    {s.reviewConsent}
+                  </button>
+                </>
+              ) : null}
               {phase.reason === 'evidence' || phase.reason === 'unsigned' ? (
                 <button
                   type="button"

@@ -1,7 +1,7 @@
 import { openBytes, openJson, type OrgKeys, type Submission, type TestimonyPayload } from '@legalpuente/schema';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newDraft, type Draft } from './draft';
-import { EvidenceConsentError, submitDraft } from './submit';
+import { EvidenceConsentError, RecordingConsentError, submitDraft } from './submit';
 
 const keys = vi.hoisted(() => ({ public: null as OrgKeys | null }));
 const sent = vi.hoisted(() => ({ submissions: [] as Submission[], additions: [] as Submission[], uploads: [] as Uint8Array[] }));
@@ -138,6 +138,32 @@ describe('submitDraft', () => {
     await submitDraft(draft, fileBytes, () => {});
     expect(sent.uploads).toHaveLength(0);
     expect(sent.submissions).toHaveLength(1);
+  });
+
+  it('sends no recording bytes after the person withdraws consent to keep audio, even with evidence still allowed', async () => {
+    const recorded = signedDraft();
+    recorded.consent = { ...recorded.consent, record_audio: true };
+    recorded.evidence = [
+      {
+        id: crypto.randomUUID(),
+        name: 'Grabación D.1.webm',
+        kind: 'audio',
+        mimeType: 'audio/webm',
+        size: MARK.file.length,
+        sha256: 'c'.repeat(64),
+        originalSha256: 'c'.repeat(64),
+        metadataStripped: false,
+        recording: { questionId: 'general.D.1', durationMs: 4000, transcription: 'on_device' },
+      },
+    ];
+    const withdrawn = { ...recorded, consent: { ...recorded.consent, record_audio: false } };
+    await expect(submitDraft(withdrawn, fileBytes, () => {})).rejects.toBeInstanceOf(RecordingConsentError);
+    expect(sent.uploads).toHaveLength(0);
+    expect(sent.submissions).toHaveLength(0);
+
+    // With consent in place the recording travels sealed, like any evidence.
+    await submitDraft(recorded, fileBytes, () => {});
+    expect(sent.uploads).toHaveLength(1);
   });
 
   it('sends a new case under the number made for it, and an addition under the original case’s number', async () => {
