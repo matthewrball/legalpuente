@@ -1,15 +1,20 @@
 /**
  * OpenTimestamps integration (L2/L3 of the OTS design). The batch digest D arrives here as an opaque 32-byte
- * input (64 lowercase hex): nothing computes it yet, so nothing can be mistaken for cases being timestamped.
- * The proof bytes in R2 (ots/{batch_id}.ots) are the truth; the D1 state is only a guarded one-way index over
- * inspect(proof) and may lag it, always in the conservative direction. There is no 'verified' state: 'attested'
- * means the stored proof bytes contain a Bitcoin attestation claim, nothing more.
+ * input (64 lowercase hex) — and stays one: nothing in this layer ever looks inside D or cares what it
+ * covers. Since A3 the daily close (src/close.ts) is what computes it, over the case manifests' batch tree;
+ * D-is-input survives that flip as a layer rule (R1), not a silence rule. The proof bytes in R2
+ * (ots/{batch_id}.ots) are the truth; the D1 state is only a guarded one-way index over inspect(proof) and
+ * may lag it, always in the conservative direction. There is no 'verified' state: 'attested' means the
+ * stored proof bytes contain a Bitcoin attestation claim, nothing more.
  *
- * Scheduling (D2c) is a cron Worker that calls runOtsUpgrades() below with the same D1/R2 bindings; staff can
- * also drive one batch by hand. Everyone behind Access may register and upgrade (D4a), audited like every other
- * action; cron upgrades have no HTTP actor and are recorded as ots_attempts rows instead. Proof storage reuses
- * the EVIDENCE bucket under an ots/ prefix (D5a); that prefix is retained when evidence follows its retention
- * policy, because other cases' inclusion paths can pass through shared tree material.
+ * Scheduling (D2c) is a cron Worker that calls runOtsUpgrades() below and, once a day at 04:00 UTC,
+ * closeBatch() (src/close.ts) with the same D1/R2 bindings; staff can also drive one batch by hand.
+ * Everyone behind Access may register and upgrade (D4a), audited like every other action; the cron loop
+ * and the daily close have no HTTP actor, so neither writes audit rows — the close registers Ds under its
+ * own machine identity (registered_by), and its failures and heartbeats are ots_attempts / ots_runs rows.
+ * Proof storage reuses the EVIDENCE bucket under an ots/ prefix (D5a); that prefix is retained when
+ * evidence follows its retention policy, because other cases' inclusion paths can pass through shared
+ * tree material.
  */
 import { createOtsAdapter, inspectOtsProof, OtsError } from '@legalpuente/ots';
 import type { Hono } from 'hono';
@@ -22,7 +27,12 @@ export type { Env } from './env';
 type OtsAttemptKind = 'submit' | 'upgrade';
 type OtsBatchState = 'registered' | 'pending' | 'attested';
 
-interface OtsBatchRow {
+/**
+ * One row of `ots_batches`. Also the value the daily close (src/close.ts) works with: it calls
+ * `registerBatch` / `submitBatch` directly, as the machine caller D-C was flipped (at A3, by decision) to
+ * allow, under its own identity in `registered_by` — never in the audit log.
+ */
+export interface OtsBatchRow {
   batch_id: string;
   digest: string;
   state: OtsBatchState;
@@ -61,7 +71,8 @@ const PROOF_KEY = (batchId: string) => `ots/${batchId}.ots`;
 const LIST_BATCHES = 50;
 const LIST_ATTEMPTS = 3;
 
-function parseCalendars(env: Env): string[] | null {
+/** The configured calendar allowlist, or null while the secret is unset (R8: everything answers 503). */
+export function parseCalendars(env: Env): string[] | null {
   if (!env.OTS_CALENDARS) return null;
   return env.OTS_CALENDARS.split(',').map((value) => value.trim()).filter(Boolean);
 }
@@ -142,9 +153,10 @@ async function recordFailures(
  * Register a digest (or find its existing batch) without any network access. The nonce is committed to D1 here,
  * before the first network byte, so every later attempt on this batch blinds D the same way (R3); re-registering
  * the same digest resumes (no accepted proof yet) or replays (proof exists) instead of submitting a second
- * blinded commitment of the same batch (R7).
+ * blinded commitment of the same batch (R7). Called by the admin route (audited, staff actor) and by the daily
+ * close (close.ts) with the closing machine's identity — the D-C flip's one machine caller.
  */
-async function registerBatch(env: Env, digest: string, actor: string, at: string): Promise<{ row: OtsBatchRow; created: boolean }> {
+export async function registerBatch(env: Env, digest: string, actor: string, at: string): Promise<{ row: OtsBatchRow; created: boolean }> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const batchId = crypto.randomUUID();
     const nonce = crypto.getRandomValues(new Uint8Array(32));
@@ -178,8 +190,9 @@ async function loadBatch(env: Env, batchId: string): Promise<OtsBatchRow | null>
  * first, then the guarded D1 advance (crash matrix): a crash in between leaves D1 'registered' and an orphan
  * proof at the exact key a resume overwrites. Partial calendar failures are returned with the proof, never
  * rewritten into history; a total outage leaves the batch 'registered' with the reasons in ots_attempts.
+ * Also called by the daily close (close.ts) right after it registers D.
  */
-async function submitBatch(env: Env, calendars: string[], row: OtsBatchRow): Promise<OtsBatchResponse> {
+export async function submitBatch(env: Env, calendars: string[], row: OtsBatchRow): Promise<OtsBatchResponse> {
   const digest = unhex(row.digest);
   const adapter = createOtsAdapter({ calendars });
   const result = await adapter.submit({ digest, nonce: asBytes(row.nonce) });
@@ -247,8 +260,8 @@ async function upgradeBatch(env: Env, calendars: string[], row: OtsBatchRow): Pr
   }
 }
 
-/** One cron invocation: the machine's own record, since it has no HTTP actor and writes no audit rows. */
-interface OtsRunRow {
+/** One cron invocation — the upgrade loop's or the daily close's (both write no audit rows). */
+export interface OtsRunRow {
   at: string;
   upgraded: number;
   failed: number;
@@ -257,7 +270,7 @@ interface OtsRunRow {
   reason?: string;
 }
 
-async function writeRun(env: Env, run: OtsRunRow): Promise<void> {
+export async function writeRun(env: Env, run: OtsRunRow): Promise<void> {
   await env.DB.prepare('INSERT INTO ots_runs (at, upgraded, failed, busy, stuck_registered, reason) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(run.at, run.upgraded, run.failed, run.busy, run.stuck_registered, run.reason ?? null)
     .run()
@@ -279,8 +292,10 @@ async function pruneAttempts(env: Env, batchId: string, keep = 100): Promise<voi
  * Cron seam (D2c): upgrade pending batches, oldest attempt first, until the limit or the deadline. Called by
  * the upgrade Worker with the same D1/R2 bindings (no HTTP, no actor: ots_attempts failures and one ots_runs
  * row per invocation are its record). 'attested' is terminal for the loop — its proof holds its attestation
- * claim, and re-polling it forever would only grow failure rows. The loop never submits: nothing creates a
- * public commitment without a human, so a batch stuck 'registered' waits for a staff resume (D-C).
+ * claim, and re-polling it forever would only grow failure rows. The loop still never submits (D-C, flipped
+ * at A3 by decision): the one machine that registers Ds and submits their blinded commitments is the daily
+ * close (close.ts); this loop only ever upgrades, so a D left 'registered' by a close-time submit outage
+ * still waits for a staff resume, counted in the heartbeat row.
  */
 export async function runOtsUpgrades(
   env: Env,

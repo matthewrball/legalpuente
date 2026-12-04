@@ -3,10 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "The OTS cron Worker: a dumb, scheduled, zero-HTTP shell around runOtsUpgrades. All loop logic lives in @legalpuente/server, where it is tested; the bundle here pulls in the ots export only — no admin routes, no auth, no HTTP surface.",
+  "description": "The OTS cron Worker: a dumb, scheduled, zero-HTTP shell around runOtsUpgrades (hourly) and closeBatch (daily, 04:00 UTC). All loop and close logic lives in @legalpuente/server, where it is tested; the bundle here pulls in the ots and close exports only — no admin routes, no auth, no HTTP surface.",
   "scripts": {
     "typecheck": "tsc --noEmit -p .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "deploy": "npx -y wrangler@4 deploy"
   },
   "dependencies": {
     "@legalpuente/server": "workspace:*"

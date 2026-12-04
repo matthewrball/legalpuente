@@ -3,6 +3,7 @@ export * from './instrument';
 export * from './catalog';
 export * from './contract';
 export * from './manifest';
+export * from './batch';
 export * from './admin';
 export * from './brain';
 export * from './crypto';
