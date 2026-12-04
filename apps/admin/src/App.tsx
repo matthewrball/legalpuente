@@ -1,5 +1,7 @@
 import { CaseView } from './case/CaseView';
 import { DraftView } from './draft/DraftView';
+import { BrainProvider } from './library/brainContext';
+import { LibraryView } from './library/LibraryView';
 import { Queue } from './queue/Queue';
 import { useRoute } from './route';
 import { AccessScreen, KeyScreen, TopBar } from './shell';
@@ -17,11 +19,30 @@ const S = {
 };
 
 export function App() {
-  const { session, keys, cases } = useAdmin();
+  const { session } = useAdmin();
+  if (session.state !== 'ready') return <AccessScreen />;
+  // The library connection outlives view changes (Library ↔ draft), but is never stored.
+  return (
+    <BrainProvider>
+      <Views />
+    </BrainProvider>
+  );
+}
+
+function Views() {
+  const { keys, cases } = useAdmin();
   const [route, navigate] = useRoute();
   const s = useStrings(S);
 
-  if (session.state !== 'ready') return <AccessScreen />;
+  // Public documents only: needs the team session, not a key or a case.
+  if (route.view === 'library') {
+    return (
+      <div className="admin">
+        <TopBar />
+        <LibraryView />
+      </div>
+    );
+  }
   if (!keys.testimony) return <KeyScreen />;
 
   const selected = route.code ? cases.find((c) => c.code === route.code) : undefined;

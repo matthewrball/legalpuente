@@ -11,8 +11,19 @@ import {
 } from '@legalpuente/schema';
 import { describe, expect, it, vi } from 'vitest';
 import { EMPTY_WORK, type OpenedCase } from '../model';
-import { buildCaseFile, caseFileToMarkdown, CONSENT_QUESTIONS, EVIDENCE_QUESTIONS, INVOLVED_CHOICE_QUESTIONS, MECHANISM_CONSENT } from './caseFile';
-import { cleanModelText, generateDraft, localEndpoint, LocalModelError, streamDelta } from './localModel';
+import {
+  buildCaseFile,
+  caseFileToMarkdown,
+  CONSENT_QUESTIONS,
+  EVIDENCE_QUESTIONS,
+  INVOLVED_CHOICE_QUESTIONS,
+  LIBRARY_ACTOR_QUESTIONS,
+  LIBRARY_PLACE_QUESTIONS,
+  LIBRARY_TERM_QUESTIONS,
+  libraryQueries,
+  MECHANISM_CONSENT,
+} from './caseFile';
+import { cleanModelText, draftingMessages, generateDraft, localEndpoint, LocalModelError, streamDelta } from './localModel';
 
 const BOX: SealedBox = {
   alg: 'ECDH-ES-P256+HKDF-SHA256+A256GCM',
@@ -255,6 +266,122 @@ describe('buildCaseFile', () => {
         for (const id of ids) expect(consentIds, `${instrumentId}: ${id}`).toContain(id);
       }
     }
+  });
+});
+
+const allQuestions = () => Object.values(INSTRUMENTS).flatMap((i) => i.sections.flatMap((s) => s.questions));
+const choiceLabel = (id: string, value: string) => {
+  const q = allQuestions().find((x) => x.id === id)!;
+  return ('choices' in q ? q.choices : undefined)!.find((c) => c.value === value)!.label.es;
+};
+
+describe('libraryQueries', () => {
+  const detention = () =>
+    openedCase('detention', {
+      answers: {
+        'detention.D.2': { kind: 'date', exact: '2018-07-14' },
+        'detention.E.lugares': {
+          kind: 'table',
+          rows: [
+            { place: 'El Chipote', dates: 'agosto de 2018', authority: 'Dirección de Auxilio Judicial', identified_by: 'MARCA-TESTIGO' },
+            { place: 'La Modelo', dates: '2019-03-01' },
+          ],
+        },
+        'detention.D.4': { kind: 'choice', values: ['national_police_uniformed', 'unidentified'] },
+        'detention.F.6': { kind: 'choice', values: ['national_integrity_treason'] },
+        'detention.H.3.asfixia': { kind: 'choice', values: ['bag_over_head'] },
+        'detention.H.3.violencia_sexual': { kind: 'choice', values: ['rape'] },
+        'detention.H.episodios': { kind: 'table', rows: [{ when: 'el tercer día', place: 'MARCA-CELDA', people_roles: 'MARCA-CARCELERO' }] },
+        'detention.L.perpetradores': {
+          kind: 'table',
+          rows: [{ name: 'MARCA-PERPETRADOR', institution: 'Policía Nacional', features: 'MARCA-RASGOS' }],
+        },
+        'detention.B.1': { kind: 'text', text: 'MARCA-EDAD' },
+        'detention.B.4': { kind: 'text', text: 'MARCA-OCUPACION' },
+        'detention.B.9': { kind: 'text', text: 'MARCA-PAIS' },
+        'detention.D.1': { kind: 'text', text: 'MARCA-RELATO' },
+        'identity.full_name': { kind: 'text', text: 'MARCA-NOMBRE' },
+      },
+    });
+
+  it('builds queries from the places, period, institutions and violation terms of the case', () => {
+    const queries = libraryQueries(detention(), 'es');
+    expect(queries.length).toBeGreaterThanOrEqual(2);
+    expect(queries.length).toBeLessThanOrEqual(4);
+    const all = queries.join('\n');
+    for (const expected of [
+      'El Chipote',
+      'La Modelo',
+      '2018–2019',
+      'Nicaragua',
+      'Policía Nacional',
+      'Dirección de Auxilio Judicial',
+      choiceLabel('detention.D.4', 'national_police_uniformed'),
+      choiceLabel('detention.F.6', 'national_integrity_treason'),
+      choiceLabel('detention.H.3.asfixia', 'bag_over_head'),
+    ]) {
+      expect(all).toContain(expected);
+    }
+    for (const q of queries) {
+      expect(q.trim().length).toBeGreaterThanOrEqual(2);
+      expect(q.length).toBeLessThanOrEqual(400);
+      expect(q).not.toContain('\n');
+    }
+  });
+
+  it('leaves out names, profile answers, narratives, typed text in sensitive sections and [S] questions', () => {
+    const all = libraryQueries(detention(), 'es').join('\n');
+    expect(all).not.toMatch(/MARCA-/);
+    expect(all).not.toContain(choiceLabel('detention.H.3.violencia_sexual', 'rape'));
+    expect(all).not.toContain(choiceLabel('detention.D.4', 'unidentified'));
+  });
+
+  it('still gives two queries for a nearly empty case, in the reviewer’s language', () => {
+    const queries = libraryQueries(openedCase('persecution', {}), 'en');
+    expect(queries).toHaveLength(2);
+    expect(queries[0]).toBe(`${INSTRUMENTS.persecution.title.en} Nicaragua`);
+  });
+
+  it('only names questions and columns that exist in the instruments', () => {
+    const byId = new Map(allQuestions().map((q) => [q.id, q]));
+    for (const id of [...LIBRARY_TERM_QUESTIONS, ...LIBRARY_ACTOR_QUESTIONS]) {
+      expect(byId.get(id)?.input, id).toMatch(/^(single|multi)$/);
+    }
+    for (const ref of LIBRARY_PLACE_QUESTIONS) {
+      const [id, column] = ref.split('/');
+      const q = byId.get(id!);
+      expect(q, ref).toBeDefined();
+      if (column) expect(q?.input === 'table' && q.columns.some((c) => c.id === column), ref).toBe(true);
+    }
+  });
+
+  it('adds the library part to the markdown only when sources are loaded, and tells the model about [B#]', () => {
+    const file = buildCaseFile(detention(), 'es');
+    expect(caseFileToMarkdown(file, 'es')).not.toContain('Antecedentes de la biblioteca');
+    const source = {
+      chunkId: 'doc-1#0',
+      docId: 'doc-1',
+      title: 'Informe sintético',
+      organization: 'Organismo de Ejemplo',
+      section: 'Prueba',
+      documentType: 'Informe',
+      docSymbol: 'X/TEST/2',
+      language: 'ES' as const,
+      year: 2022,
+      publicationDate: '2022',
+      page: 4,
+      text: 'Pasaje sintético sobre detenciones.',
+      score: 1,
+      sourceUrl: 'https://example.org/x.pdf',
+    };
+    const markdown = caseFileToMarkdown(file, 'es', [source]);
+    expect(markdown).toContain('## 11. Antecedentes de la biblioteca');
+    expect(markdown).toContain('- **[B1]** Organismo de Ejemplo, *Informe sintético* (X/TEST/2), 2022, p. 4, https://example.org/x.pdf');
+
+    const [system, user] = draftingMessages('# Borrador', 'LP-7K2M-Q9TR', 'es', '[B1] Organismo de Ejemplo…');
+    expect(system!.content).toContain('[B#]');
+    expect(user!.content).toMatch(/# Borrador[\s\S]*\[B1\] Organismo de Ejemplo/);
+    expect(draftingMessages('# Borrador', 'LP-7K2M-Q9TR', 'es')[0]!.content).not.toContain('[B#]');
   });
 });
 

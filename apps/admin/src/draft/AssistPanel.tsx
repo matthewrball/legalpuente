@@ -1,8 +1,13 @@
+import type { BrainPassage } from '@legalpuente/schema';
 import { Icon } from '@legalpuente/ui/Icon';
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { libraryAnchor } from '../library/CaseLibrary';
+import { revealPassage } from '../library/Passage';
+import { citedParts, modelSources } from '../library/passages';
 import { useAdmin, useStrings } from '../store';
 import type { CaseFile } from './caseFile';
-import { DEFAULT_ENDPOINT, generateDraft, listModels, LocalModelError, localEndpoint, toParagraphs } from './localModel';
+import { generateDraft, LocalModelError, toParagraphs } from './localModel';
+import { asLocalModelError, LocalModelErrorNote, LocalModelFields, useLocalModelSettings } from './LocalModelSettings';
 import { useCopy } from './useCopy';
 
 const S = {
@@ -10,14 +15,10 @@ const S = {
     title: 'Redacción asistida (modelo local)',
     explain:
       'Un modelo de lenguaje que corre en esta computadora redacta un primer análisis a partir del borrador: hechos, posibles violaciones con su estándar, vacíos de prueba y próximos pasos. El relato no sale de esta computadora: solo se acepta un servidor en localhost, 127.0.0.1 o [::1].',
-    settings: 'Servidor local',
-    endpoint: 'Dirección del servidor (compatible con OpenAI)',
-    model: 'Modelo',
-    modelHelp: 'Déjelo vacío si el servidor carga un solo modelo.',
-    findModels: 'Buscar modelos',
-    noModels: 'El servidor no informó modelos.',
-    apiKey: 'Clave de API (opcional)',
-    keyHelp: 'Nada de esto se guarda: se borra al salir de esta vista.',
+    withLibrary: (n: number) =>
+      n === 1
+        ? 'Incluye 1 fuente de la biblioteca [B1] para citar estándares y precedentes.'
+        : `Incluye ${n} fuentes de la biblioteca [B1–B${n}] para citar estándares y precedentes.`,
     generate: 'Generar análisis',
     regenerate: 'Generar de nuevo',
     stop: 'Detener',
@@ -25,40 +26,20 @@ const S = {
     done: 'Análisis listo.',
     stopped: 'Generación detenida. El texto parcial se conserva.',
     outputTitle: 'Análisis del modelo local',
-    outputNotice: 'Generado por un modelo local. Verifique cada afirmación con el relato.',
+    outputNotice: 'Generado por un modelo local. Verifique cada afirmación con el relato y cada fuente [B#] en el documento original.',
     copy: 'Copiar análisis',
     copied: 'Copiado',
-    errors: {
-      invalid_url: 'La dirección no es válida. Ejemplo: http://127.0.0.1:8000/v1',
-      not_local:
-        'Solo se permite un servidor en esta computadora (localhost, 127.0.0.1 o [::1]). El relato no puede enviarse a otra dirección.',
-      empty: 'El modelo no devolvió texto. Pruebe con otro modelo o revise el servidor.',
-      http: (status: number) => `El servidor local respondió con el error ${status}.`,
-      http404: 'Revise que la dirección termine en /v1 y que el modelo exista en el servidor.',
-      http401: 'El servidor pide una clave de API.',
-      unreachable: (endpoint: string) => `No se pudo conectar con ${endpoint}.`,
-    },
-    howTo: (origin: string) => [
-      `Inicie un servidor compatible con OpenAI en esta computadora y permita el origen ${origin}:`,
-      'MLX (Mac): mlx_lm.server --model <modelo> --port 8000',
-      'llama.cpp: llama-server -m <modelo>.gguf --port 8000',
-      `Ollama: OLLAMA_ORIGINS=${origin} ollama serve, y use http://127.0.0.1:11434/v1`,
-      'LM Studio: active «Enable CORS» en el servidor local y use su puerto.',
-      'Si el navegador pregunta si esta página puede acceder a su red local, acepte.',
-    ],
+    goTo: (label: string) => `Ir a la fuente ${label} del expediente`,
+    missingRef: (label: string) => `No hay fuente ${label}: el modelo citó una fuente que no recibió.`,
   },
   en: {
     title: 'Assisted drafting (local model)',
     explain:
       'A language model running on this computer writes a first analysis from the draft: facts, possible violations with their standard, evidence gaps and next steps. The account never leaves this computer: only a server on localhost, 127.0.0.1 or [::1] is accepted.',
-    settings: 'Local server',
-    endpoint: 'Server address (OpenAI-compatible)',
-    model: 'Model',
-    modelHelp: 'Leave it empty if the server loads a single model.',
-    findModels: 'Find models',
-    noModels: 'The server listed no models.',
-    apiKey: 'API key (optional)',
-    keyHelp: 'None of this is saved: it is erased when you leave this view.',
+    withLibrary: (n: number) =>
+      n === 1
+        ? 'Includes 1 library source [B1] to cite standards and precedents.'
+        : `Includes ${n} library sources [B1–B${n}] to cite standards and precedents.`,
     generate: 'Generate analysis',
     regenerate: 'Generate again',
     stop: 'Stop',
@@ -66,51 +47,36 @@ const S = {
     done: 'Analysis ready.',
     stopped: 'Generation stopped. The partial text is kept.',
     outputTitle: 'Local model analysis',
-    outputNotice: 'Generated by a local model. Check every statement against the account.',
+    outputNotice: 'Generated by a local model. Check every statement against the account and every [B#] source against the original document.',
     copy: 'Copy analysis',
     copied: 'Copied',
-    errors: {
-      invalid_url: 'That address is not valid. Example: http://127.0.0.1:8000/v1',
-      not_local:
-        'Only a server on this computer is allowed (localhost, 127.0.0.1 or [::1]). The account cannot be sent to any other address.',
-      empty: 'The model returned no text. Try another model or check the server.',
-      http: (status: number) => `The local server answered with error ${status}.`,
-      http404: 'Check that the address ends in /v1 and that the model exists on the server.',
-      http401: 'The server asks for an API key.',
-      unreachable: (endpoint: string) => `Could not connect to ${endpoint}.`,
-    },
-    howTo: (origin: string) => [
-      `Start an OpenAI-compatible server on this computer and allow the origin ${origin}:`,
-      'MLX (Mac): mlx_lm.server --model <model> --port 8000',
-      'llama.cpp: llama-server -m <model>.gguf --port 8000',
-      `Ollama: OLLAMA_ORIGINS=${origin} ollama serve, and use http://127.0.0.1:11434/v1`,
-      'LM Studio: turn on “Enable CORS” in the local server and use its port.',
-      'If the browser asks whether this page may access your local network, allow it.',
-    ],
+    goTo: (label: string) => `Go to source ${label} in the case file`,
+    missingRef: (label: string) => `There is no source ${label}: the model cited a source it did not receive.`,
   },
 };
 
 type Phase = 'idle' | 'running' | 'done' | 'stopped' | 'error';
 
-export function AssistPanel({ file, markdown }: { file: CaseFile; markdown: string }) {
+/**
+ * `markdown`: the case file without its library part; `library`: the [B#] sources loaded for the case, sent
+ * after the case file as numbered sources the analysis may cite.
+ */
+export function AssistPanel({ file, markdown, library }: { file: CaseFile; markdown: string; library: readonly BrainPassage[] }) {
   const { locale } = useAdmin();
   const s = useStrings(S);
-  const ids = { endpoint: useId(), model: useId(), models: useId(), key: useId(), keyHelp: useId(), modelHelp: useId() };
-  // Settings live in React state only: never written to storage, gone when the view unmounts.
-  const [endpoint, setEndpoint] = useState(DEFAULT_ENDPOINT);
-  const [model, setModel] = useState('');
-  const [apiKey, setApiKey] = useState('');
-  const [models, setModels] = useState<string[] | null>(null);
+  const settings = useLocalModelSettings();
   const [phase, setPhase] = useState<Phase>('idle');
   const [text, setText] = useState('');
   const [error, setError] = useState<LocalModelError | null>(null);
+  // How many [B#] sources the current analysis was given, so its citations are checked against that list.
+  const [sourceCount, setSourceCount] = useState(0);
   const controller = useRef<AbortController | null>(null);
   const [copyState, copy] = useCopy();
 
   useEffect(() => () => controller.current?.abort(), []);
 
   const fail = (e: unknown) => {
-    setError(e instanceof LocalModelError ? e : new LocalModelError('unreachable'));
+    setError(asLocalModelError(e));
     setPhase('error');
   };
 
@@ -122,15 +88,17 @@ export function AssistPanel({ file, markdown }: { file: CaseFile; markdown: stri
     controller.current = abort;
     setError(null);
     setText('');
+    setSourceCount(library.length);
     setPhase('running');
     try {
       await generateDraft({
-        endpoint,
-        model,
-        apiKey,
+        endpoint: settings.endpoint,
+        model: settings.model,
+        apiKey: settings.apiKey,
         caseFileMarkdown: markdown,
         code: file.code,
         locale,
+        librarySources: library.length ? modelSources(library, 'B') : undefined,
         signal: abort.signal,
         onText: setText,
       });
@@ -143,25 +111,6 @@ export function AssistPanel({ file, markdown }: { file: CaseFile; markdown: stri
     }
   };
 
-  const findModels = async () => {
-    setError(null);
-    try {
-      const found = await listModels(endpoint, apiKey);
-      setModels(found);
-      if (found[0] && !model) setModel(found[0]);
-      if (phase === 'error') setPhase('idle');
-    } catch (e) {
-      fail(e);
-    }
-  };
-
-  let endpointShown = endpoint;
-  try {
-    endpointShown = localEndpoint(endpoint);
-  } catch {
-    // Shown as typed; the error message explains what is wrong with it.
-  }
-
   const paragraphs = toParagraphs(text);
   const running = phase === 'running';
 
@@ -173,69 +122,17 @@ export function AssistPanel({ file, markdown }: { file: CaseFile; markdown: stri
           {s.title}
         </h2>
         <p className="assist-explain">{s.explain}</p>
+        {library.length ? <p className="assist-explain num">{s.withLibrary(library.length)}</p> : null}
 
         <form className="assist-form" onSubmit={start} noValidate>
-          <fieldset disabled={running}>
-            <legend className="caps assist-legend">{s.settings}</legend>
-            <label className="assist-label" htmlFor={ids.endpoint}>
-              {s.endpoint}
-            </label>
-            <input
-              id={ids.endpoint}
-              className="field num"
-              type="url"
-              inputMode="url"
-              spellCheck={false}
-              autoComplete="off"
-              value={endpoint}
-              onChange={(e) => setEndpoint(e.target.value)}
-            />
-
-            <label className="assist-label" htmlFor={ids.model}>
-              {s.model}
-            </label>
-            <div className="assist-row">
-              <input
-                id={ids.model}
-                className="field"
-                list={ids.models}
-                spellCheck={false}
-                autoComplete="off"
-                aria-describedby={ids.modelHelp}
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-              />
-              <button type="button" className="btn btn-quiet" onClick={findModels}>
-                <Icon name="search" small />
-                {s.findModels}
-              </button>
-            </div>
-            <datalist id={ids.models}>
-              {models?.map((m) => (
-                <option key={m} value={m} />
-              ))}
-            </datalist>
-            <p className="assist-help" id={ids.modelHelp}>
-              {models && !models.length ? s.noModels : s.modelHelp}
-            </p>
-
-            <label className="assist-label" htmlFor={ids.key}>
-              {s.apiKey}
-            </label>
-            <input
-              id={ids.key}
-              className="field"
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              aria-describedby={ids.keyHelp}
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-            />
-            <p className="assist-help" id={ids.keyHelp}>
-              {s.keyHelp}
-            </p>
-          </fieldset>
+          <LocalModelFields
+            settings={settings}
+            disabled={running}
+            onError={fail}
+            onFound={() => {
+              if (phase === 'error') setPhase('idle');
+            }}
+          />
 
           {running ? (
             <button type="button" className="btn btn-line assist-go" onClick={() => controller.current?.abort()}>
@@ -254,38 +151,7 @@ export function AssistPanel({ file, markdown }: { file: CaseFile; markdown: stri
           {running ? s.generating : phase === 'done' ? s.done : phase === 'stopped' ? s.stopped : ''}
         </p>
 
-        {phase === 'error' && error ? (
-          <div className="assist-error" role="alert">
-            <p className="assist-error-title">
-              <Icon name="alert" small />
-              {error.code === 'unreachable'
-                ? s.errors.unreachable(endpointShown)
-                : error.code === 'http'
-                  ? s.errors.http(error.status ?? 0)
-                  : error.code === 'aborted'
-                    ? s.stopped
-                    : s.errors[error.code]}
-            </p>
-            {error.code === 'http' && error.status === 404 ? <p>{s.errors.http404}</p> : null}
-            {error.code === 'http' && (error.status === 401 || error.status === 403) ? <p>{s.errors.http401}</p> : null}
-            {error.code === 'http' && error.detail ? <p className="assist-detail num">{error.detail}</p> : null}
-            {error.code === 'unreachable' ? (
-              <ul className="assist-howto">
-                {s.howTo(window.location.origin).map((line, i) =>
-                  i === 0 ? (
-                    <li key={line} className="assist-howto-lead">
-                      {line}
-                    </li>
-                  ) : (
-                    <li key={line}>
-                      <code>{line}</code>
-                    </li>
-                  ),
-                )}
-              </ul>
-            ) : null}
-          </div>
-        ) : null}
+        {phase === 'error' && error ? <LocalModelErrorNote error={error} endpoint={settings.endpoint} /> : null}
       </div>
 
       {paragraphs.length ? (
@@ -309,7 +175,28 @@ export function AssistPanel({ file, markdown }: { file: CaseFile; markdown: stri
           </p>
           <div className="assist-text">
             {paragraphs.map((p, i) => (
-              <p key={i}>{p}</p>
+              <p key={i}>
+                {citedParts(p, 'B').map((part, j) =>
+                  part.kind === 'text' ? (
+                    <span key={j}>{part.text}</span>
+                  ) : part.n >= 1 && part.n <= sourceCount ? (
+                    <button
+                      key={j}
+                      type="button"
+                      className="lib-ref num"
+                      aria-label={s.goTo(part.label)}
+                      onClick={() => revealPassage(libraryAnchor(part.n))}
+                    >
+                      [{part.label}]
+                    </button>
+                  ) : (
+                    <span key={j} className="lib-ref lib-ref-missing num" title={s.missingRef(part.label)}>
+                      [{part.label}]
+                      <span className="sr-only"> ({s.missingRef(part.label)})</span>
+                    </span>
+                  ),
+                )}
+              </p>
             ))}
           </div>
         </div>

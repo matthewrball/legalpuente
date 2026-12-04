@@ -32,6 +32,38 @@
   color: var(--on-navy-2);
   font-size: 0.75rem;
 }
+.admin-top .wordmark:has(+ .admin-nav) {
+  margin-right: 12px;
+}
+/* Casos | Biblioteca: the page you are on is a raised tab with white text. */
+.admin-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: auto;
+}
+.admin-nav a {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 6px;
+  color: var(--on-navy-2);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
+}
+.admin-nav a[aria-current='page'] {
+  background: var(--navy-raised);
+  color: var(--on-navy);
+}
+@media (hover: hover) {
+  .admin-nav a:not([aria-current='page']):hover {
+    color: var(--on-navy);
+    background: color-mix(in srgb, var(--navy-raised) 55%, transparent);
+  }
+}
 .admin-keys {
   display: flex;
   align-items: center;
@@ -118,6 +150,15 @@
 .gate-note {
   padding-top: 12px;
   border-top: 1px solid var(--rule);
+}
+.gate-link {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--carbon);
+  font-weight: 600;
+  font-size: 0.9375rem;
 }
 
 @media (max-width: 900px) {

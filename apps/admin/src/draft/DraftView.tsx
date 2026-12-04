@@ -1,5 +1,7 @@
+import type { BrainPassage } from '@legalpuente/schema';
 import { Icon } from '@legalpuente/ui/Icon';
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { CaseLibrary, useCaseLibrary } from '../library/CaseLibrary';
 import type { OpenedCase } from '../model';
 import { useAdmin, useStrings } from '../store';
 import { AssistPanel } from './AssistPanel';
@@ -8,6 +10,7 @@ import {
   CASE_FILE_STRINGS,
   caseFileToMarkdown,
   declinedLabel,
+  libraryQueries,
   PART_ORDER,
   type ChronologyEntry,
   type MechanismRow,
@@ -16,6 +19,8 @@ import {
 } from './caseFile';
 import './draft.css';
 import { useCopy } from './useCopy';
+
+const NO_SOURCES: readonly BrainPassage[] = [];
 
 const S = {
   es: {
@@ -55,7 +60,13 @@ export function DraftView({ item, onBack }: { item: OpenedCase; onBack(): void }
   const s = useStrings(S);
   const doc = CASE_FILE_STRINGS[locale];
   const file = useMemo(() => buildCaseFile(item, locale), [item, locale]);
+  const queries = useMemo(() => libraryQueries(item, locale), [item, locale]);
+  const { library, retry: retryLibrary } = useCaseLibrary(queries);
+  const sources = library.state === 'ready' ? library.passages : NO_SOURCES;
+  // The model gets the case file without the library part (it receives the sources as [B#] instead);
+  // copying and printing include it once loaded.
   const markdown = useMemo(() => caseFileToMarkdown(file, locale), [file, locale]);
+  const fullMarkdown = useMemo(() => caseFileToMarkdown(file, locale, sources), [file, locale, sources]);
   const [copyState, copy] = useCopy();
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -71,6 +82,7 @@ export function DraftView({ item, onBack }: { item: OpenedCase; onBack(): void }
     gaps: file.gaps.length,
     standards: file.standards.length,
     health: file.health.length,
+    library: library.state === 'ready' ? sources.length : undefined,
   };
 
   const jump = (id: PartId) => {
@@ -92,7 +104,7 @@ export function DraftView({ item, onBack }: { item: OpenedCase; onBack(): void }
         <span className="draft-copy-status" role="status">
           {copyState === 'copied' ? s.copied : copyState === 'failed' ? s.copyFailed : ''}
         </span>
-        <button type="button" className="btn btn-ghost draft-bar-btn" onClick={() => copy(markdown)}>
+        <button type="button" className="btn btn-ghost draft-bar-btn" onClick={() => copy(fullMarkdown)}>
           <Icon name={copyState === 'copied' ? 'check' : 'copy'} small />
           {s.copy}
         </button>
@@ -298,6 +310,10 @@ export function DraftView({ item, onBack }: { item: OpenedCase; onBack(): void }
           <Part id="health" title={doc.parts.health}>
             {file.health.length ? <RefList items={file.health} /> : <p className="draft-empty">{doc.noHealth}</p>}
           </Part>
+
+          <Part id="library" title={doc.parts.library} noPrint={!sources.length}>
+            <CaseLibrary library={library} queries={queries} onRetry={retryLibrary} />
+          </Part>
         </article>
 
         <aside className="draft-side">
@@ -315,16 +331,20 @@ export function DraftView({ item, onBack }: { item: OpenedCase; onBack(): void }
               ))}
             </ol>
           </nav>
-          <AssistPanel file={file} markdown={markdown} />
+          <AssistPanel file={file} markdown={markdown} library={sources} />
         </aside>
       </div>
     </div>
   );
 }
 
-function Part({ id, title, children }: { id: PartId; title: string; children: ReactNode }) {
+function Part({ id, title, noPrint = false, children }: { id: PartId; title: string; noPrint?: boolean; children: ReactNode }) {
   return (
-    <section className="draft-part" id={`draft-${id}`} aria-labelledby={`draft-${id}-h`}>
+    <section
+      className={noPrint ? 'draft-part draft-no-print' : 'draft-part'}
+      id={`draft-${id}`}
+      aria-labelledby={`draft-${id}-h`}
+    >
       <h2 className="draft-h2" id={`draft-${id}-h`} tabIndex={-1}>
         <span className="num carbon draft-h2-n">{PART_ORDER.indexOf(id) + 1}</span>
         {title}

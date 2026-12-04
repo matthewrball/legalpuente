@@ -1,6 +1,7 @@
 import { Icon } from '@legalpuente/ui/Icon';
 import { useId, useRef, useState, type ChangeEvent } from 'react';
 import { KeyFileError } from './keys';
+import { format, useRoute } from './route';
 import { useAdmin, useStrings } from './store';
 
 const S = {
@@ -37,6 +38,10 @@ const S = {
       not_a_key_file: 'Ese archivo no es una llave de LegalPuente.',
       unusable_key: 'La llave está dañada o incompleta.',
     } as Record<string, string>,
+    sections: 'Secciones del portal',
+    cases: 'Casos',
+    library: 'Biblioteca',
+    keyLibrary: 'Consultar la biblioteca documental sin abrir casos',
   },
   en: {
     team: 'Team',
@@ -71,18 +76,34 @@ const S = {
       not_a_key_file: 'That file is not a LegalPuente key.',
       unusable_key: 'The key is damaged or incomplete.',
     } as Record<string, string>,
+    sections: 'Portal sections',
+    cases: 'Cases',
+    library: 'Library',
+    keyLibrary: 'Search the documentary library without opening cases',
   },
 };
 
 export function TopBar() {
   const { locale, setLocale, session, keys, lock } = useAdmin();
   const s = useStrings(S);
+  const [route] = useRoute();
   const [keyError, setKeyError] = useState<string | null>(null);
+  const inLibrary = route.view === 'library';
   return (
     <header className="admin-top">
       <span className="wordmark">
         LegalPuente <span className="caps admin-team">{s.team}</span>
       </span>
+      {keys.testimony || inLibrary ? (
+        <nav className="admin-nav" aria-label={s.sections}>
+          <a href={format({ view: 'queue', code: null })} aria-current={inLibrary ? undefined : 'page'}>
+            {s.cases}
+          </a>
+          <a href={format({ view: 'library' })} aria-current={inLibrary ? 'page' : undefined}>
+            {s.library}
+          </a>
+        </nav>
+      ) : null}
       {keys.testimony ? (
         <div className="admin-keys">
           <span className="key-chip" data-loaded="true" title={keys.testimony.kid}>
@@ -201,6 +222,10 @@ export function KeyScreen() {
             </p>
           ) : null}
           <p className="help gate-note">{s.keyIdentityNote}</p>
+          <a className="gate-link" href={format({ view: 'library' })}>
+            <Icon name="search" small />
+            {s.keyLibrary}
+          </a>
         </article>
       </div>
     </div>

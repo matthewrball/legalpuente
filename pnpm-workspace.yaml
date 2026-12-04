@@ -1,8 +1,10 @@
 packages:
   - apps/*
   - packages/*
+  - services/*
 
-# Browser-only use of @huggingface/transformers: skip native/postinstall downloads.
+# @huggingface/transformers: skip postinstall downloads. onnxruntime-node ships its CPU binaries (used by
+# services/brain); its install script only fetches GPU providers.
 allowBuilds:
   onnxruntime-node: false
   protobufjs: false

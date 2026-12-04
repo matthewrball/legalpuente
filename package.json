@@ -12,6 +12,7 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "keys:generate": "node scripts/generate-org-keys.mjs"
+    "keys:generate": "node scripts/generate-org-keys.mjs",
+    "brain": "pnpm --filter @legalpuente/brain serve"
   }
 }

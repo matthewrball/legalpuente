@@ -26,3 +26,6 @@ coverage/
 # Cloudflare local state and local-only variables (DEV_ADMIN_EMAIL).
 .wrangler/
 .dev.vars
+
+# Organization brain: library files, private catalogue copy and the built index (all local).
+services/brain/.data/

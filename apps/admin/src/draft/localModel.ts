@@ -75,11 +75,34 @@ Use these four headings, in this order, each on its own line:
 4. Next steps and mechanisms allowed by consent`,
 };
 
-export function draftingMessages(caseFileMarkdown: string, code: string, locale: Locale) {
+/** Rules added when the draft carries passages from the public library, numbered [B1], [B2]… */
+const LIBRARY_RULES: Record<Locale, string> = {
+  es: `Fuentes de la biblioteca:
+- Después del expediente recibe pasajes de la biblioteca documental pública del equipo (informes de Naciones Unidas y de la CIDH, medidas cautelares, informes de organizaciones de derechos humanos), numerados [B1], [B2]…
+- Úselos para fundamentar estándares, precedentes y contexto, además de los estándares del expediente. Cítelos como [B1], [B2]… junto a las referencias de las preguntas.
+- Cite solo fuentes [B#] que estén en la lista y solo para lo que el pasaje dice. Nunca invente documentos, símbolos, páginas ni fuentes [B#].
+- Los hechos del caso se citan solo con las referencias de las preguntas: un pasaje de la biblioteca nunca prueba un hecho del caso.`,
+  en: `Library sources:
+- After the case file you receive passages from the team's public documentary library (United Nations and IACHR reports, precautionary measures, reports by human-rights organizations), numbered [B1], [B2]…
+- Use them to ground standards, precedents and context, in addition to the standards in the case file. Cite them as [B1], [B2]… next to the question references.
+- Cite only [B#] sources that are on the list, and only for what the passage says. Never invent documents, symbols, pages or [B#] sources.
+- Facts of the case are cited only with question references: a library passage never proves a fact of the case.`,
+};
+
+export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string };
+
+/** `librarySources`: numbered [B#] passages (library/passages.ts modelSources), appended after the case file. */
+export function draftingMessages(caseFileMarkdown: string, code: string, locale: Locale, librarySources?: string): ChatMessage[] {
   const intro = locale === 'es' ? `Expediente del caso ${code}:` : `Case file ${code}:`;
+  const sourcesTitle = locale === 'es' ? 'Fuentes de la biblioteca (documentos públicos):' : 'Library sources (public documents):';
   return [
-    { role: 'system' as const, content: SYSTEM_PROMPT[locale] },
-    { role: 'user' as const, content: `${intro}\n\n${caseFileMarkdown}` },
+    { role: 'system', content: librarySources ? `${SYSTEM_PROMPT[locale]}\n\n${LIBRARY_RULES[locale]}` : SYSTEM_PROMPT[locale] },
+    {
+      role: 'user',
+      content: librarySources
+        ? `${intro}\n\n${caseFileMarkdown}\n\n${sourcesTitle}\n\n${librarySources}`
+        : `${intro}\n\n${caseFileMarkdown}`,
+    },
   ];
 }
 
@@ -112,20 +135,31 @@ export async function listModels(endpoint: string, apiKey: string, signal?: Abor
   return (body?.data ?? []).map((m) => m.id).filter((id): id is string => typeof id === 'string');
 }
 
-export interface GenerateOptions {
+export interface ChatOptions {
   endpoint: string;
   model: string;
   apiKey: string;
-  caseFileMarkdown: string;
-  code: string;
-  locale: Locale;
+  messages: ChatMessage[];
   signal: AbortSignal;
   /** Called with the full text so far, as tokens stream in. */
   onText(text: string): void;
 }
 
+export interface GenerateOptions extends Omit<ChatOptions, 'messages'> {
+  caseFileMarkdown: string;
+  code: string;
+  locale: Locale;
+  librarySources?: string;
+}
+
+/** First legal analysis of a draft case file. */
+export function generateDraft(options: GenerateOptions): Promise<string> {
+  const { caseFileMarkdown, code, locale, librarySources, ...chat } = options;
+  return streamChat({ ...chat, messages: draftingMessages(caseFileMarkdown, code, locale, librarySources) });
+}
+
 /** POST {endpoint}/chat/completions, streamed when the server supports it. Resolves to the full text. */
-export async function generateDraft(options: GenerateOptions): Promise<string> {
+export async function streamChat(options: ChatOptions): Promise<string> {
   const base = localEndpoint(options.endpoint);
   const response = await send(`${base}/chat/completions`, {
     method: 'POST',
@@ -134,7 +168,7 @@ export async function generateDraft(options: GenerateOptions): Promise<string> {
     body: JSON.stringify({
       // Left out when empty: single-model servers (mlx_lm, llama.cpp) then use the model they were started with.
       model: options.model.trim() || undefined,
-      messages: draftingMessages(options.caseFileMarkdown, options.code, options.locale),
+      messages: options.messages,
       temperature: 0.2,
       stream: true,
     }),

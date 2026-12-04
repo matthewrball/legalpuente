@@ -1,7 +1,7 @@
 /**
  * Draft case file: the person's answers rearranged into the parts a lawyer reviews (facts, consent, chronology,
- * account, people, evidence, gaps, standards, routes, health). Pure and deterministic; no AI, no network.
- * Built only from the testimony (never the identity sheet, which is not in OpenedCase).
+ * account, people, evidence, gaps, standards, routes, health, library sources). Pure and deterministic; no AI,
+ * no network. Built only from the testimony (never the identity sheet, which is not in OpenedCase).
  */
 import {
   isRespondentQuestion,
@@ -9,6 +9,7 @@ import {
   tr,
   type Answer,
   type Answers,
+  type BrainPassage,
   type CaseStatusValue,
   type ContactChannel,
   type EvidenceItem,
@@ -17,6 +18,7 @@ import {
   type Question,
   type Section,
 } from '@legalpuente/schema';
+import { clip, formatCitation } from '../library/passages';
 import type { OpenedCase } from '../model';
 
 export type DeclinedReason = Extract<Answer, { kind: 'declined' }>['reason'];
@@ -673,6 +675,139 @@ export function gapMessage(gaps: readonly Gap[], locale: Locale): string {
   return text;
 }
 
+/* ---------- Library queries ---------- */
+
+/** Choice questions whose answers name the violation: rights affected, acts, charges and laws, forms of harm. */
+export const LIBRARY_TERM_QUESTIONS: readonly string[] = [
+  'general.E.vida_integridad',
+  'general.E.libertad_justicia',
+  'general.E.libertades',
+  'general.E.nacionalidad_personalidad',
+  'general.E.movilidad',
+  'general.E.genero',
+  'general.E.propiedad',
+  'general.E.ambiente_territorio',
+  'general.E.desca',
+  'general.E.grupos_especificos',
+  'detention.F.6',
+  'detention.H.2',
+  'detention.H.3.golpes',
+  'detention.H.3.posiciones',
+  'detention.H.3.asfixia',
+  'detention.H.3.electricidad',
+  'detention.H.3.privaciones',
+  'detention.H.3.psicologica',
+  'detention.K.1',
+  'persecution.D.1',
+  'persecution.F.1',
+  'persecution.G.2',
+  'displacement.C.3',
+  'displacement.D.2',
+  'displacement.H.1',
+  'gender.D.psicologica',
+  'gender.D.familia',
+  'gender.D.lgbtiq',
+  'gender.D.digital',
+  'gender.D.economica',
+  'confiscation.C.1',
+  'confiscation.D.2',
+  'environmental.C.2',
+  'environmental.D.2',
+  'environmental.H.1',
+  'environmental.J.1',
+  'desca.C.2.motivos',
+  'desca.F.3.motivos',
+  'desca.G.3.motivos',
+];
+
+/** Where the events happened ("question/column" for table cells). Never residence or other profile answers. */
+export const LIBRARY_PLACE_QUESTIONS: readonly string[] = [
+  'general.D.lugar',
+  'detention.E.lugares/place',
+  'displacement.D.3',
+  'confiscation.C.ubicacion',
+  'environmental.C.1',
+];
+
+/** Who acted: institution or group choices, plus the institution/authority columns of the responsibles tables. */
+export const LIBRARY_ACTOR_QUESTIONS: readonly string[] = ['detention.D.4'];
+const ACTOR_COLUMNS: readonly string[] = ['institution', 'authority'];
+
+/** Interview control and the person's profile (age, sex, origin, occupation…): never part of a query. */
+const PROFILE_SECTIONS: readonly string[] = ['A', 'B'];
+/** Choices that say nothing a library could match. */
+const VAGUE_CHOICES: readonly string[] = ['none', 'other', 'unknown', 'not_informed', 'unidentified', 'not_applicable'];
+
+const LIBRARY_TOPIC_GENERAL = { es: 'violaciones de derechos humanos', en: 'human rights violations' };
+const LIBRARY_FALLBACK = {
+  es: 'medidas cautelares, informes y recomendaciones sobre Nicaragua:',
+  en: 'precautionary measures, reports and recommendations on Nicaragua:',
+};
+const YEAR = /\b(19[5-9]\d|20\d{2})\b/g;
+
+/**
+ * Two to four retrieval queries for the public library, built from what the case is about: instrument and
+ * category, where and when it happened, which institutions acted and the violation terms the person chose.
+ * Leaves out free narratives, people's names and features, the profile sections and questions tagged [S].
+ * Inside a sensitive section (torture, forms of violence) only the listed choice terms are used, never typed text.
+ */
+export function libraryQueries(item: OpenedCase, locale: Locale): string[] {
+  const { instrument, testimony, category } = item;
+  const asked = askedQuestions(instrument.sections, testimony.answers).filter(
+    (a) => !PROFILE_SECTIONS.includes(a.section.id) && !a.question.tags?.includes('sensitive'),
+  );
+  const years: number[] = [];
+  const places: string[] = [];
+  const terms: string[] = [];
+  const actors: string[] = [];
+  const readYears = (text: string | undefined) => {
+    for (const m of text?.matchAll(YEAR) ?? []) years.push(Number(m[1]));
+  };
+  const add = (list: string[], raw: string | undefined) => {
+    const value = raw?.replace(/\s+/g, ' ').trim().slice(0, 60).trim();
+    if (value && value.length >= 2 && !list.some((x) => x.toLowerCase() === value.toLowerCase())) list.push(value);
+  };
+
+  for (const { question, answer, section } of asked) {
+    if (!answer) continue;
+    if (answer.kind === 'date') readYears(answer.exact ?? answer.approx);
+    if (section.sensitive && answer.kind !== 'choice') continue;
+    if (answer.kind === 'text' && LIBRARY_PLACE_QUESTIONS.includes(question.id)) {
+      add(places, answer.text);
+      readYears(answer.text);
+    }
+    if (answer.kind === 'choice' && 'choices' in question) {
+      const list = LIBRARY_TERM_QUESTIONS.includes(question.id) ? terms : LIBRARY_ACTOR_QUESTIONS.includes(question.id) ? actors : null;
+      for (const value of list ? answer.values : []) {
+        if (list && !VAGUE_CHOICES.includes(value)) add(list, choiceLabel(question.choices, value, locale));
+      }
+    }
+    if (answer.kind === 'table' && question.input === 'table') {
+      for (const row of answer.rows) {
+        for (const column of question.columns) {
+          const cell = row[column.id];
+          if (column.input === 'date' || TIME_COLUMNS.includes(column.id)) readYears(cell);
+          if (ACTOR_COLUMNS.includes(column.id)) add(actors, cell);
+          if (LIBRARY_PLACE_QUESTIONS.includes(`${question.id}/${column.id}`)) add(places, cell);
+        }
+      }
+    }
+  }
+
+  const topic = instrument.id === 'general' ? LIBRARY_TOPIC_GENERAL[locale] : tr(instrument.title, locale);
+  const shortTopic = category && category.id !== 'unsure' ? tr(category.label, locale) : topic;
+  const first = years.length ? Math.min(...years) : null;
+  const last = years.length ? Math.max(...years) : null;
+  const when = first === null ? '' : first === last ? ` ${first}` : ` ${first}–${last}`;
+
+  const queries = [`${topic} Nicaragua${when}`];
+  if (places.length) queries.push(`${places.slice(0, 4).join(', ')}, Nicaragua: ${shortTopic}${when}`);
+  if (terms.length) queries.push(`${terms.slice(0, 8).join(', ')} Nicaragua${when}`);
+  if (actors.length) queries.push(`${actors.slice(0, 4).join(', ')}: ${shortTopic} Nicaragua`);
+  if (queries.length < 2) queries.push(`${LIBRARY_FALLBACK[locale]} ${shortTopic}${when}`);
+  return queries.slice(0, 4).map((q) => q.slice(0, 400));
+}
+
 /* ---------- Markdown ---------- */
 
 /** Wording of the printed and copied document, shared with DraftView so both say the same thing. */
@@ -691,6 +826,7 @@ export const CASE_FILE_STRINGS = {
       standards: 'Estándares aplicables',
       mechanisms: 'Vías de denuncia y consentimiento',
       health: 'Salud',
+      library: 'Antecedentes de la biblioteca',
     },
     granted: 'Autorizado',
     denied: 'No autorizado',
@@ -731,6 +867,8 @@ export const CASE_FILE_STRINGS = {
     notAllowed: 'No permitido: la persona no autorizó',
     noConsentRow: 'Sin fila de consentimiento que lo cubra: enviar solo con un consentimiento específico',
     noHealth: 'No hay respuestas de salud [F].',
+    libraryNote:
+      'Pasajes de documentos públicos encontrados en la biblioteca del equipo con búsquedas armadas a partir del caso, sin nombres ni datos de identidad. Verifique cada uno en la fuente.',
     none: '—',
   },
   en: {
@@ -747,6 +885,7 @@ export const CASE_FILE_STRINGS = {
       standards: 'Applicable standards',
       mechanisms: 'Complaint routes and consent',
       health: 'Health',
+      library: 'Library sources',
     },
     granted: 'Granted',
     denied: 'Not granted',
@@ -786,6 +925,8 @@ export const CASE_FILE_STRINGS = {
     notAllowed: 'Not allowed: the person did not consent',
     noConsentRow: 'No consent row covers it: forward only with a specific consent',
     noHealth: 'No health [F] answers.',
+    libraryNote:
+      'Passages from public documents found in the team library with searches built from the case, without names or identity data. Check each one against the source.',
     none: '—',
   },
 };
@@ -801,6 +942,7 @@ export const PART_ORDER = [
   'standards',
   'mechanisms',
   'health',
+  'library',
 ] as const;
 export type PartId = (typeof PART_ORDER)[number];
 
@@ -813,7 +955,8 @@ const quote = (text: string) =>
     .map((line) => (line.trim() ? `> ${line}` : '>'))
     .join('\n');
 
-export function caseFileToMarkdown(file: CaseFile, locale: Locale): string {
+/** `library`: the [B#] sources found for the case; the part is left out when none are loaded. */
+export function caseFileToMarkdown(file: CaseFile, locale: Locale, library: readonly BrainPassage[] = []): string {
   const m = CASE_FILE_STRINGS[locale];
   const out: string[] = [];
   const part = (id: PartId) => out.push('', `## ${PART_ORDER.indexOf(id) + 1}. ${m.parts[id]}`, '');
@@ -907,6 +1050,12 @@ export function caseFileToMarkdown(file: CaseFile, locale: Locale): string {
   part('health');
   if (!file.health.length) out.push(m.noHealth);
   for (const r of file.health) out.push(refLine(r));
+
+  if (library.length) {
+    part('library');
+    out.push(`_${m.libraryNote}_`, '');
+    library.forEach((p, i) => out.push(`- **[B${i + 1}]** ${formatCitation(p, 'markdown')}`, `  > ${clip(p.text, 360)}`));
+  }
 
   return `${out.join('\n').replace(/\n{3,}/g, '\n\n').trim()}\n`;
 }

@@ -1,0 +1,23 @@
+{
+  "name": "@legalpuente/brain",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Organization brain: local hybrid retrieval over the public documentary library, served on 127.0.0.1 for the staff portal.",
+  "scripts": {
+    "fetch": "bun src/fetch.ts",
+    "index": "bun src/build-index.ts",
+    "serve": "bun src/server.ts",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "bun --bun vitest run"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "@legalpuente/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

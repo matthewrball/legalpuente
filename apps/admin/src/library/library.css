@@ -1,0 +1,520 @@
+/*
+ * Library: search and passages on the navy shell, each passage its own white coupon numbered in carbon, with
+ * the "ask the library" panel beside them on wide screens. The draft case file reuses the passage pieces for
+ * its library part, as ruled rows inside the document.
+ */
+.library {
+  flex: 1;
+  width: min(1320px, 100%);
+  margin: 0 auto;
+  padding: 28px 24px 64px;
+}
+.library-head {
+  margin-bottom: 18px;
+}
+.library-title {
+  width: fit-content;
+}
+/* Focus moves here on entering the view so screen readers announce it; the heading is not interactive. */
+.library-title:focus {
+  outline: none;
+}
+
+/* ---------- Connection ---------- */
+.lib-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 20px;
+  margin-top: 14px;
+}
+.lib-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 0;
+  min-height: 1.4em;
+  color: var(--on-navy-2);
+  font-size: 0.875rem;
+}
+.lib-status .icon {
+  margin-right: 6px;
+  color: var(--on-navy);
+}
+.lib-status-main {
+  color: var(--on-navy);
+  font-weight: 650;
+}
+.lib-status > span + span::before {
+  content: '·';
+  margin: 0 8px;
+  color: var(--navy-line);
+}
+.lib-status-model {
+  overflow-wrap: anywhere;
+}
+.lib-server {
+  font-size: 0.875rem;
+  color: var(--on-navy-2);
+}
+.lib-server summary {
+  cursor: pointer;
+  min-height: 32px;
+  padding: 6px 0;
+  text-decoration: underline;
+  text-decoration-color: var(--navy-line);
+  text-underline-offset: 4px;
+}
+.lib-server summary .num {
+  color: var(--on-navy);
+}
+.lib-server-form {
+  display: grid;
+  grid-template-columns: minmax(0, 340px) auto;
+  gap: 8px;
+  margin-top: 6px;
+}
+.lib-server-form .field {
+  min-height: 44px;
+  padding: 8px 10px;
+  font-size: 0.9375rem;
+}
+.lib-server-go {
+  min-height: 44px;
+  font-size: 0.9375rem;
+}
+.lib-server-help {
+  grid-column: 1 / -1;
+  font-size: 0.8125rem;
+}
+
+/* What is wrong and how to fix it: a coupon on the shell, or a ruled box inside the ask panel. */
+.lib-problem {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 780px;
+  margin-bottom: 18px;
+  padding: 16px 20px;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+.lib-problem-compact {
+  max-width: none;
+  margin: 4px 0 0;
+  padding: 12px 14px;
+  border: 1.5px solid var(--signal);
+  border-radius: var(--r-sm);
+  font-size: 0.875rem;
+}
+.lib-problem-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--signal);
+  font-weight: 650;
+}
+.lib-problem-title .icon {
+  margin-top: 2px;
+}
+.lib-problem-detail {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.lib-problem-step {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lib-problem-step code {
+  display: block;
+  padding: 6px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--coupon-hover);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.lib-problem-note {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+.lib-problem-retry {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
+/* ---------- Layout ---------- */
+.library-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 420px);
+  align-items: start;
+  gap: 24px;
+}
+.library-side {
+  position: sticky;
+  top: calc(56px + 16px);
+  max-height: calc(100dvh - 56px - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--r);
+  scrollbar-width: thin;
+  scrollbar-color: var(--navy-line) transparent;
+}
+
+/* ---------- Search ---------- */
+.lib-search {
+  padding: 18px 20px 16px;
+}
+.lib-search-label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+.lib-search-row {
+  display: flex;
+  gap: 8px;
+}
+.lib-search-input {
+  flex: 1;
+  min-width: 0;
+}
+.lib-go {
+  flex: none;
+  min-height: 48px;
+  padding: 0 18px;
+  font-size: 1rem;
+  background: var(--navy);
+  color: var(--on-navy);
+}
+@media (hover: hover) {
+  .lib-go:not(:disabled):hover {
+    background: var(--navy-raised);
+  }
+}
+.lib-help {
+  margin-top: 6px;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.lib-filters {
+  min-width: 0;
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+}
+.lib-filters-legend {
+  float: left;
+  width: 100%;
+  padding: 14px 0 0;
+  margin-bottom: 8px;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-2);
+}
+.lib-filters-grid {
+  clear: both;
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.5fr) repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.lib-filter {
+  min-width: 0;
+}
+.lib-filter-label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+/* Native selects ignore padding and height in WebKit: drawn as fields, with a carbon chevron. */
+.lib-select {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: 42px;
+  padding: 8px 30px 8px 10px;
+  font-size: 0.9375rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--coupon)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235b3f8c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")
+    no-repeat right 10px center;
+}
+.lib-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  margin-top: 10px;
+  color: var(--carbon);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-underline-offset: 4px;
+}
+@media (hover: hover) {
+  .lib-clear:hover {
+    text-decoration: underline;
+  }
+}
+
+/* ---------- Results ---------- */
+.lib-results-status {
+  min-height: 1.4em;
+  margin: 14px 2px 10px;
+  color: var(--on-navy-2);
+  font-size: 0.875rem;
+}
+.lib-empty {
+  max-width: 62ch;
+  margin: 20px 2px;
+  color: var(--on-navy-2);
+}
+.lib-results {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lib-card {
+  display: grid;
+  grid-template-columns: 2em minmax(0, 1fr);
+  gap: 0 12px;
+  padding: 16px 20px 14px 16px;
+  scroll-margin: 80px 0;
+  outline: 3px solid transparent;
+  outline-offset: 3px;
+  transition: outline-color 240ms var(--ease-out), outline-offset 240ms var(--ease-out);
+}
+.lib-card:focus {
+  outline-color: transparent;
+}
+.lib-card:focus-visible {
+  outline: 2px solid var(--on-navy);
+  outline-offset: 2px;
+}
+.lib-card[data-flash] {
+  outline: 3px solid var(--on-navy-2);
+  outline-offset: 5px;
+}
+.lib-card-n {
+  padding-top: 1px;
+  text-align: right;
+  font-size: 1.0625rem;
+  font-weight: 750;
+  font-stretch: 80%;
+}
+.lib-card-title {
+  font-size: 1.0625rem;
+  line-height: 1.3;
+  font-weight: 700;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Passage pieces (cards and the draft's library part) ---------- */
+.lib-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 0;
+  margin-top: 4px;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+.lib-meta > span + span::before {
+  content: '·';
+  margin: 0 7px;
+  color: var(--perf);
+}
+.lib-meta-org {
+  color: var(--ink);
+  font-weight: 600;
+}
+.lib-symbol {
+  font-weight: 650;
+}
+.lib-text {
+  margin-top: 8px;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.lib-text mark {
+  padding: 0 1px;
+  border-radius: 2px;
+  background: var(--carbon-tint);
+  color: var(--ink);
+  font-weight: 600;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.lib-more {
+  min-height: 28px;
+  margin-top: 2px;
+  color: var(--carbon);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lib-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.lib-action {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+/* ---------- Ask panel ---------- */
+.lib-question {
+  min-height: 84px;
+  resize: vertical;
+  padding: 8px 10px;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+.lib-details {
+  margin-top: 12px;
+}
+.lib-details summary {
+  min-height: 32px;
+  padding: 6px 0;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.lib-details summary .num {
+  color: var(--carbon);
+}
+.lib-details fieldset {
+  margin-top: 4px;
+}
+.lib-ask-empty {
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+.lib-ref {
+  display: inline;
+  padding: 0 1px;
+  border-radius: 3px;
+  color: var(--carbon);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--carbon) 40%, transparent);
+  text-underline-offset: 3px;
+}
+@media (hover: hover) {
+  button.lib-ref:hover {
+    background: var(--carbon-tint);
+  }
+}
+.lib-ref-missing {
+  color: var(--signal);
+  text-decoration: line-through;
+  cursor: help;
+}
+
+/* ---------- Draft case file: library part ---------- */
+.lib-queries {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+.lib-sources {
+  list-style: none;
+  padding: 0;
+  margin-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+.lib-source {
+  display: grid;
+  grid-template-columns: 3.2em minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 8px 14px 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 4px;
+  max-width: none;
+  scroll-margin-top: calc(56px + 61px + 12px);
+  transition: background-color 320ms var(--ease-out);
+}
+.lib-source:focus {
+  outline: none;
+}
+.lib-source:focus-visible {
+  outline: 2px solid var(--carbon);
+  outline-offset: 2px;
+}
+.lib-source[data-flash] {
+  background: var(--carbon-tint);
+}
+.lib-source-ref {
+  padding-top: 2px;
+}
+.lib-source-title {
+  font-weight: 650;
+  line-height: 1.35;
+}
+.lib-note {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px dashed var(--perf);
+  border-radius: var(--r-sm);
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+.lib-note .btn {
+  flex: none;
+}
+
+@media (max-width: 1100px) {
+  .library-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .library-side {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+}
+@media (max-width: 860px) {
+  .lib-filters-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .library {
+    padding: 20px 12px 48px;
+  }
+  .lib-search-row,
+  .lib-note {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .lib-server-form {
+    grid-template-columns: 1fr;
+  }
+  .lib-card {
+    padding: 14px 14px 12px 10px;
+  }
+}
+
+@media print {
+  .lib-source {
+    break-inside: avoid;
+  }
+}
