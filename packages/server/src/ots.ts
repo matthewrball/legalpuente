@@ -16,8 +16,6 @@ import type { Hono } from 'hono';
 import type { AdminEnv, Audit } from './admin';
 import type { Env } from './env';
 
-export type { Env } from './env';
-
 /** Only failures and delays are rows (R5): a success is what state, submitted_at and the R2 bytes say. */
 type OtsAttemptKind = 'submit' | 'upgrade';
 type OtsBatchState = 'registered' | 'pending' | 'attested';
