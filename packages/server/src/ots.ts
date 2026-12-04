@@ -29,6 +29,9 @@ interface OtsBatchRow {
   registered_by: string;
   submitted_at: string | null;
   updated_at: string;
+  next_try_at: string | null;
+  backoff_ms: number | null;
+  claimed_until: string | null;
 }
 
 interface OtsAttemptRow {
@@ -74,6 +77,36 @@ function unhex(value: string): Uint8Array<ArrayBuffer> {
 
 function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+/** A calendar's 404 on an upgrade GET: waiting, not failure. Waiting never backs a batch off. */
+const isWaiting = (error: OtsFailure) => error.code === 'not_found';
+
+/** Real errors double from one hour up to a day; a clean or waiting attempt keeps the hourly rhythm. */
+const nextBackoff = (previous: number | null) => Math.min((previous ?? 1_800_000) * 2, 86_400_000);
+
+/** Both D1 and the node:sqlite fake report changed rows as meta.changes. */
+function changed(result: unknown): number {
+  return Number((result as { meta?: { changes?: number } })?.meta?.changes ?? 0);
+}
+
+/**
+ * The per-batch claim, the only door into an upgrade (the R2 second-writer guard): whichever writer wins it
+ * owns the batch until it finishes or its claim goes stale; a lost claim means another writer (cron run or
+ * staff request) is mid-upgrade, and the caller steps aside instead of racing it.
+ */
+async function claimForUpgrade(env: Env, batchId: string, at = Date.now()): Promise<boolean> {
+  const until = new Date(at + 120_000).toISOString();
+  const result = await env.DB.prepare(
+    "UPDATE ots_batches SET claimed_until = ? WHERE batch_id = ? AND state <> 'registered' AND (claimed_until IS NULL OR claimed_until < ?)",
+  )
+    .bind(until, batchId, new Date(at).toISOString())
+    .run();
+  return changed(result) > 0;
+}
+
+async function releaseClaim(env: Env, batchId: string): Promise<void> {
+  await env.DB.prepare('UPDATE ots_batches SET claimed_until = NULL WHERE batch_id = ?').bind(batchId).run().catch(() => {});
 }
 
 /** State is derived from the proof bytes we are about to store (R2), never from a calendar's word alone. */
@@ -168,67 +201,135 @@ async function submitBatch(env: Env, calendars: string[], row: OtsBatchRow): Pro
 }
 
 /**
- * Upgrade one batch: query its still-pending calendar paths and merge the responses into the stored proof.
- * The adapter never mutates the caller's proof on failure and never removes earlier pending paths, so a failed
- * or lost upgrade only delays (R7); an attestation claim in the proof advances D1 to 'attested' — a claim, not
- * a verification (R4). Upgrades are safe to repeat and safe to run concurrently; last R2 write wins, which can
- * drop one merged branch until the next attempt but never over-claims.
+ * Upgrade one claimed batch: query its still-pending calendar paths and merge the responses into the stored
+ * proof. The adapter never mutates the caller's proof on failure and never removes earlier pending paths, so
+ * a failed or lost upgrade only delays (R7); an attestation claim in the proof advances D1 to 'attested' — a
+ * claim, not a verification (R4). Real failures back off (an hour to a day); waiting (a calendar 404) never
+ * does. The claim is always released, so a crashed writer's stale claim is the only thing left behind.
  */
 async function upgradeBatch(env: Env, calendars: string[], row: OtsBatchRow): Promise<OtsBatchResponse> {
-  const digest = unhex(row.digest);
-  const stored = await getProof(env, row.batch_id);
-  if (!stored) return { batchId: row.batch_id, digest: row.digest, state: row.state, submittedAt: row.submitted_at, updatedAt: row.updated_at, errors: [] };
-  const adapter = createOtsAdapter({ calendars });
-  const result = await adapter.upgrade(digest, stored);
-  const proof = result.proof ?? stored;
-  const at = new Date().toISOString();
-  await recordFailures(env, row.batch_id, 'upgrade', result.errors, at);
-  if (equalBytes(stored, proof)) {
-    await env.DB.prepare('UPDATE ots_batches SET updated_at = ? WHERE batch_id = ?').bind(at, row.batch_id).run();
-    return { batchId: row.batch_id, digest: row.digest, state: row.state, submittedAt: row.submitted_at, updatedAt: at, errors: result.errors };
+  try {
+    const digest = unhex(row.digest);
+    const stored = await getProof(env, row.batch_id);
+    if (!stored) return { batchId: row.batch_id, digest: row.digest, state: row.state, submittedAt: row.submitted_at, updatedAt: row.updated_at, errors: [] };
+    const adapter = createOtsAdapter({ calendars });
+    const result = await adapter.upgrade(digest, stored);
+    const proof = result.proof ?? stored;
+    const at = new Date().toISOString();
+    await recordFailures(env, row.batch_id, 'upgrade', result.errors, at);
+    const failures = result.errors.filter((error) => !isWaiting(error));
+    const backoffMs = failures.length ? nextBackoff(row.backoff_ms) : 0;
+    const nextTryAt = new Date(Date.now() + backoffMs).toISOString();
+    if (equalBytes(stored, proof)) {
+      await env.DB.prepare('UPDATE ots_batches SET updated_at = ?, backoff_ms = ?, next_try_at = ? WHERE batch_id = ?')
+        .bind(at, backoffMs || null, nextTryAt, row.batch_id)
+        .run();
+      return { batchId: row.batch_id, digest: row.digest, state: row.state, submittedAt: row.submitted_at, updatedAt: at, errors: result.errors };
+    }
+    const state = stateFromProof(digest, proof);
+    await env.EVIDENCE!.put(PROOF_KEY(row.batch_id), proof.buffer as ArrayBuffer);
+    if (state === 'attested') {
+      await env.DB.prepare(
+        "UPDATE ots_batches SET state = 'attested', updated_at = ?, backoff_ms = ?, next_try_at = ? WHERE batch_id = ? AND state = 'pending'",
+      )
+        .bind(at, backoffMs || null, nextTryAt, row.batch_id)
+        .run();
+    } else {
+      await env.DB.prepare('UPDATE ots_batches SET updated_at = ?, backoff_ms = ?, next_try_at = ? WHERE batch_id = ?')
+        .bind(at, backoffMs || null, nextTryAt, row.batch_id)
+        .run();
+    }
+    return { batchId: row.batch_id, digest: row.digest, state: state === 'attested' ? 'attested' : row.state, submittedAt: row.submitted_at, updatedAt: at, errors: result.errors };
+  } finally {
+    await releaseClaim(env, row.batch_id);
   }
-  const state = stateFromProof(digest, proof);
-  await env.EVIDENCE!.put(PROOF_KEY(row.batch_id), proof.buffer as ArrayBuffer);
-  if (state === 'attested') {
-    await env.DB.prepare(
-      "UPDATE ots_batches SET state = 'attested', updated_at = ? WHERE batch_id = ? AND state = 'pending'",
-    )
-      .bind(at, row.batch_id)
-      .run();
-  } else {
-    await env.DB.prepare('UPDATE ots_batches SET updated_at = ? WHERE batch_id = ?').bind(at, row.batch_id).run();
-  }
-  return { batchId: row.batch_id, digest: row.digest, state: state === 'attested' ? 'attested' : row.state, submittedAt: row.submitted_at, updatedAt: at, errors: result.errors };
+}
+
+/** One cron invocation: the machine's own record, since it has no HTTP actor and writes no audit rows. */
+interface OtsRunRow {
+  at: string;
+  upgraded: number;
+  failed: number;
+  busy: number;
+  stuck_registered: number;
+  reason?: string;
+}
+
+async function writeRun(env: Env, run: OtsRunRow): Promise<void> {
+  await env.DB.prepare('INSERT INTO ots_runs (at, upgraded, failed, busy, stuck_registered, reason) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(run.at, run.upgraded, run.failed, run.busy, run.stuck_registered, run.reason ?? null)
+    .run()
+    .catch(() => {});
+  await env.DB.prepare('DELETE FROM ots_runs WHERE at < ?').bind(new Date(Date.now() - 7 * 86_400_000).toISOString()).run().catch(() => {});
+}
+
+/** Failures are data, not an ever-growing pile: keep the most recent attempts per batch. */
+async function pruneAttempts(env: Env, batchId: string, keep = 100): Promise<void> {
+  await env.DB.prepare(
+    'DELETE FROM ots_attempts WHERE batch_id = ? AND id NOT IN (SELECT id FROM ots_attempts WHERE batch_id = ? ORDER BY id DESC LIMIT ?)',
+  )
+    .bind(batchId, batchId, keep)
+    .run()
+    .catch(() => {});
 }
 
 /**
- * Cron seam (D2c): upgrade the batches that have a proof, oldest attempt first. Called by the upgrade Worker
- * with the same D1/R2 bindings (no HTTP, no actor, so attempts rows are its record). Returns counts; a batch
- * whose local state is rejected (bad bytes, digest mismatch) is recorded as one failed attempt and skipped.
+ * Cron seam (D2c): upgrade pending batches, oldest attempt first, until the limit or the deadline. Called by
+ * the upgrade Worker with the same D1/R2 bindings (no HTTP, no actor: ots_attempts failures and one ots_runs
+ * row per invocation are its record). 'attested' is terminal for the loop — its proof holds its attestation
+ * claim, and re-polling it forever would only grow failure rows. The loop never submits: nothing creates a
+ * public commitment without a human, so a batch stuck 'registered' waits for a staff resume (D-C).
  */
-export async function runOtsUpgrades(env: Env, limit = 10): Promise<{ upgraded: number; failed: number; reason?: string }> {
+export async function runOtsUpgrades(
+  env: Env,
+  limit = 10,
+  deadlineMs = 25_000,
+): Promise<{ upgraded: number; failed: number; busy: number; stuckRegistered: number; reason?: string }> {
   const calendars = parseCalendars(env);
-  if (!calendars) return { upgraded: 0, failed: 0, reason: 'ots_unavailable' };
-  if (!env.EVIDENCE) return { upgraded: 0, failed: 0, reason: 'evidence_storage_unavailable' };
+  const writeReason = async (reason: string) => {
+    await writeRun(env, { at: new Date().toISOString(), upgraded: 0, failed: 0, busy: 0, stuck_registered: 0, reason });
+    return { upgraded: 0, failed: 0, busy: 0, stuckRegistered: 0, reason };
+  };
+  if (!calendars) return writeReason('ots_unavailable');
+  if (!env.EVIDENCE) return writeReason('evidence_storage_unavailable');
+  const runEnd = Date.now() + deadlineMs;
+  const at = new Date().toISOString();
+  const stuck = await env.DB.prepare("SELECT COUNT(*) AS n FROM ots_batches WHERE state = 'registered' AND updated_at < ?")
+    .bind(new Date(Date.now() - 3_600_000).toISOString())
+    .first<{ n: number }>();
   const { results } = await env.DB.prepare(
-    "SELECT * FROM ots_batches WHERE state <> 'registered' ORDER BY updated_at ASC LIMIT ?",
+    "SELECT * FROM ots_batches WHERE state = 'pending' AND (next_try_at IS NULL OR next_try_at <= ?) ORDER BY updated_at ASC LIMIT ?",
   )
-    .bind(limit)
+    .bind(at, limit)
     .all<OtsBatchRow>();
   let upgraded = 0;
   let failed = 0;
+  let busy = 0;
   for (const row of results) {
+    if (Date.now() > runEnd) break;
+    if (!(await claimForUpgrade(env, row.batch_id))) {
+      busy++;
+      continue;
+    }
     try {
       const result = await upgradeBatch(env, calendars, row);
-      result.errors.length ? failed++ : upgraded++;
+      result.errors.some((error) => !isWaiting(error)) ? failed++ : upgraded++;
     } catch (error) {
       failed++;
       const code = error instanceof OtsError ? error.code : 'internal';
       await recordFailures(env, row.batch_id, 'upgrade', [{ calendar: '-', code }], new Date().toISOString()).catch(() => {});
+      await env.DB.prepare('UPDATE ots_batches SET backoff_ms = ?, next_try_at = ? WHERE batch_id = ?')
+        .bind(nextBackoff(row.backoff_ms), new Date(Date.now() + nextBackoff(row.backoff_ms)).toISOString(), row.batch_id)
+        .run()
+        .catch(() => {});
+      await releaseClaim(env, row.batch_id);
     }
+    await pruneAttempts(env, row.batch_id);
   }
-  return { upgraded, failed };
+  await writeRun(env, { at, upgraded, failed, busy, stuck_registered: stuck?.n ?? 0 });
+  return { upgraded, failed, busy, stuckRegistered: stuck?.n ?? 0 };
 }
+
 
 /** Admin routes (D4a: everyone behind Access, audited). Response types stay server-local (D3a). */
 export function registerOtsRoutes(app: Hono<AdminEnv>, audit: Audit) {
@@ -250,6 +351,9 @@ export function registerOtsRoutes(app: Hono<AdminEnv>, audit: Audit) {
         attempts.set(row.batch_id, list);
       }
     }
+    const lastRun = await c.env.DB.prepare(
+      'SELECT at, upgraded, failed, busy, stuck_registered, reason FROM ots_runs ORDER BY at DESC LIMIT 1',
+    ).first<OtsRunRow>();
     return c.json({
       batches: results.map((row) => ({
         batchId: row.batch_id,
@@ -261,6 +365,8 @@ export function registerOtsRoutes(app: Hono<AdminEnv>, audit: Audit) {
         updatedAt: row.updated_at,
         attempts: (attempts.get(row.batch_id) ?? []).map((row2) => ({ kind: row2.kind, at: row2.at, calendar: row2.calendar, code: row2.code })),
       })),
+      // The cron Worker's heartbeat (D-D): a dead Worker is a stopped clock here, a misconfigured one a reason.
+      lastRun: lastRun ? { at: lastRun.at, upgraded: lastRun.upgraded, failed: lastRun.failed, busy: lastRun.busy, stuckRegistered: lastRun.stuck_registered, reason: lastRun.reason ?? null } : null,
     });
   });
 
@@ -290,6 +396,8 @@ export function registerOtsRoutes(app: Hono<AdminEnv>, audit: Audit) {
     if (!row) return c.json({ error: 'not_found' }, 404);
     // Upgrade edges exist only from a non-registered node: nothing to upgrade until a proof was accepted.
     if (row.state === 'registered') return c.json({ error: 'not_submitted' }, 409);
+    // The claim is the only door into an upgrade: a cron run or another request mid-upgrade owns the batch.
+    if (!(await claimForUpgrade(c.env, row.batch_id))) return c.json({ error: 'batch_busy' }, 409);
     await audit(c, 'upgrade_ots_batch', null, row.batch_id);
     return c.json(await upgradeBatch(c.env, calendars, row));
   });

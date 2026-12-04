@@ -194,6 +194,24 @@ describe('HTTP bounds', () => {
     }
   });
 
+  it('reports a 404 on an upgrade GET as not_found (waiting), keeping the proof', async () => {
+    const fetcher = replying([pending()]);
+    const adapter = createOtsAdapter({ calendars: [CALENDAR], fetch: fetcher });
+    const submitted = await adapter.submit(request());
+    fetcher.mockImplementation(async () => new Response(null, { status: 404 }));
+    const result = await adapter.upgrade(DIGEST, submitted.proof!);
+    expect(result.status).toBe('pending');
+    expect(result.errors).toEqual([{ calendar: CALENDAR, code: 'not_found' }]);
+    expect(result.proof).toEqual(submitted.proof);
+  });
+
+  it('reports a 404 on a submission POST as bad_response', async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => new Response(null, { status: 404 }));
+    const result = await createOtsAdapter({ calendars: [CALENDAR], fetch: fetcher }).submit(request());
+    expect(result.errors).toEqual([{ calendar: CALENDAR, code: 'bad_response' }]);
+    expect(result.proof).toBeNull();
+  });
+
   it('limits streamed bytes even without a trustworthy content-length and cancels the stream', async () => {
     const cancel = vi.fn();
     const fetcher = vi.fn<typeof fetch>(async () => new Response(new ReadableStream({

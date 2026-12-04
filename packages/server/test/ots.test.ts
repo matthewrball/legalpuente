@@ -37,12 +37,16 @@ const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padSt
 const sha256 = async (bytes: Uint8Array) => new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes)));
 
 /** Fetch stub: POST /digest is a submission, GET /timestamp/... is an upgrade; failUrls always throw. */
-function stubCalendars(fetches: { post?: Leaf[]; get?: Leaf[]; failPost?: boolean; failGet?: boolean; failUrls?: string[] } = {}) {
+function stubCalendars(fetches: { post?: Leaf[]; get?: Leaf[]; failPost?: boolean; failGet?: boolean; failUrls?: string[]; notFoundGet?: boolean } = {}) {
   const calls: { url: string; method: string; body?: Uint8Array }[] = [];
   const fetcher = vi.fn<typeof fetch>(async (input, init) => {
     const url = input instanceof URL ? input.href : input.toString();
     calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? new Uint8Array(init.body as Uint8Array) : undefined });
     if (fetches.failUrls?.some((prefix) => url.startsWith(prefix))) throw new Error('fictional outage');
+    if (init?.method !== 'POST' && fetches.notFoundGet && url.includes('/timestamp/')) {
+      // Healthy waiting: calendars answer 404 while the commitment still waits on Bitcoin.
+      return new Response(null, { status: 404 });
+    }
     if (init?.method === 'POST') {
       if (fetches.failPost) throw new Error('fictional outage');
       return new Response(calendarBody(fetches.post ?? [pending()]));
@@ -294,15 +298,93 @@ describe('the cron seam', () => {
     const batchId = ((await res.json()) as { batchId: string }).batchId;
     stubCalendars({ get: [bitcoin(789)] });
     const result = await runOtsUpgrades(env);
-    expect(result).toEqual({ upgraded: 1, failed: 0 });
+    expect(result).toMatchObject({ upgraded: 1, failed: 0, busy: 0, stuckRegistered: 0 });
     expect(sqlite.prepare('SELECT state FROM ots_batches').get()).toEqual({ state: 'attested' });
     expect(sqlite.prepare("SELECT COUNT(*) AS n FROM audit WHERE action = 'upgrade_ots_batch'").get()).toEqual({ n: 0 });
+    expect(sqlite.prepare('SELECT upgraded, failed, busy, stuck_registered, reason FROM ots_runs').get()).toEqual({
+      upgraded: 1, failed: 0, busy: 0, stuck_registered: 0, reason: null,
+    });
+    // The claim is released when the upgrade ends.
+    expect(sqlite.prepare('SELECT claimed_until FROM ots_batches').get()).toEqual({ claimed_until: null });
   });
 
   it('reports why it did nothing when the feature is off or storage is missing', async () => {
-    const { env } = setup({ OTS_CALENDARS: undefined });
-    expect(await runOtsUpgrades(env)).toEqual({ upgraded: 0, failed: 0, reason: 'ots_unavailable' });
+    const { env, sqlite } = setup({ OTS_CALENDARS: undefined });
+    expect(await runOtsUpgrades(env)).toMatchObject({ upgraded: 0, failed: 0, reason: 'ots_unavailable' });
+    // A misconfigured Worker is a visible heartbeat reason, not silence.
+    expect(sqlite.prepare('SELECT reason FROM ots_runs').get()).toEqual({ reason: 'ots_unavailable' });
     const { env: noStorage } = setup({ EVIDENCE: undefined });
-    expect(await runOtsUpgrades(noStorage)).toEqual({ upgraded: 0, failed: 0, reason: 'evidence_storage_unavailable' });
+    expect(await runOtsUpgrades(noStorage)).toMatchObject({ upgraded: 0, failed: 0, reason: 'evidence_storage_unavailable' });
+  });
+});
+
+describe('the hardened loop', () => {
+  it('treats an attested batch as terminal: no re-polling, no failure rows', async () => {
+    const { env, sqlite, register } = setup();
+    stubCalendars();
+    await register();
+    stubCalendars({ get: [bitcoin()] });
+    expect(await runOtsUpgrades(env)).toMatchObject({ upgraded: 1, failed: 0 });
+    const { fetcher } = stubCalendars({ get: [bitcoin()] });
+    expect(await runOtsUpgrades(env)).toMatchObject({ upgraded: 0, failed: 0, busy: 0 });
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM ots_attempts').get()).toEqual({ n: 0 });
+    expect(sqlite.prepare('SELECT state FROM ots_batches').get()).toEqual({ state: 'attested' });
+  });
+
+  it('steps aside from a batch another writer owns, and takes it once the claim is stale', async () => {
+    const { env, sqlite, register, upgrade, audit } = setup();
+    stubCalendars();
+    await register();
+    const batchId = (sqlite.prepare('SELECT batch_id FROM ots_batches').get() as { batch_id: string }).batch_id;
+    sqlite.prepare('UPDATE ots_batches SET claimed_until = ? WHERE batch_id = ?')
+      .run(new Date(Date.now() + 120_000).toISOString(), batchId);
+    const busy = await upgrade(batchId);
+    expect(busy.status).toBe(409);
+    expect(await busy.json()).toEqual({ error: 'batch_busy' });
+    expect(audit('upgrade_ots_batch')).toEqual([]); // a claim refusal is not an upgrade attempt
+    expect(await runOtsUpgrades(env)).toMatchObject({ upgraded: 0, failed: 0, busy: 1 });
+    // Crashed writer: the claim goes stale and the next run owns the batch.
+    sqlite.prepare('UPDATE ots_batches SET claimed_until = ? WHERE batch_id = ?')
+      .run(new Date(Date.now() - 1_000).toISOString(), batchId);
+    stubCalendars({ get: [bitcoin()] });
+    expect(await runOtsUpgrades(env)).toMatchObject({ upgraded: 1, failed: 0 });
+    expect(sqlite.prepare('SELECT state FROM ots_batches').get()).toEqual({ state: 'attested' });
+  });
+
+  it('backs off real failures, never waiting, and counts stuck registrations', async () => {
+    const { env, sqlite, register } = setup();
+    stubCalendars();
+    await register();
+    stubCalendars({ failGet: true });
+    await runOtsUpgrades(env);
+    let row = sqlite.prepare('SELECT backoff_ms, next_try_at FROM ots_batches').get() as { backoff_ms: number; next_try_at: string };
+    expect(row.backoff_ms).toBe(3_600_000); // real errors double from one hour
+    expect(new Date(row.next_try_at).getTime()).toBeGreaterThan(Date.now());
+    const { fetcher } = stubCalendars({ failGet: true });
+    expect(await runOtsUpgrades(env)).toMatchObject({ upgraded: 0, failed: 0, busy: 0 }); // backoff skips it
+    expect(fetcher).not.toHaveBeenCalled();
+    // Waiting (a calendar 404) is a row, not a failure: no extra backoff, nothing to step aside from.
+    sqlite.prepare('UPDATE ots_batches SET next_try_at = NULL').run();
+    stubCalendars({ notFoundGet: true });
+    expect(await runOtsUpgrades(env)).toMatchObject({ upgraded: 1, failed: 0 });
+    expect(sqlite.prepare('SELECT code FROM ots_attempts ORDER BY id DESC LIMIT 1').get()).toEqual({ code: 'not_found' });
+    expect(sqlite.prepare('SELECT backoff_ms FROM ots_batches').get()).toEqual({ backoff_ms: null });
+    // Stuck: registered over an hour with nothing accepted anywhere. Only staff can resume those.
+    sqlite.prepare("UPDATE ots_batches SET state = 'registered', updated_at = ?").run(new Date(Date.now() - 7_200_000).toISOString());
+    expect(await runOtsUpgrades(env)).toMatchObject({ upgraded: 0, failed: 0, stuckRegistered: 1 });
+  });
+
+  it('prunes attempts to the most recent ones per batch', async () => {
+    const { env, sqlite, register } = setup();
+    stubCalendars({ failGet: true });
+    await register();
+    const batchId = (sqlite.prepare('SELECT batch_id FROM ots_batches').get() as { batch_id: string }).batch_id;
+    for (let i = 0; i < 105; i++) {
+      sqlite.prepare('INSERT INTO ots_attempts (batch_id, kind, at, calendar, code) VALUES (?, ?, ?, ?, ?)')
+        .run(batchId, 'upgrade', new Date(Date.now() + i).toISOString(), CALENDAR, 'request_failed');
+    }
+    await runOtsUpgrades(env);
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM ots_attempts').get()).toEqual({ n: 100 });
   });
 });

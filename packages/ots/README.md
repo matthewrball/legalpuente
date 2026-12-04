@@ -52,6 +52,7 @@ Persist byte arrays as bytes or explicitly encode them (for example, base64); pl
 - Explicit HTTPS calendar allowlist; no implicit defaults. Upgrade URLs embedded in a proof are untrusted until matched against that allowlist. Configure trusted public calendars, not arbitrary user-supplied URLs.
 - Redirects are rejected. Credentials are omitted. Deadlines cover both fetching and streaming the response, and abort the request on timeout.
 - Calendar responses are limited to 10,000 bytes while streaming, independently of `Content-Length`. Detached proofs are limited to 64 KiB, 128 tree levels, 2,048 nodes and 128 leaves; operation messages are bounded to the OTS 4,096-byte limit.
+- A calendar answering 404 on an upgrade GET is reported as `not_found`: while a commitment waits on Bitcoin that is the normal answer, i.e. waiting rather than failure. Only upgrades: a 404 on a submission POST is `bad_response`.
 - Unsupported-only responses, malformed proofs and mismatched digests are not accepted as successful submissions. Errors do not expose remote bodies or underlying fetch exception messages.
 - Calendar responses remain untrusted claims. A calendar can provide a fake Bitcoin height; this package does not turn that into a verified timestamp. Independent verification must check the expected digest, proof operations and Bitcoin commitment under an explicitly chosen trust policy.
 - Proofs expose nonces, calendar references and any included attestation paths. Keep them private unless disclosure is authorized; they are not anonymous receipts.
