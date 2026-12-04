@@ -1,9 +1,18 @@
 import { useState } from 'react';
 import { ApiError } from '../../api';
-import { dropChunks } from '../../dictation/recovery';
+import { dropChunks, recoverRecordings } from '../../dictation/recovery';
 import { recordingsAllowed } from '../../evidence';
 import { useApp, useStrings } from '../../store';
-import { EvidenceConsentError, RecordingConsentError, evidenceAllowed, hasRecordings, submitDraft, type SubmitProgress } from '../../submit';
+import {
+  EvidenceConsentError,
+  RecordingConsentError,
+  UnfinishedRecordingError,
+  evidenceAllowed,
+  hasRecordings,
+  hasUnfinishedRecordings,
+  submitDraft,
+  type SubmitProgress,
+} from '../../submit';
 import { Actions, ScreenHead } from '../../ui/Frame';
 import { Icon, type IconName } from '@legalpuente/ui/Icon';
 import { DemoNote } from './common';
@@ -47,6 +56,11 @@ const S = {
       `Usted ya no autoriza guardar grabaciones de voz, pero ${n === 1 ? 'hay una grabación' : `hay ${n} grabaciones`} en su relato. No se envió nada.`,
     dropRecordings: 'Borrar las grabaciones y conservar el texto',
     reviewConsent: 'Revisar mi consentimiento',
+    unfinished:
+      'Una grabación de voz no terminó de guardarse. No se envió nada, porque después de enviar este teléfono lo borra todo. Intente recuperarla; si no se puede, puede descartarla y conservar el texto.',
+    recoverTake: 'Recuperar la grabación',
+    discardTake: 'Descartar la grabación',
+    discardTakeSure: 'Sí, descartarla',
   },
   en: {
     title: 'Send your account',
@@ -83,15 +97,21 @@ const S = {
       `You no longer allow voice recordings to be kept, but your account has ${n === 1 ? 'one recording' : `${n} recordings`}. Nothing was sent.`,
     dropRecordings: 'Delete the recordings, keep the text',
     reviewConsent: 'Review my consent',
+    unfinished:
+      'A voice recording did not finish saving. Nothing was sent, because this phone erases everything after sending. Try to recover it; if that fails, you can discard it and keep the text.',
+    recoverTake: 'Recover the recording',
+    discardTake: 'Discard the recording',
+    discardTakeSure: 'Yes, discard it',
   },
 };
 
-type ErrorReason = 'offline' | 'failed' | 'notFound' | 'tooMany' | 'evidence' | 'recordings' | 'unsigned';
+type ErrorReason = 'offline' | 'failed' | 'notFound' | 'tooMany' | 'evidence' | 'recordings' | 'unfinished' | 'unsigned';
 type Phase = { kind: 'idle' } | { kind: 'progress'; progress: SubmitProgress } | { kind: 'error'; reason: ErrorReason };
 
 function reasonFor(error: unknown): ErrorReason {
   if (error instanceof EvidenceConsentError) return 'evidence';
   if (error instanceof RecordingConsentError) return 'recordings';
+  if (error instanceof UnfinishedRecordingError) return 'unfinished';
   if (error instanceof ApiError) {
     if (error.status === 404) return 'notFound';
     if (error.status === 429) return 'tooMany';
@@ -105,6 +125,7 @@ export function FinishScreen() {
   const { draft, show, readEvidence, goTo } = app;
   const s = useStrings(S);
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   if (!draft) return null;
 
   const addition = draft.addition === true;
@@ -123,6 +144,10 @@ export function FinishScreen() {
     }
     if (hasRecordings(draft) && !recordingsAllowed(draft.consent)) {
       setPhase({ kind: 'error', reason: 'recordings' });
+      return;
+    }
+    if (hasUnfinishedRecordings(draft)) {
+      setPhase({ kind: 'error', reason: 'unfinished' });
       return;
     }
     if (!navigator.onLine) {
@@ -160,6 +185,31 @@ export function FinishScreen() {
       }
       return { ...d, answers, evidence: d.evidence.filter((item) => !item.recording), recordings: [] };
     });
+    setPhase({ kind: 'idle' });
+  }
+
+  /** Tries again to join the unfinished takes into files; what still fails stays listed. */
+  async function recoverTakes() {
+    if (!draft) return;
+    await recoverRecordings(draft.recordings ?? [], {
+      read: readEvidence,
+      put: app.putEvidence,
+      remove: app.removeEvidence,
+      updateDraft: app.updateDraft,
+    });
+    setPhase({ kind: 'idle' });
+  }
+
+  /** Drops the unfinished takes (their chunks too) after an explicit second tap; typed text stays. */
+  async function discardTakes() {
+    if (!draft) return;
+    if (!confirmDiscard) {
+      setConfirmDiscard(true);
+      return;
+    }
+    for (const open of draft.recordings ?? []) await dropChunks(open, app.removeEvidence);
+    app.updateDraft((d) => ({ ...d, recordings: [] }));
+    setConfirmDiscard(false);
     setPhase({ kind: 'idle' });
   }
 
@@ -209,6 +259,16 @@ export function FinishScreen() {
                       ? s.unsigned
                       : s[phase.reason]}
               </span>
+              {phase.reason === 'unfinished' ? (
+                <>
+                  <button type="button" className="btn btn-quiet end-alert-dismiss" onClick={() => void recoverTakes()}>
+                    {s.recoverTake}
+                  </button>
+                  <button type="button" className="btn btn-quiet end-alert-dismiss" onClick={() => void discardTakes()}>
+                    {confirmDiscard ? s.discardTakeSure : s.discardTake}
+                  </button>
+                </>
+              ) : null}
               {phase.reason === 'recordings' ? (
                 <>
                   <button type="button" className="btn btn-quiet end-alert-dismiss" onClick={() => void discardRecordings()}>

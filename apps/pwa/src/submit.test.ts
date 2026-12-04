@@ -1,7 +1,7 @@
 import { openBytes, openJson, type OrgKeys, type Submission, type TestimonyPayload } from '@legalpuente/schema';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newDraft, type Draft } from './draft';
-import { EvidenceConsentError, RecordingConsentError, submitDraft } from './submit';
+import { EvidenceConsentError, RecordingConsentError, submitDraft, UnfinishedRecordingError } from './submit';
 
 const keys = vi.hoisted(() => ({ public: null as OrgKeys | null }));
 const sent = vi.hoisted(() => ({ submissions: [] as Submission[], additions: [] as Submission[], uploads: [] as Uint8Array[] }));
@@ -164,6 +164,29 @@ describe('submitDraft', () => {
     // With consent in place the recording travels sealed, like any evidence.
     await submitDraft(recorded, fileBytes, () => {});
     expect(sent.uploads).toHaveLength(1);
+  });
+
+  it('sends nothing while a recording is still unfinished, so the wipe after sending cannot destroy it', async () => {
+    const draft: Draft = {
+      ...signedDraft(),
+      evidence: [],
+      consent: { internal_use: true, receive_evidence: true, record_audio: true },
+      recordings: [
+        {
+          id: crypto.randomUUID(),
+          name: 'Grabación D.1 (1).webm',
+          mimeType: 'audio/webm',
+          startedAt: new Date().toISOString(),
+          chunks: 2,
+          questionId: 'general.D.1',
+          durationMs: 8000,
+          transcription: 'pending',
+        },
+      ],
+    };
+    await expect(submitDraft(draft, fileBytes, () => {})).rejects.toBeInstanceOf(UnfinishedRecordingError);
+    expect(sent.uploads).toHaveLength(0);
+    expect(sent.submissions).toHaveLength(0);
   });
 
   it('sends a new case under the number made for it, and an addition under the original case’s number', async () => {

@@ -34,6 +34,18 @@ export class RecordingConsentError extends Error {
   }
 }
 
+/**
+ * A voice recording was cut short (crash, reload, storage error) and has not been joined into a file yet. Sending
+ * now would leave it behind, and the phone erases everything after sending: recover it or discard it first.
+ */
+export class UnfinishedRecordingError extends Error {
+  constructor() {
+    super('a voice recording is not finished yet');
+  }
+}
+
+export const hasUnfinishedRecordings = (draft: Pick<Draft, 'recordings'>): boolean => (draft.recordings ?? []).length > 0;
+
 /** Evidence may leave the phone only with an explicit "Sí" to receiving evidence. */
 export function evidenceAllowed(draft: Pick<Draft, 'consent'>): boolean {
   return draft.consent[COMMON_CONSENT.receiveEvidence.id] === true;
@@ -56,6 +68,7 @@ export async function submitDraft(
   // Checked before any network call: nothing is uploaded or sent unless consent allows it, as it stands now.
   if (draft.evidence.length > 0 && !evidenceAllowed(draft)) throw new EvidenceConsentError();
   if (hasRecordings(draft) && !recordingsAllowed(draft.consent)) throw new RecordingConsentError();
+  if (hasUnfinishedRecordings(draft)) throw new UnfinishedRecordingError();
   const signature = draft.consentSignature;
   if (!signature?.signedAt) throw new Error('consent was not signed');
   const instrument = instrumentFor(draft);
