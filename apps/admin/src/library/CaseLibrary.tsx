@@ -1,6 +1,7 @@
 /**
  * "Antecedentes de la biblioteca" in the draft case file: passages from the public library found with queries
- * built from the case (no names, no identity data), numbered [B1], [B2]… so the drafting model and the printed
+ * built from the case (see `libraryQueries`: no identity sheet, narratives or sensitive questions, but places and
+ * institutions as typed), numbered [B1], [B2]… so the drafting model and the printed
  * file cite them the same way. When the library is not running this is a short note, never an error wall.
  */
 import type { BrainPassage } from '@legalpuente/schema';
@@ -71,7 +72,7 @@ const S = {
     retry: 'Reintentar',
     empty: 'La biblioteca no encontró pasajes relacionados con este caso.',
     intro:
-      'Pasajes de documentos públicos encontrados con búsquedas armadas a partir del caso, sin nombres ni datos de identidad. Son un punto de partida: verifique cada uno en la fuente.',
+      'Pasajes de documentos públicos encontrados con búsquedas armadas a partir del caso. Las búsquedas no usan la hoja de identidad, los relatos ni las preguntas sensibles, pero copian los lugares e instituciones tal como se escribieron, y eso puede identificar a alguien; solo van a la biblioteca de esta computadora. Son un punto de partida: verifique cada uno en la fuente.',
     queries: 'Búsquedas',
   },
   en: {
@@ -83,7 +84,7 @@ const S = {
     retry: 'Try again',
     empty: 'The library found no passages related to this case.',
     intro:
-      'Passages from public documents found with searches built from the case, without names or identity data. They are a starting point: check each one against the source.',
+      'Passages from public documents found with searches built from the case. The searches leave out the identity sheet, narratives and sensitive questions, but copy places and institutions as typed, which can identify someone; they go only to the library on this computer. They are a starting point: check each one against the source.',
     queries: 'Searches',
   },
 };

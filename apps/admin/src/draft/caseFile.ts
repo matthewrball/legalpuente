@@ -748,7 +748,9 @@ const YEAR = /\b(19[5-9]\d|20\d{2})\b/g;
 /**
  * Two to four retrieval queries for the public library, built from what the case is about: instrument and
  * category, where and when it happened, which institutions acted and the violation terms the person chose.
- * Leaves out free narratives, people's names and features, the profile sections and questions tagged [S].
+ * Leaves out the identity sheet, free narratives, people's features, the profile sections and questions tagged [S].
+ * Place and institution answers are copied as typed, so they can still name a person or an address: the queries
+ * must only ever go to the brain on the same computer.
  * Inside a sensitive section (torture, forms of violence) only the listed choice terms are used, never typed text.
  */
 export function libraryQueries(item: OpenedCase, locale: Locale): string[] {
@@ -868,7 +870,7 @@ export const CASE_FILE_STRINGS = {
     noConsentRow: 'Sin fila de consentimiento que lo cubra: enviar solo con un consentimiento específico',
     noHealth: 'No hay respuestas de salud [F].',
     libraryNote:
-      'Pasajes de documentos públicos encontrados en la biblioteca del equipo con búsquedas armadas a partir del caso, sin nombres ni datos de identidad. Verifique cada uno en la fuente.',
+      'Pasajes de documentos públicos encontrados en la biblioteca del equipo con búsquedas armadas a partir del caso. Las búsquedas no usan la hoja de identidad, los relatos ni las preguntas sensibles; los lugares e instituciones se copian tal como se escribieron y pueden identificar a alguien. Verifique cada pasaje en la fuente.',
     none: '—',
   },
   en: {
@@ -926,7 +928,7 @@ export const CASE_FILE_STRINGS = {
     noConsentRow: 'No consent row covers it: forward only with a specific consent',
     noHealth: 'No health [F] answers.',
     libraryNote:
-      'Passages from public documents found in the team library with searches built from the case, without names or identity data. Check each one against the source.',
+      'Passages from public documents found in the team library with searches built from the case. The searches leave out the identity sheet, narratives and sensitive questions; places and institutions are copied as typed and can identify someone. Check each passage against the source.',
     none: '—',
   },
 };
