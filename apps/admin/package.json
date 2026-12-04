@@ -9,7 +9,7 @@
     "build": "tsc --noEmit -p . && vite build",
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run --passWithNoTests",
-    "deploy": "pnpm build && npx -y wrangler@4 pages deploy dist --project-name legalpuente-admin --branch main"
+    "deploy": "pnpm build && CLOUDFLARE_ACCOUNT_ID=e73218389ce199781c1676b3721ffaca npx -y wrangler@4 pages deploy dist --project-name legalpuente-admin --branch main"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",

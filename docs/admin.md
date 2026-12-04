@@ -95,7 +95,7 @@ The signing step of the same design. When deliberately configured, `closeBatch` 
 
 Everything runs in the project lead's personal Cloudflare account, not an organization's. Deploying or changing settings needs a Cloudflare login with access to that account.
 
-The hosting account is `e73218389ce199781c1676b3721ffaca` (display name `Matt@coinsure.io's Account`), pinned by `account_id` in all three Wrangler configurations. Deployment access for this work uses `samo_chat@proton.me`. An exported `CLOUDFLARE_ACCOUNT_ID` must match that id; do not target a member's personal account instead. Account and resource ids are not secrets.
+The hosting account is `e73218389ce199781c1676b3721ffaca` (display name `Matt@coinsure.io's Account`). The OTS Worker pins it with `account_id` in its Wrangler configuration; Pages configurations reject `account_id`, so the two Pages deploy scripts set `CLOUDFLARE_ACCOUNT_ID` instead, and Pages commands run by hand need it exported. Deployment and operations are owned by Matt, using his own login. An exported `CLOUDFLARE_ACCOUNT_ID` must match that id; do not target a member's personal account instead. Account and resource ids are not secrets.
 
 - **R2:** bucket `legalpuente-evidence`, bound as `EVIDENCE` in the two Pages configurations and the OTS Worker configuration.
 - **D1:** database `legalpuente`; its id is in all three `wrangler.toml` files. Apply new migrations with `cd apps/pwa && npx wrangler@4 d1 migrations apply legalpuente --remote`.
@@ -120,9 +120,10 @@ The OTS migrations (0005–0008) apply like every other migration, from `apps/pw
 
 Keep OTS secrets unset for a dark deployment. Before activation, restore/confirm hosting-account membership, observe natural cron heartbeats, approve the calendar allowlist, settle signing-key custody and independent public-key retention, and assess expected batch load against plan limits. Do not generate a production signing key as part of a local smoke test.
 
-Only after team approval, set the calendar list on **both** the admin Pages project and Worker, and the signing key on the **Worker only**. From the repository root, these commands use each project's pinned account configuration and prompt privately for the value:
+Only after team approval, set the calendar list on **both** the admin Pages project and Worker, and the signing key on the **Worker only**. From the repository root, with `CLOUDFLARE_ACCOUNT_ID` exported as above (the Worker also pins it), these commands prompt privately for the value:
 
 ```sh
+export CLOUDFLARE_ACCOUNT_ID=e73218389ce199781c1676b3721ffaca
 (cd apps/admin && npx -y wrangler@4 pages secret put OTS_CALENDARS --project-name legalpuente-admin)
 pnpm --filter @legalpuente/admin run deploy                       # apply the Pages binding change
 (cd workers/ots && npx -y wrangler@4 secret put OTS_CALENDARS)       # same approved list

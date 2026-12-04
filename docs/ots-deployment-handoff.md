@@ -7,7 +7,7 @@ To: Matt · From: @SaamoCha · December 4, 2026
 ## Current state and ownership
 
 - **Requested deployment/operations owner:** Matt; implementation contact: @SaamoCha. Please confirm acceptance using the checklist below.
-- The existing hosting account is `e73218389ce199781c1676b3721ffaca` (`Matt@coinsure.io's Account`), pinned in all three Wrangler configurations.
+- The existing hosting account is `e73218389ce199781c1676b3721ffaca` (`Matt@coinsure.io's Account`), pinned by `account_id` in the Worker configuration and by `CLOUDFLARE_ACCOUNT_ID` in the two Pages deploy scripts (Wrangler rejects `account_id` in Pages configurations).
 - `samo_chat@proton.me` successfully deployed, then lost account access during follow-up; the subsequent removal email confirmed administrator removal of membership. Natural cron delivery was not observed before access was removed. This is not evidence of a runtime outage or failed deployment.
 - You can continue with your own authorized login. Restoring Samo's membership is needed only if you want Samo to perform further Cloudflare work; do not share login credentials or API tokens.
 
