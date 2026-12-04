@@ -15,6 +15,7 @@ It is part of a wider accountability system: an admin backend reviews and approv
 | `packages/server` | Ingestion API and admin API (Hono on Cloudflare Pages Functions, D1, R2). Stores only sealed boxes | Backend team |
 | `packages/schema` | The 8 instruments as typed data (ES/EN), the API contract (zod), sealed-box encryption, and flow helpers | Shared; changes need review from both teams |
 | `services/brain` | Organization brain: local hybrid search (BM25 + multilingual vectors) over the public documentary library, served on `127.0.0.1` for the portal. See [docs/brain.md](docs/brain.md) | Brain team |
+| `services/oi-kit-gateway` | The portal's way to the local model: goose's Open Intelligence Kit ([oi-kit](https://goose-docs.ai/docs/oi-kit/)) provider in front of the model server on this computer, served on `127.0.0.1:8300` (`pnpm oi-kit`). See [docs/brain.md](docs/brain.md) | Brain team |
 | `packages/ui` | Design tokens, CSS primitives and icons shared by the PWA and the portal | PWA team |
 | `docs/api/openapi.yaml` | The ingestion API contract | Backend team |
 | `docs/` | Roadmap, architecture, security model, instrument notes | Everyone |

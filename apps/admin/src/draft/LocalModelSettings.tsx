@@ -33,7 +33,8 @@ const S = {
       unreachable: (endpoint: string) => `No se pudo conectar con ${endpoint}.`,
     },
     howTo: (origin: string) => [
-      `Inicie un servidor compatible con OpenAI en esta computadora y permita el origen ${origin}:`,
+      `Inicie en esta computadora la pasarela oi-kit y, detrás, un servidor de modelos compatible con OpenAI. Si conecta el portal directamente al servidor, permita el origen ${origin}:`,
+      'oi-kit: pnpm oi-kit (http://127.0.0.1:8300/v1, reenvía al servidor del puerto 8000)',
       'MLX (Mac): mlx_lm.server --model <modelo> --port 8000',
       'llama.cpp: llama-server -m <modelo>.gguf --port 8000',
       `Ollama: OLLAMA_ORIGINS=${origin} ollama serve, y use http://127.0.0.1:11434/v1`,
@@ -63,7 +64,8 @@ const S = {
       unreachable: (endpoint: string) => `Could not connect to ${endpoint}.`,
     },
     howTo: (origin: string) => [
-      `Start an OpenAI-compatible server on this computer and allow the origin ${origin}:`,
+      `Start the oi-kit gateway on this computer and, behind it, an OpenAI-compatible model server. If you connect the portal straight to the server, allow the origin ${origin}:`,
+      'oi-kit: pnpm oi-kit (http://127.0.0.1:8300/v1, relays to the server on port 8000)',
       'MLX (Mac): mlx_lm.server --model <model> --port 8000',
       'llama.cpp: llama-server -m <model>.gguf --port 8000',
       `Ollama: OLLAMA_ORIGINS=${origin} ollama serve, and use http://127.0.0.1:11434/v1`,

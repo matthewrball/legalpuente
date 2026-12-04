@@ -10,7 +10,8 @@ flowchart LR
   Portal -.->|"POST /embed: case passages<br/>vectors back, nothing kept"| Brain
   Brain --> Index[("brain.sqlite<br/>library passages, BM25, vectors")]
   Cases["Open cases<br/>decrypted in the tab"] -->|"BM25 + vectors in memory"| Portal
-  Portal -->|"passages + question<br/>localhost only"| Model["Local model<br/>(OpenAI-compatible)"]
+  Portal -->|"passages + question<br/>localhost only"| Gateway["services/oi-kit-gateway<br/>oi-kit provider"]
+  Gateway --> Model["Local model server<br/>(oMLX, OpenAI-compatible)"]
 ```
 
 ## What it does in the portal
@@ -43,4 +44,4 @@ Without `--from`, files come from their public sources. Eight Human Rights Watch
 
 The portal at `legalpuente-admin.pages.dev` talks to the brain on `localhost`. The first time, Chrome asks whether the site may access devices on the local network; allow it. More origins can be allowed with `BRAIN_ORIGINS` (comma-separated). The brain refuses other origins and non-loopback `Host` headers.
 
-Answers need a local OpenAI-compatible model server (for example oMLX, llama.cpp or Ollama) that allows the portal's origin in its CORS settings; see the model settings panel in the portal.
+Answers come from a local model, reached through the **oi-kit gateway** (`services/oi-kit-gateway`, `pnpm oi-kit`, `127.0.0.1:8300/v1`, the portal's default address). The gateway is built on goose's Open Intelligence Kit ([oi-kit](https://goose-docs.ai/docs/oi-kit/)): every model call from the portal (Ask, the case-file draft) arrives as an OpenAI chat request, becomes oi-kit provider messages, and streams back from an oi-kit declarative provider for the model server on this computer (`providers/local.json`: oMLX on port 8000 by default; edit it for llama.cpp, LM Studio or Ollama). It needs [uv](https://docs.astral.sh/uv/), which installs oi-kit's Python bindings on first run. Like the brain, it binds `127.0.0.1`, answers only the portal's origins through a loopback `Host`, keeps and logs nothing, and installs no oi-kit request logger; the model server's key comes with each request from the portal. The portal can still point straight at a model server that allows its origin in CORS; see the model settings panel.

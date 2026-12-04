@@ -14,6 +14,7 @@
     "test": "pnpm -r test",
     "keys:generate": "node scripts/generate-org-keys.mjs",
     "batch-key:generate": "node scripts/generate-batch-signing-key.mjs",
-    "brain": "pnpm --filter @legalpuente/brain serve"
+    "brain": "pnpm --filter @legalpuente/brain serve",
+    "oi-kit": "uv run services/oi-kit-gateway/gateway.py"
   }
 }

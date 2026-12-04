@@ -5,7 +5,8 @@
  */
 import type { Locale } from '@legalpuente/schema';
 
-export const DEFAULT_ENDPOINT = 'http://127.0.0.1:8000/v1';
+/** The oi-kit gateway (services/oi-kit-gateway, `pnpm oi-kit`), which relays to the model server on this computer. */
+export const DEFAULT_ENDPOINT = 'http://127.0.0.1:8300/v1';
 
 const LOCAL_HOSTS: readonly string[] = ['localhost', '127.0.0.1', '[::1]'];
 

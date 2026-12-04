@@ -1,0 +1,18 @@
+{
+  "name": "local",
+  "engine": "openai",
+  "display_name": "Local model server (this computer)",
+  "description": "OpenAI-compatible model server on this computer (oMLX by default). Edit base_url and models for llama.cpp, LM Studio or Ollama's /v1.",
+  "api_key_env": "LP_LOCAL_MODEL_KEY",
+  "base_url": "http://127.0.0.1:8000/v1/chat/completions",
+  "models": [
+    {
+      "name": "Inkling-2-Mini-oQ4e-mtp",
+      "context_limit": 32768
+    }
+  ],
+  "dynamic_models": true,
+  "supports_streaming": true,
+  "headers": null,
+  "timeout_seconds": 600
+}
