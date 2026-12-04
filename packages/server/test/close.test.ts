@@ -321,6 +321,27 @@ describe('a close that closes nothing is a visible reason, never silence (R8)', 
 });
 
 describe('one close per slot, never a partial anything', () => {
+  it('checks the final record INSERT result, never a leaf UPDATE result, before registering D', async () => {
+    const t = setup();
+    const { fetcher } = stubCalendars();
+    await t.sent();
+    // Pin the D1 batch-result boundary: the leaf statement reports one change, but the guarded record
+    // INSERT reports none. This stub performs no writes; the close must inspect the final statement,
+    // report the lost race, and never register or submit a digest based on a leaf statement's result.
+    const batch = vi.spyOn(t.env.DB, 'batch').mockImplementationOnce(async (statements) =>
+      statements.map((_, index) => ({ results: [], meta: { changes: index === statements.length - 1 ? 0 : 1 } })),
+    );
+
+    expect(await closeBatch(t.env, { slot: '2026-12-03' })).toEqual({ closed: false, reason: 'close_lost_race' });
+    expect(batch).toHaveBeenCalledTimes(1);
+    expect(batch.mock.calls[0]![0]).toHaveLength(2); // one leaf UPDATE followed by the record INSERT
+    expect(t.batchRecords()).toEqual([]);
+    expect(t.sqlite.prepare('SELECT COUNT(*) AS n FROM ots_batches').get()).toEqual({ n: 0 });
+    expect(t.manifests().every((row) => row.batch_number === null)).toBe(true);
+    expect(t.runs().map((run) => run.reason)).toEqual(['close_lost_race']);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it('lets two closes of the same slot race: one closes, the other marks nothing and records why', async () => {
     const t = setup();
     stubCalendars();

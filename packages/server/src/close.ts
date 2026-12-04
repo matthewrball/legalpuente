@@ -253,7 +253,9 @@ export async function closeBatch(env: Env, options: { slot: string; at?: string 
   );
   let inserted: unknown;
   try {
-    [inserted] = await env.DB.batch(statements);
+    const results = await env.DB.batch(statements);
+    // The record INSERT is last; earlier results belong to leaf UPDATEs, not evidence of a closed record.
+    inserted = results[results.length - 1];
   } catch (error) {
     // Another close won this slot (or this batch number): it rolled this whole transaction back, marking
     // included, so nothing of this attempt exists — say so and record why.
